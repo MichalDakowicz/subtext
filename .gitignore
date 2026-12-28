@@ -6,5 +6,8 @@ dist/
 secrets.env
 .claude/worktrees/
 .agents/worktrees/
+coverage/
+playwright-report/
+test-results/
 *.log
 .DS_Store
