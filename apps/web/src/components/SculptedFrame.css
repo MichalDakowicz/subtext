@@ -1,0 +1,182 @@
+.sculpted-frame {
+  width: 100%;
+  height: 100%;
+  padding: var(--chassis-thickness);
+  background-color: var(--chassis);
+  display: flex;
+  overflow: hidden;
+}
+
+.sculpted-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-canvas);
+  background-color: var(--bg-canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='1' cy='1' r='1' fill='%231E1E22'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  overflow: hidden;
+}
+
+.sculpted-top-bar {
+  position: relative;
+  z-index: 40;
+  flex-shrink: 0;
+}
+
+.sculpted-sub-header {
+  position: relative;
+  z-index: 35;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-4) var(--space-2);
+}
+
+.sculpted-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.sculpted-body--fixed {
+  overflow: hidden;
+}
+
+.sculpted-body--with-rail {
+  padding-left: 52px;
+}
+
+.sculpted-body--with-dock {
+  padding-bottom: 64px;
+}
+
+/* Concave inverse-radius inline-SVG fillets */
+.sculpted-fillet {
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  pointer-events: none;
+  display: block;
+  z-index: 2;
+}
+
+.sculpted-fillet--rail-top {
+  left: 0;
+  bottom: calc(100% - 1px);
+}
+
+.sculpted-fillet--rail-bottom {
+  left: 0;
+  top: calc(100% - 1px);
+  transform: scaleY(-1);
+}
+
+.sculpted-fillet--dock-left {
+  right: calc(100% - 1px);
+  bottom: -1px;
+  transform: scaleX(-1);
+}
+
+.sculpted-fillet--dock-right {
+  left: calc(100% - 1px);
+  bottom: -1px;
+}
+
+.sculpted-fillet--mobile-tl,
+.sculpted-fillet--mobile-tr {
+  display: none;
+}
+
+/* Sculpted Left Rail — Inward Tab of Left Perimeter Wall */
+.sculpted-left-rail {
+  position: absolute;
+  left: -1px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 35;
+  width: 52px;
+  padding: var(--space-3) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  background-color: var(--chassis);
+  border-radius: 0 var(--radius-bezel) var(--radius-bezel) 0;
+}
+
+/* Sculpted Bottom Dock — Upward Tab of Bottom Perimeter Wall */
+.sculpted-bottom-dock-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(660px, calc(100% - 128px));
+}
+
+.sculpted-bottom-dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  gap: var(--space-2);
+  background-color: var(--chassis);
+  border-radius: var(--radius-bezel) var(--radius-bezel) 0 0;
+}
+
+@media (max-width: 767px) {
+  .sculpted-left-rail {
+    display: none;
+  }
+
+  .sculpted-body--with-rail {
+    padding-left: 0;
+  }
+
+  .sculpted-sub-header {
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .sculpted-bottom-dock-wrap {
+    left: 0;
+    right: 0;
+    transform: none;
+    width: 100%;
+  }
+
+  .sculpted-bottom-dock {
+    width: 100%;
+    border-radius: 0;
+    padding: var(--space-2) var(--space-3) calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sculpted-fillet--dock-left,
+  .sculpted-fillet--dock-right {
+    display: none;
+  }
+
+  .sculpted-fillet--mobile-tl,
+  .sculpted-fillet--mobile-tr {
+    display: block;
+  }
+
+  .sculpted-fillet--mobile-tl {
+    left: -1px;
+    bottom: calc(100% - 1px);
+  }
+
+  .sculpted-fillet--mobile-tr {
+    right: -1px;
+    bottom: calc(100% - 1px);
+    transform: scaleX(-1);
+  }
+}
