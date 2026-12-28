@@ -26,7 +26,7 @@
   --accent-solid: #F4F4F5;
   --accent-solid-text: #0B0B0C;
 
-  /* Semantic 6px status dots only */
+  /* Semantic 6px status dots & inline states */
   --status-confirmed: #5E9E7E;
   --status-inferred: #B8935A;
   --status-error: #C26464;
@@ -118,69 +118,54 @@ body,
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
 }
 
-.subtext-shell {
-  width: 100%;
-  height: 100%;
-  padding: var(--chassis-thickness);
-  background-color: var(--chassis);
-  display: flex;
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
 }
 
-.subtext-canvas {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  border-radius: var(--radius-canvas);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-canvas);
-  background-image: radial-gradient(
-    var(--canvas-dot-color) var(--canvas-dot-size),
-    transparent var(--canvas-dot-size)
-  );
-  background-size: var(--canvas-dot-spacing) var(--canvas-dot-spacing);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-6);
+button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
 }
 
-.subtext-shell-card {
-  max-width: 360px;
-  padding: var(--space-5);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--border-default);
-  background-color: var(--surface-1);
+button:disabled {
+  cursor: not-allowed;
 }
 
-.subtext-wordmark {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-md);
-  font-weight: var(--font-semibold);
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 1.5px solid var(--border-selected);
+  outline-offset: 2px;
 }
 
-.subtext-copy {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-base);
-  color: var(--text-secondary);
-}
-
-.subtext-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.mono {
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.subtext-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background-color: var(--status-confirmed);
-  display: inline-block;
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
