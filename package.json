@@ -1,0 +1,29 @@
+{
+  "name": "subtext",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,magenta \"npm -w @subtext/server run dev\" \"npm -w @subtext/web run dev\"",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "npm -w @subtext/shared run typecheck && npm -w @subtext/server run typecheck && npm -w @subtext/web run typecheck",
+    "test": "vitest run",
+    "build": "npm -w @subtext/shared run build && npm -w @subtext/server run build && npm -w @subtext/web run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.78.0",
+    "vitest": "^5.1.2"
+  }
+}

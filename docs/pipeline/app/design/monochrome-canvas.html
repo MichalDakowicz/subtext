@@ -1,0 +1,4031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subtext — Severance · S1 (S01 E04)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --chassis-bg: #1B1B1E;
+      --bg-canvas: #0B0B0C;
+      --surface-1: #131316;
+      --surface-2: #1A1A1E;
+      --surface-3: #28282E;
+      --border-subtle: #1F1F24;
+      --border-hairline: #27272C;
+      --border-frame: #2E2E35;
+      --border-hover: #3F3F46;
+      --border-selected: #E5E5E7;
+
+      --text-primary: #F4F4F5;
+      --text-secondary: #A1A1AA;
+      --text-muted: #7C7C85;
+
+      /* Restrained functional semantics only */
+      --sem-confirmed: #7FA68A;
+      --sem-inferred: #C7A66B;
+      --sem-locked: #8E6E68;
+
+      /* Strict 6-step type scale */
+      --fs-11: 11px;
+      --fs-12: 12px;
+      --fs-13: 13px;
+      --fs-14: 14px;
+      --fs-16: 16px;
+      --fs-20: 20px;
+
+      /* Radii */
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-card: 10px;
+      --r-panel: 12px;
+      --r-pill: 999px;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0, 0, 0.2, 1);
+      --ease-in: cubic-bezier(0.4, 0, 1, 1);
+      --t-fast: 150ms;
+      --t-med: 200ms;
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+
+      --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.36), 0 12px 28px rgba(0, 0, 0, 0.42);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--chassis-bg);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: var(--fs-14);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
+    }
+
+    body {
+      padding: 12px;
+      display: flex;
+    }
+
+    button, input {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 1.5px solid var(--border-selected);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* App Shell — Recessed Dot-Grid Canvas Inside Unified Sculpted Chassis */
+    .app-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-canvas);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='1' cy='1' r='1' fill='%23202025'/%3E%3C/svg%3E");
+      background-repeat: repeat;
+      border-radius: 20px;
+      overflow: hidden;
+    }
+
+    /* Sculpted Concave Inverse-Radius Fillets */
+    .chassis-fillet {
+      position: absolute;
+      width: 17px;
+      height: 17px;
+      pointer-events: none;
+      display: block;
+      z-index: 2;
+    }
+
+    .fillet-rail-top {
+      left: 0;
+      bottom: calc(100% - 1px);
+    }
+
+    .fillet-rail-bottom {
+      left: 0;
+      top: calc(100% - 1px);
+      transform: scaleY(-1);
+    }
+
+    .fillet-dock-left {
+      right: calc(100% - 1px);
+      bottom: -1px;
+      transform: scaleX(-1);
+    }
+
+    .fillet-dock-right {
+      left: calc(100% - 1px);
+      bottom: -1px;
+    }
+
+    .fillet-mobile-tl,
+    .fillet-mobile-tr {
+      display: none;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      pointer-events: none;
+    }
+
+    .topbar-left,
+    .topbar-center,
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .topbar-center {
+      justify-self: center;
+    }
+
+    .topbar-right {
+      justify-self: end;
+    }
+
+    .wordmark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px 4px 4px;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: var(--fs-16);
+      letter-spacing: -0.025em;
+      line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .wordmark-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--r-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .wordmark-stop {
+      display: inline-block;
+      width: 4px;
+      height: 4px;
+      margin-left: 2px;
+      background: var(--border-selected);
+      vertical-align: baseline;
+    }
+
+    .chrome-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 12px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-md);
+      font-size: var(--fs-13);
+      font-weight: 500;
+      color: var(--text-primary);
+      transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out);
+      white-space: nowrap;
+    }
+
+    .chrome-pill:hover {
+      border-color: var(--border-hover);
+      background: var(--surface-2);
+    }
+
+    .chrome-pill.is-rounded {
+      border-radius: var(--r-pill);
+    }
+
+    .chrome-pill-muted {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    /* Progress & Mode Center Bar */
+    .progress-bar {
+      display: inline-flex;
+      align-items: center;
+      height: 36px;
+      padding: 4px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-pill);
+      box-shadow: var(--shadow-float);
+      gap: 4px;
+    }
+
+    .ep-stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 8px;
+      height: 28px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-12);
+      color: var(--text-primary);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: var(--r-pill);
+      background: var(--sem-confirmed);
+      flex-shrink: 0;
+    }
+
+    .status-dot.is-inferred {
+      background: var(--sem-inferred);
+    }
+
+    .status-dot.is-locked {
+      background: var(--sem-locked);
+    }
+
+    .step-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: var(--r-pill);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+    }
+
+    .step-btn:hover:not(:disabled) {
+      background: var(--surface-3);
+      color: var(--text-primary);
+    }
+
+    .step-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .ep-label-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 4px;
+      height: 24px;
+      border-radius: var(--r-sm);
+      font-size: var(--fs-12);
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .ep-label-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .ep-code {
+      font-family: var(--font-mono);
+      font-size: var(--fs-12);
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .bar-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-pill);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      height: 24px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-12);
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+    }
+
+    .mode-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .mode-btn.is-active {
+      background: var(--surface-3);
+      color: var(--text-primary);
+    }
+
+    .zoom-pill {
+      display: inline-flex;
+      align-items: center;
+      height: 36px;
+      padding: 0 4px 0 12px;
+      gap: 4px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-md);
+      font-size: var(--fs-12);
+      color: var(--text-secondary);
+    }
+
+    .zoom-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--r-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+    }
+
+    .zoom-icon-btn:hover {
+      background: var(--surface-2);
+      color: var(--text-primary);
+    }
+
+    /* Sub-header View Switcher */
+    .view-switcher-wrap {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      pointer-events: auto;
+    }
+
+    .view-switcher {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px;
+      gap: 4px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-pill);
+      box-shadow: var(--shadow-float);
+    }
+
+    .view-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-13);
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+      white-space: nowrap;
+    }
+
+    .view-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .view-tab.is-active {
+      background: var(--surface-3);
+      color: var(--text-primary);
+    }
+
+    .tab-count {
+      font-family: var(--font-mono);
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    .view-tab.is-active .tab-count {
+      color: var(--text-secondary);
+    }
+
+    /* Left Vertical Icon Rail — Sculpted Inward Bulge of Left Chassis Wall */
+    .left-rail {
+      position: absolute;
+      left: -1px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 35;
+      width: 46px;
+      padding: 12px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: var(--chassis-bg);
+      border: none;
+      border-radius: 0 18px 18px 0;
+    }
+
+    .rail-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+    }
+
+    .rail-btn:hover {
+      background: #24242A;
+      color: var(--text-primary);
+    }
+
+    .rail-btn.is-active {
+      background: #2D2D34;
+      color: var(--text-primary);
+    }
+
+    .rail-sep {
+      width: 20px;
+      height: 1px;
+      background: var(--border-frame);
+      margin: 4px 0;
+    }
+
+    /* Popover */
+    .popover {
+      position: fixed;
+      z-index: 60;
+      min-width: 240px;
+      max-width: 300px;
+      padding: 8px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-panel);
+      box-shadow: var(--shadow-float);
+      opacity: 0;
+      transform: scale(0.96);
+      pointer-events: none;
+      transition: opacity var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+    }
+
+    .popover.is-open {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    .popover-title {
+      padding: 4px 8px 8px;
+      font-size: var(--fs-12);
+      font-weight: 600;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 4px;
+    }
+
+    .popover-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px;
+      border-radius: var(--r-md);
+      font-size: var(--fs-13);
+      color: var(--text-primary);
+      text-align: left;
+      transition: background-color var(--t-fast) var(--ease-out);
+    }
+
+    .popover-item:hover:not(:disabled) {
+      background: var(--surface-2);
+    }
+
+    .popover-item.is-selected {
+      background: var(--surface-3);
+    }
+
+    .popover-item:disabled {
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .popover-meta {
+      font-family: var(--font-mono);
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    /* Main Workspace Views */
+    .view-panel {
+      display: none;
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .view-panel::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .view-panel::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .view-panel::-webkit-scrollbar-thumb {
+      background: var(--border-hairline);
+      border-radius: var(--r-pill);
+    }
+
+    .view-panel.is-active {
+      display: block;
+    }
+
+    #view-graph {
+      overflow: hidden;
+    }
+
+    /* ================= GRAPH VIEW ================= */
+    .graph-workspace {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .canvas-viewport {
+      position: absolute;
+      top: 0;
+      right: 344px;
+      bottom: 0;
+      left: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: grab;
+    }
+
+    .canvas-viewport.is-panning {
+      cursor: grabbing;
+    }
+
+    .canvas-stage {
+      position: relative;
+      width: 1052px;
+      height: 600px;
+      transform-origin: center center;
+      transition: transform var(--t-med) var(--ease-out);
+    }
+
+    .canvas-stage.no-transition {
+      transition: none;
+    }
+
+    .lane-header {
+      position: absolute;
+      top: 0;
+      width: 224px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px 12px;
+      font-size: var(--fs-12);
+      font-weight: 500;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+      user-select: none;
+    }
+
+    .lane-count {
+      font-family: var(--font-mono);
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    .edges-layer {
+      position: absolute;
+      inset: 0;
+      width: 1052px;
+      height: 600px;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .edge-path {
+      fill: none;
+      stroke: #34343C;
+      stroke-width: 1.25;
+      stroke-dasharray: 4 4;
+      transition: stroke var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
+    }
+
+    .edge-path.is-dimmed {
+      opacity: 0.55;
+    }
+
+    .edge-path.is-highlighted {
+      stroke: #D4D4DC;
+      stroke-width: 1.5;
+      opacity: 1;
+    }
+
+    .edge-labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .edge-pill {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 2px 8px;
+      border-radius: var(--r-pill);
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      font-size: var(--fs-11);
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+    }
+
+    .edge-pill.is-visible {
+      opacity: 1;
+    }
+
+    .edge-pill.is-highlighted {
+      opacity: 1;
+      background: var(--surface-2);
+      border-color: var(--border-hover);
+      color: var(--text-primary);
+    }
+
+    /* Graph Node Card */
+    .node-card {
+      position: absolute;
+      width: 224px;
+      padding: 12px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-card);
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
+      user-select: none;
+    }
+
+    .node-card:hover {
+      border-color: var(--border-hover);
+      background: var(--surface-2);
+    }
+
+    .node-card.is-selected {
+      border: 1.5px solid var(--border-selected);
+      background: var(--surface-2);
+    }
+
+    .node-card.is-inferred {
+      border-style: dashed;
+      border-color: #3B3B42;
+      background: #111113;
+    }
+
+    .node-card.is-inferred.is-selected {
+      border-style: dashed;
+      border-color: var(--border-selected);
+      background: var(--surface-2);
+    }
+
+    .node-card.is-dimmed {
+      opacity: 0.42;
+    }
+
+    .node-card.is-hidden-spoiler {
+      display: none;
+    }
+
+    .node-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--r-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+    }
+
+    .node-avatar svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .node-avatar.is-icon svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .node-body {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .node-title {
+      font-size: var(--fs-13);
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--text-primary);
+      margin: 0 0 4px;
+    }
+
+    .node-sub {
+      font-size: var(--fs-11);
+      color: var(--text-secondary);
+      line-height: 1.3;
+      margin: 0 0 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .node-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+
+    .ep-tag {
+      font-family: var(--font-mono);
+      font-size: var(--fs-11);
+      color: var(--text-secondary);
+    }
+
+    .epistemic-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--fs-11);
+      color: var(--text-secondary);
+    }
+
+    .canvas-hint {
+      position: absolute;
+      left: 64px;
+      bottom: 76px;
+      z-index: 20;
+      font-size: var(--fs-12);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* Right Knowledge Card Inspector */
+    .inspector {
+      position: absolute;
+      top: 60px;
+      right: 16px;
+      bottom: 76px;
+      width: 320px;
+      z-index: 30;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-panel);
+      box-shadow: var(--shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .inspector.is-hidden {
+      display: none;
+    }
+
+    .inspector-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .inspector-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .inspector-scroll::-webkit-scrollbar-thumb {
+      background: var(--border-hairline);
+      border-radius: var(--r-pill);
+    }
+
+    .inspector-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tag-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .entity-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: var(--r-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border-hairline);
+      font-size: var(--fs-11);
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .inspector-title {
+      margin: 8px 0 4px;
+      font-size: var(--fs-20);
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .inspector-subtitle {
+      margin: 0;
+      font-size: var(--fs-12);
+      color: var(--text-secondary);
+    }
+
+    /* Actor Block inside Inspector */
+    .actor-block {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-card);
+    }
+
+    .actor-thumb {
+      width: 56px;
+      height: 68px;
+      border-radius: var(--r-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .actor-thumb svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .actor-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .actor-name-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .actor-name {
+      font-size: var(--fs-13);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .actor-source {
+      font-family: var(--font-mono);
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    .actor-cue {
+      margin: 0;
+      font-size: var(--fs-12);
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    /* Inspector Layers (On screen / Subtext) */
+    .layer-section {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .layer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .layer-label {
+      font-size: var(--fs-12);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .layer-cite {
+      font-family: var(--font-mono);
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    .layer-text {
+      margin: 0;
+      font-size: var(--fs-13);
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .layer-section.is-emphasized {
+      padding: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-md);
+    }
+
+    .layer-section.is-emphasized .layer-text {
+      color: var(--text-primary);
+    }
+
+    /* Connected To List */
+    .conn-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .conn-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 8px;
+      border-radius: var(--r-md);
+      text-align: left;
+      transition: background-color var(--t-fast) var(--ease-out);
+    }
+
+    .conn-row:hover {
+      background: var(--surface-2);
+    }
+
+    .conn-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .conn-name {
+      font-size: var(--fs-13);
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conn-rel {
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .inspector-actions {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      gap: 8px;
+      background: var(--surface-1);
+    }
+
+    .btn-primary, .btn-secondary {
+      flex: 1;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--r-md);
+      font-size: var(--fs-12);
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--text-primary);
+      color: var(--bg-canvas);
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      background: #DFDFE3;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-hover);
+      background: var(--surface-3);
+    }
+
+    .inspector-close-mobile {
+      display: none;
+    }
+
+    /* ================= BOTTOM COMMAND DOCK — Sculpted Upward Bulge of Bottom Chassis ================= */
+    .command-dock-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      z-index: 40;
+      width: min(660px, calc(100% - 96px));
+    }
+
+    .ask-answer-popover {
+      margin-bottom: 12px;
+      padding: 12px 16px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hover);
+      border-radius: var(--r-panel);
+      box-shadow: var(--shadow-float);
+      display: none;
+    }
+
+    .ask-answer-popover.is-open {
+      display: block;
+    }
+
+    .ask-answer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .ask-answer-q {
+      font-size: var(--fs-12);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .ask-answer-body {
+      margin: 0 0 8px;
+      font-size: var(--fs-13);
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .ask-answer-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    .command-dock {
+      position: relative;
+      display: flex;
+      align-items: center;
+      height: 52px;
+      padding: 8px 12px 4px;
+      gap: 8px;
+      background: var(--chassis-bg);
+      border: none;
+      border-radius: 18px 18px 0 0;
+    }
+
+    .dock-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .dock-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+    }
+
+    .dock-btn:hover {
+      background: #24242A;
+      color: var(--text-primary);
+    }
+
+    .dock-btn.is-active {
+      background: #2D2D34;
+      color: var(--text-primary);
+    }
+
+    .ask-form {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ask-input {
+      flex: 1;
+      min-width: 0;
+      height: 36px;
+      background: transparent;
+      border: none;
+      font-size: var(--fs-13);
+      color: var(--text-primary);
+      padding: 0 4px;
+    }
+
+    .ask-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .ask-input:focus {
+      outline: none;
+    }
+
+    .ask-submit {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--r-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+      flex-shrink: 0;
+      transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+    }
+
+    .ask-submit:hover {
+      background: var(--surface-3);
+      border-color: var(--border-hover);
+    }
+
+    /* ================= CONTENT VIEWS (CAST, TIMELINE, SUBTEXT) ================= */
+    .page-container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 108px 24px 96px 76px;
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border-hairline);
+      flex-wrap: wrap;
+    }
+
+    .page-title {
+      margin: 0 0 4px;
+      font-size: var(--fs-20);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .page-desc {
+      margin: 0;
+      font-size: var(--fs-13);
+      color: var(--text-secondary);
+      max-width: 60ch;
+    }
+
+    .filter-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-chip {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      font-size: var(--fs-12);
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+    }
+
+    .filter-chip:hover {
+      border-color: var(--border-hover);
+      color: var(--text-primary);
+    }
+
+    .filter-chip.is-active {
+      background: var(--surface-3);
+      border-color: var(--border-hover);
+      color: var(--text-primary);
+    }
+
+    /* Cast & Actors Grid */
+    .cast-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .cast-card {
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-card);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color var(--t-fast) var(--ease-out);
+    }
+
+    .cast-card:hover {
+      border-color: var(--border-hover);
+    }
+
+    .cast-portrait-band {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .cast-portrait-frame {
+      width: 72px;
+      height: 84px;
+      border-radius: var(--r-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .cast-portrait-frame svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .cast-id {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .cast-ep-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: var(--fs-11);
+      color: var(--text-secondary);
+      padding: 2px 8px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-sm);
+      margin-bottom: 8px;
+    }
+
+    .cast-char-name {
+      margin: 0 0 2px;
+      font-size: var(--fs-16);
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--text-primary);
+    }
+
+    .cast-actor-name {
+      margin: 0;
+      font-size: var(--fs-12);
+      color: var(--text-secondary);
+    }
+
+    .cast-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .cast-look-label {
+      font-size: var(--fs-11);
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .cast-look-text {
+      margin: 0;
+      font-size: var(--fs-13);
+      line-height: 1.45;
+      color: var(--text-primary);
+    }
+
+    .cast-summary {
+      margin: 0;
+      font-size: var(--fs-12);
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .cast-footer {
+      margin-top: auto;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .cast-dept {
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    .inline-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--fs-12);
+      font-weight: 500;
+      color: var(--text-primary);
+      padding: 4px 8px;
+      border-radius: var(--r-sm);
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color var(--t-fast) var(--ease-out);
+    }
+
+    .inline-link-btn:hover {
+      background: var(--surface-2);
+    }
+
+    .tmdb-footer {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: var(--fs-12);
+      color: var(--text-muted);
+    }
+
+    /* Timeline View */
+    .timeline-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .ep-row {
+      display: grid;
+      grid-template-columns: 160px minmax(0, 1fr);
+      gap: 24px;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .ep-row.is-locked {
+      opacity: 0.55;
+    }
+
+    .ep-row-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ep-row-code {
+      font-family: var(--font-mono);
+      font-size: var(--fs-14);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .ep-row-title {
+      font-size: var(--fs-13);
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .ep-beats {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .beat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px 16px;
+      background: var(--surface-1);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-card);
+    }
+
+    .beat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .beat-title {
+      font-size: var(--fs-14);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .beat-text {
+      margin: 0;
+      font-size: var(--fs-13);
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .beat-subtext {
+      margin: 4px 0 0;
+      font-size: var(--fs-12);
+      color: var(--text-primary);
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .spoiler-curtain {
+      margin: 24px 0 8px;
+      padding: 12px 16px;
+      background: var(--surface-1);
+      border: 1px dashed var(--border-hover);
+      border-radius: var(--r-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .spoiler-curtain-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: var(--fs-13);
+      color: var(--text-primary);
+    }
+
+    .locked-ep-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .locked-ep-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: #101012;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-md);
+      color: var(--text-muted);
+      font-size: var(--fs-13);
+    }
+
+    /* Subtext View */
+    .subtext-sections {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .subtext-group-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 12px;
+      font-size: var(--fs-14);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .motif-list {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .motif-row {
+      display: grid;
+      grid-template-columns: 120px minmax(0, 1fr) auto;
+      gap: 20px;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      align-items: start;
+    }
+
+    .motif-row.is-inferred-row {
+      padding: 16px;
+      margin-top: 12px;
+      background: #111113;
+      border: 1px dashed var(--border-hover);
+      border-radius: var(--r-card);
+    }
+
+    .motif-ep {
+      font-family: var(--font-mono);
+      font-size: var(--fs-12);
+      color: var(--text-secondary);
+      padding-top: 2px;
+    }
+
+    .motif-title {
+      margin: 0 0 4px;
+      font-size: var(--fs-16);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .motif-body {
+      margin: 0 0 8px;
+      font-size: var(--fs-13);
+      color: var(--text-secondary);
+      max-width: 64ch;
+    }
+
+    .motif-source {
+      font-size: var(--fs-11);
+      color: var(--text-muted);
+    }
+
+    /* Mobile Graph Deck (hidden on desktop) */
+    .mobile-graph-deck {
+      display: none;
+    }
+
+    .mobile-inspector-bar {
+      display: none;
+    }
+
+    .sheet-backdrop {
+      display: none;
+    }
+
+    /* ================= RESPONSIVE MOBILE (<= 900px) ================= */
+    @media (max-width: 900px) {
+      body {
+        padding: 8px;
+      }
+
+      .app-shell {
+        border-radius: 16px;
+      }
+
+      .topbar {
+        position: relative;
+        flex-shrink: 0;
+        background: var(--bg-canvas);
+        border-bottom: 1px solid var(--border-subtle);
+        grid-template-columns: 1fr auto;
+        padding: 12px 12px;
+        gap: 8px;
+        pointer-events: auto;
+      }
+
+      .topbar-left {
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .wordmark {
+        padding: 4px 4px 4px 0;
+        gap: 8px;
+      }
+
+      .chrome-pill {
+        padding: 0 8px;
+        gap: 4px;
+        font-size: var(--fs-12);
+      }
+
+      .topbar-center {
+        grid-column: 1 / -1;
+        justify-self: stretch;
+        order: 3;
+      }
+
+      .topbar-right {
+        gap: 4px;
+      }
+
+      .hide-mobile {
+        display: none;
+      }
+
+      .progress-bar {
+        width: 100%;
+        justify-content: space-between;
+        height: 40px;
+        padding: 4px;
+        box-shadow: none;
+      }
+
+      .ep-stepper {
+        padding: 0 4px;
+        gap: 4px;
+      }
+
+      .ep-label-text {
+        display: none;
+      }
+
+      .mode-btn {
+        height: 28px;
+        padding: 0 12px;
+      }
+
+      .view-switcher-wrap {
+        position: relative;
+        top: auto;
+        left: auto;
+        transform: none;
+        flex-shrink: 0;
+        width: 100%;
+        padding: 8px 12px 12px;
+        background: var(--bg-canvas);
+        border-bottom: 1px solid var(--border-subtle);
+        z-index: 35;
+      }
+
+      .view-switcher {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        box-shadow: none;
+      }
+
+      .view-tab {
+        justify-content: center;
+        height: 36px;
+        padding: 0 4px;
+        font-size: var(--fs-12);
+        gap: 4px;
+      }
+
+      .left-rail,
+      .canvas-viewport,
+      .canvas-hint {
+        display: none;
+      }
+
+      .view-panel {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+      }
+
+      #view-graph {
+        overflow-y: auto;
+      }
+
+      .graph-workspace {
+        height: auto;
+        overflow: visible;
+        padding: 12px 12px 152px;
+      }
+
+      .mobile-graph-deck {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .mobile-lane-filters {
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+      }
+
+      .mobile-lane-filters .filter-chip {
+        padding: 0 8px;
+      }
+
+      .mobile-lane-filters::-webkit-scrollbar {
+        display: none;
+      }
+
+      .mobile-lane-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .mobile-lane-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: var(--fs-12);
+        font-weight: 500;
+        color: var(--text-secondary);
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .mobile-node-card {
+        width: 100%;
+        padding: 12px;
+        background: var(--surface-1);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--r-card);
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        text-align: left;
+      }
+
+      .mobile-node-card.is-selected {
+        border: 1.5px solid var(--border-selected);
+        background: var(--surface-2);
+      }
+
+      .mobile-node-card.is-inferred {
+        border-style: dashed;
+      }
+
+      .mobile-edge-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 8px;
+      }
+
+      .mobile-edge-chip {
+        font-size: var(--fs-11);
+        color: var(--text-secondary);
+        background: var(--bg-canvas);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--r-pill);
+        padding: 2px 8px;
+      }
+
+      /* Mobile Bottom Sheet Inspector */
+      .sheet-backdrop {
+        display: block;
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.65);
+        z-index: 50;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--t-fast) var(--ease-out);
+      }
+
+      .sheet-backdrop.is-open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .inspector {
+        position: absolute;
+        top: auto;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        max-height: 78%;
+        border-radius: 16px 16px 0 0;
+        border-bottom: none;
+        z-index: 55;
+        transform: translateY(105%);
+        transition: transform var(--t-med) var(--ease-out);
+      }
+
+      .inspector.is-mobile-open {
+        transform: translateY(0);
+      }
+
+      .inspector-close-mobile {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: var(--r-md);
+        color: var(--text-secondary);
+        background: var(--surface-2);
+      }
+
+      .mobile-inspector-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 52px;
+        z-index: 38;
+        padding: 8px 12px;
+        background: var(--chassis-bg);
+        border-bottom: 1px solid var(--border-frame);
+      }
+
+      .mobile-inspector-bar.is-hidden {
+        display: none;
+      }
+
+      .mobile-inspector-bar .fillet-mobile-tl,
+      .mobile-inspector-bar .fillet-mobile-tr {
+        display: block;
+      }
+
+      .fillet-mobile-tl {
+        left: -1px;
+        bottom: calc(100% - 1px);
+      }
+
+      .fillet-mobile-tr {
+        right: -1px;
+        bottom: calc(100% - 1px);
+        transform: scaleX(-1);
+      }
+
+      .mobile-insp-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .mobile-insp-text {
+        min-width: 0;
+      }
+
+      .mobile-insp-name {
+        font-size: var(--fs-13);
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .mobile-insp-sub {
+        font-size: var(--fs-11);
+        color: var(--text-secondary);
+      }
+
+      .mobile-insp-cta {
+        font-size: var(--fs-12);
+        font-weight: 600;
+        color: var(--bg-canvas);
+        background: var(--text-primary);
+        padding: 8px 12px;
+        border-radius: var(--r-md);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .command-dock-wrap {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        transform: none;
+        width: 100%;
+        padding: 0;
+        background: transparent;
+      }
+
+      .command-dock {
+        width: 100%;
+        height: 52px;
+        padding: 8px 12px 4px;
+        border-radius: 0;
+      }
+
+      .command-dock .fillet-dock-left,
+      .command-dock .fillet-dock-right {
+        display: none;
+      }
+
+      body:not(.view-graph-active) .command-dock .fillet-mobile-tl,
+      body:not(.view-graph-active) .command-dock .fillet-mobile-tr {
+        display: block;
+      }
+
+      .dock-tools {
+        display: none;
+      }
+
+      .ask-input {
+        font-size: var(--fs-16);
+      }
+
+      .page-container {
+        padding: 16px 12px 96px;
+      }
+
+      .cast-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .ep-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+
+      .motif-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="view-graph-active">
+  <div class="app-shell">
+    <!-- Top Chrome Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="#graph" class="wordmark" id="brandHome" aria-label="Subtext home">
+          <span class="wordmark-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 5.5L8 2.5L14 5.5L8 8.5L2 5.5Z"/>
+              <path d="M2 10.5L8 13.5L14 10.5"/>
+            </svg>
+          </span>
+          <span>Subtext<span class="wordmark-stop" aria-hidden="true"></span></span>
+        </a>
+
+        <button class="chrome-pill" id="spaceTrigger" type="button" aria-haspopup="menu" aria-expanded="false">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="11" height="11" rx="2"/>
+            <path d="M2.5 6.5h11"/>
+          </svg>
+          <span>Severance · S1</span>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4.5 6.5L8 10L11.5 6.5"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="topbar-center">
+        <div class="progress-bar" role="group" aria-label="Viewing progress and reading mode">
+          <div class="ep-stepper">
+            <span class="status-dot" aria-hidden="true"></span>
+            <button class="step-btn" id="epPrev" type="button" aria-label="Previous episode" title="Step back one episode">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4L6 8l4 4"/></svg>
+            </button>
+            <button class="ep-label-btn" id="epMenuTrigger" type="button" aria-haspopup="menu" aria-expanded="false">
+              <span class="ep-label-text">Watched through</span>
+              <span class="ep-code" id="epCurrentLabel">S01 E04</span>
+            </button>
+            <button class="step-btn" id="epNext" type="button" aria-label="Next episode" title="Episodes past E04 are spoiler-locked">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg>
+            </button>
+          </div>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <div class="mode-switch" role="tablist" aria-label="Session mode">
+            <button class="mode-btn" data-mode="prepare" role="tab" aria-selected="false" type="button">Prepare</button>
+            <button class="mode-btn is-active" data-mode="debrief" role="tab" aria-selected="true" type="button">Debrief</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="chrome-pill hide-mobile" id="factsPill" type="button" title="Visible confirmed facts and interpretations">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 4.5h10M3 8h7M3 11.5h10"/>
+          </svg>
+          <span class="mono" id="factsCount">14</span>
+          <span class="chrome-pill-muted">facts</span>
+        </button>
+
+        <button class="chrome-pill" id="askToggleBtn" type="button">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5A1.5 1.5 0 0 1 11.5 11H7l-3 2v-2h-.5A1.5 1.5 0 0 1 2 9.5v-5z"/>
+          </svg>
+          <span>Ask</span>
+        </button>
+
+        <div class="zoom-pill hide-mobile" id="zoomControls">
+          <span class="mono" id="zoomReadout">85%</span>
+          <button class="zoom-icon-btn" id="zoomOutBtn" type="button" aria-label="Zoom out" title="Zoom out">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 8h9"/></svg>
+          </button>
+          <button class="zoom-icon-btn" id="zoomInBtn" type="button" aria-label="Zoom in" title="Zoom in">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>
+          </button>
+          <button class="zoom-icon-btn" id="zoomFitBtn" type="button" aria-label="Fit graph to view" title="Fit to view">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Sub-header View Switcher -->
+    <nav class="view-switcher-wrap" aria-label="Workspace views">
+      <div class="view-switcher" role="tablist">
+        <button class="view-tab is-active" data-view="graph" role="tab" aria-selected="true" type="button">Graph</button>
+        <button class="view-tab" data-view="timeline" role="tab" aria-selected="false" type="button">Timeline</button>
+        <button class="view-tab" data-view="cast" role="tab" aria-selected="false" type="button">Cast <span class="tab-count">6</span></button>
+        <button class="view-tab" data-view="subtext" role="tab" aria-selected="false" type="button">Subtext</button>
+      </div>
+    </nav>
+
+    <!-- Left Floating Vertical Icon Rail (sculpted into left chassis wall) -->
+    <aside class="left-rail" aria-label="Quick navigation">
+      <svg class="chassis-fillet fillet-rail-top" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+      <svg class="chassis-fillet fillet-rail-bottom" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+      <button class="rail-btn" data-rail="overview" type="button" title="Space overview (reset focus)" aria-label="Overview">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 7.5L8 2.5l5.5 5v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V7.5z"/>
+        </svg>
+      </button>
+      <button class="rail-btn is-active" data-rail="graph" type="button" title="Knowledge graph" aria-label="Graph">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="4" cy="4" r="1.75"/>
+          <circle cx="12" cy="4" r="1.75"/>
+          <circle cx="8" cy="12" r="1.75"/>
+          <path d="M5.5 5l1.75 5.25M10.5 5L8.75 10.25M5.75 4h4.5"/>
+        </svg>
+      </button>
+      <button class="rail-btn" data-rail="timeline" type="button" title="Spoiler-safe timeline" aria-label="Timeline">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 4h10M3 8h6M3 12h10"/>
+          <circle cx="11.5" cy="8" r="1.5"/>
+        </svg>
+      </button>
+      <button class="rail-btn" data-rail="cast" type="button" title="Cast & actors (TMDB)" aria-label="Cast and actors">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="6.25" cy="5.5" r="2.25"/>
+          <path d="M2.25 13c0-2 1.8-3.25 4-3.25s4 1.25 4 3.25"/>
+          <circle cx="11.5" cy="6" r="1.5"/>
+          <path d="M11.5 9.5c1.5 0 2.5.85 2.5 2.5"/>
+        </svg>
+      </button>
+      <button class="rail-btn" data-rail="subtext" type="button" title="Subtext & motifs" aria-label="Subtext and motifs">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 5.5L8 2.5l5.5 3L8 8.5l-5.5-3z"/>
+          <path d="M2.5 9.5L8 12.5l5.5-3"/>
+        </svg>
+      </button>
+      <span class="rail-sep" aria-hidden="true"></span>
+      <button class="rail-btn" data-rail="progress" type="button" title="Viewing progress & spoiler gate" aria-label="Viewing progress">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.5" y="7.5" width="9" height="6" rx="1.5"/>
+          <path d="M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2"/>
+        </svg>
+      </button>
+    </aside>
+
+    <!-- Space Popover -->
+    <div class="popover" id="spacePopover" role="menu">
+      <div class="popover-title">Current space</div>
+      <button class="popover-item is-selected" type="button" role="menuitem" data-close-pop>
+        <span>Severance · Season 1</span>
+        <span class="popover-meta">E01–E04</span>
+      </button>
+      <button class="popover-item" type="button" role="menuitem" disabled>
+        <span>Severance · Season 2</span>
+        <span class="popover-meta">Locked</span>
+      </button>
+      <div class="popover-title" style="margin-top:8px;">Sources active</div>
+      <div style="padding:4px 8px; font-size:11px; color:var(--text-muted); line-height:1.45;">
+        Plot: Wikipedia (CC BY-SA) · Cast & portraits: TMDB · User notes: 3
+      </div>
+    </div>
+
+    <!-- Episode Selector Popover -->
+    <div class="popover" id="epPopover" role="menu">
+      <div class="popover-title">Spoiler boundary · Season 1</div>
+      <button class="popover-item" type="button" role="menuitem" data-set-ep="1">
+        <span>S01 E01 · Good News About Hell</span>
+        <span class="popover-meta">Watched</span>
+      </button>
+      <button class="popover-item" type="button" role="menuitem" data-set-ep="2">
+        <span>S01 E02 · Half Loop</span>
+        <span class="popover-meta">Watched</span>
+      </button>
+      <button class="popover-item" type="button" role="menuitem" data-set-ep="3">
+        <span>S01 E03 · In Perpetuity</span>
+        <span class="popover-meta">Watched</span>
+      </button>
+      <button class="popover-item is-selected" type="button" role="menuitem" data-set-ep="4">
+        <span>S01 E04 · The You You Are</span>
+        <span class="popover-meta">Current</span>
+      </button>
+      <button class="popover-item" type="button" role="menuitem" disabled>
+        <span>S01 E05–E09 · Spoiler-locked</span>
+        <span class="popover-meta">Hidden</span>
+      </button>
+    </div>
+
+    <!-- ================= VIEW 1: GRAPH ================= -->
+    <main class="view-panel is-active" id="view-graph" aria-label="Knowledge graph view">
+      <div class="graph-workspace">
+        <!-- Desktop Spatial Dot-Grid Canvas -->
+        <div class="canvas-viewport" id="canvasViewport">
+          <div class="canvas-stage" id="canvasStage">
+            <!-- Lane Headers -->
+            <div class="lane-header" style="left:0;">
+              <span>Characters</span>
+              <span class="lane-count" id="count-characters">4</span>
+            </div>
+            <div class="lane-header" style="left:276px;">
+              <span>Factions &amp; Places</span>
+              <span class="lane-count" id="count-places">3</span>
+            </div>
+            <div class="lane-header" style="left:552px;">
+              <span>Turning Points</span>
+              <span class="lane-count" id="count-beats">3</span>
+            </div>
+            <div class="lane-header" style="left:828px;">
+              <span>Subtext &amp; Motifs</span>
+              <span class="lane-count" id="count-subtext">3</span>
+            </div>
+
+            <!-- SVG Bezier Connector Layer -->
+            <svg class="edges-layer" id="edgesLayer" viewBox="0 0 1052 600" aria-hidden="true"></svg>
+            <!-- Floating Edge Pill Labels -->
+            <div class="edge-labels-layer" id="edgeLabelsLayer" aria-hidden="true"></div>
+            <!-- Interactive Nodes Layer -->
+            <div id="nodesLayer"></div>
+          </div>
+        </div>
+
+        <div class="canvas-hint" id="canvasHint">
+          Hover a card to trace edges. Click to inspect on the right · Spoiler-filtered to S01 E04.
+        </div>
+
+        <!-- Mobile Graph Deck -->
+        <div class="mobile-graph-deck" id="mobileGraphDeck"></div>
+      </div>
+    </main>
+
+    <!-- Mobile Quick Inspector Trigger Bar (sculpted into bottom chassis on mobile Graph) -->
+    <div class="mobile-inspector-bar" id="mobileInspectorBar">
+      <svg class="chassis-fillet fillet-mobile-tl" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+      <svg class="chassis-fillet fillet-mobile-tr" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+      <div class="mobile-insp-left">
+        <div class="node-avatar" id="mobileInspAvatar" aria-hidden="true"></div>
+        <div class="mobile-insp-text">
+          <div class="mobile-insp-name" id="mobileInspName">Mark Scout</div>
+          <div class="mobile-insp-sub" id="mobileInspSub">Adam Scott · S01E01 · Confirmed</div>
+        </div>
+      </div>
+      <button class="mobile-insp-cta" id="openMobileInspectorBtn" type="button">Inspect</button>
+    </div>
+
+    <div class="sheet-backdrop" id="sheetBackdrop"></div>
+
+    <!-- Right Knowledge Card Inspector (anchored to bordered app shell) -->
+    <aside class="inspector" id="inspectorPanel" aria-label="Selected entity inspector">
+      <div class="inspector-scroll" id="inspectorContent"></div>
+      <div class="inspector-actions">
+        <button class="btn-secondary" id="focusNodeBtn" type="button">Focus on canvas</button>
+        <button class="btn-primary" id="whyMattersBtn" type="button">Why does this matter?</button>
+      </div>
+    </aside>
+
+    <!-- ================= VIEW 2: TIMELINE ================= -->
+    <section class="view-panel" id="view-timeline" aria-label="Spoiler-safe timeline view">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Episode timeline</h1>
+            <p class="page-desc">Cause-and-effect beats filtered strictly to your viewing marker. Episodes beyond S01 E04 never enter the graph or AI context.</p>
+          </div>
+          <div class="entity-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="mono" id="timelineMarkerPill">S01E01–E04 unlocked</span>
+          </div>
+        </div>
+        <div id="timelineContainer"></div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 3: CAST & ACTORS ================= -->
+    <section class="view-panel" id="view-cast" aria-label="Cast and actors view">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Cast &amp; character look</h1>
+            <p class="page-desc">Visual recognition cues paired with TMDB actor portraits so you can anchor faces, wardrobe tells, and roles without spoilers.</p>
+          </div>
+          <div class="filter-chips" id="castFilters" role="group" aria-label="Filter cast by group">
+            <button class="filter-chip is-active" data-cast-filter="all" type="button">All cast</button>
+            <button class="filter-chip" data-cast-filter="mdr" type="button">MDR (4)</button>
+            <button class="filter-chip" data-cast-filter="management" type="button">Management (2)</button>
+          </div>
+        </div>
+        <div class="cast-grid" id="castGrid"></div>
+        <footer class="tmdb-footer">
+          <span>Cast &amp; portraits via TMDB · Spoiler-filtered to <strong class="mono" id="castMarkerFoot">S01 E04</strong></span>
+          <span>Display metadata only · No E05+ credits or character bios loaded</span>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 4: SUBTEXT & MOTIFS ================= -->
+    <section class="view-panel" id="view-subtext" aria-label="Subtext and motifs view">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Subtext &amp; motifs</h1>
+            <p class="page-desc">Recurring visual tells, framing choices, and unconfirmed theories separated clearly from on-screen canon.</p>
+          </div>
+          <div class="entity-pill">
+            <span class="status-dot is-inferred" aria-hidden="true"></span>
+            <span>Confirmed vs Interpretation</span>
+          </div>
+        </div>
+        <div class="subtext-sections" id="subtextContainer"></div>
+      </div>
+    </section>
+
+    <!-- Bottom Floating Command Dock -->
+    <div class="command-dock-wrap">
+      <div class="ask-answer-popover" id="askAnswerPopover" role="status" aria-live="polite">
+        <div class="ask-answer-head">
+          <span class="ask-answer-q" id="askAnswerQuestion"></span>
+          <button class="zoom-icon-btn" id="closeAskAnswer" type="button" aria-label="Close answer">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+        <p class="ask-answer-body" id="askAnswerBody"></p>
+        <div class="ask-answer-foot">
+          <span class="mono" id="askAnswerCite"></span>
+          <span id="askAnswerGate">Spoiler-safe through S01 E04</span>
+        </div>
+      </div>
+
+      <div class="command-dock">
+        <svg class="chassis-fillet fillet-dock-left" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+        <svg class="chassis-fillet fillet-dock-right" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+        <svg class="chassis-fillet fillet-mobile-tl" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+        <svg class="chassis-fillet fillet-mobile-tr" viewBox="0 0 17 17" aria-hidden="true"><path d="M0 0 L1 0 A16 16 0 0 0 17 16 L17 17 L0 17 Z" fill="#1B1B1E"/></svg>
+        <div class="dock-tools" role="group" aria-label="Canvas tools">
+          <button class="dock-btn is-active" id="toolSelect" type="button" title="Select & pan canvas" aria-label="Select and pan">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5.5 7.5V3.75a.75.75 0 0 1 1.5 0V7M7 6.5V2.75a.75.75 0 0 1 1.5 0V7M8.5 6.5V3.5a.75.75 0 0 1 1.5 0V7.5M10 7.5V5a.75.75 0 0 1 1.5 0v4.25a4 4 0 0 1-4 4H7a3.5 3.5 0 0 1-3.1-1.9L2.6 8.8a.8.8 0 0 1 1.35-.85L5.5 9.5"/>
+            </svg>
+          </button>
+          <button class="dock-btn" id="toolFilter" type="button" title="Toggle interpretation nodes" aria-label="Filter interpretations">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 3.5h11L9.5 8.5v4l-3 1.5V8.5L2.5 3.5z"/>
+            </svg>
+          </button>
+          <button class="dock-btn" id="toolTrace" type="button" title="Show all relationship labels" aria-label="Trace all edges">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 11.5C5 11.5 5 4.5 8 4.5s3 7 5.5 7"/>
+              <circle cx="2.5" cy="11.5" r="1.25"/>
+              <circle cx="13.5" cy="11.5" r="1.25"/>
+            </svg>
+          </button>
+          <button class="dock-btn" id="toolReset" type="button" title="Reset zoom and position" aria-label="Reset zoom">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 8a5 5 0 1 1 1.5 3.55"/>
+              <path d="M3 4.5V8h3.5"/>
+            </svg>
+          </button>
+        </div>
+
+        <span class="bar-divider hide-mobile" aria-hidden="true"></span>
+
+        <form class="ask-form" id="askForm">
+          <label for="askInput" class="sr-only">Ask the spoiler-safe graph</label>
+          <input
+            type="text"
+            class="ask-input"
+            id="askInput"
+            placeholder="Ask the graph: why did Petey hide the map in Mark's greenhouse?"
+            autocomplete="off"
+          />
+          <button class="ask-submit" type="submit" aria-label="Ask the graph">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 8h10M9 4l4 4-4 4"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================
+       Monochrome Editorial SVG Actor Portraits (TMDB-backed design)
+       Flat silver-gelatin tonal planes, zero external hotlinks
+       ============================================================ */
+    const PORTRAITS = {
+      mark: `<svg viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Adam Scott as Mark Scout">
+        <rect width="80" height="96" fill="#17171A"/>
+        <rect x="0" y="64" width="80" height="32" fill="#1D1D21"/>
+        <!-- Shoulders & Lumon suit + lanyard -->
+        <path d="M12 96C14 78 23 71 40 71C57 71 66 78 68 96H12Z" fill="#27272D"/>
+        <path d="M31 71L40 85L49 71H31Z" fill="#D4D4D8"/>
+        <path d="M38 75L40 94L42 75H38Z" fill="#3B3B44"/>
+        <path d="M27 73L33 96" stroke="#8C96A4" stroke-width="2"/>
+        <path d="M53 73L47 96" stroke="#8C96A4" stroke-width="2"/>
+        <!-- Neck -->
+        <rect x="34" y="59" width="12" height="14" rx="4" fill="#9E9EA7"/>
+        <path d="M34 62C37 66 43 66 46 62V59H34V62Z" fill="#6F6F78"/>
+        <!-- Head -->
+        <path d="M25 38C25 26 31 20 40 20C49 20 55 26 55 38C55 50 49 62 40 62C31 62 25 50 25 38Z" fill="#CFCFD6"/>
+        <!-- Side shadow plane -->
+        <path d="M40 20C49 20 55 26 55 38C55 50 49 62 40 62V20Z" fill="#B2B2BC"/>
+        <!-- Neatly parted hair -->
+        <path d="M23 39C22 25 28 16 41 16C52 16 58 23 57 38C55 30 51 26 44 25C36 24 30 27 25 36L23 39Z" fill="#202025"/>
+        <path d="M31 22C36 19 44 19 50 22" stroke="#3F3F46" stroke-width="1.5" stroke-linecap="round"/>
+        <!-- Facial features (subtle editorial ink) -->
+        <path d="M31 37H37M43 37H49" stroke="#2D2D34" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="34" cy="40.5" r="1.4" fill="#18181B"/>
+        <circle cx="46" cy="40.5" r="1.4" fill="#18181B"/>
+        <path d="M40 40V48L38 49" stroke="#7A7A84" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M35 53.5C37.5 54.5 42.5 54.5 45 53.5" stroke="#52525B" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>`,
+
+      helly: `<svg viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Britt Lower as Helly R.">
+        <rect width="80" height="96" fill="#17171A"/>
+        <!-- Long shoulder-length hair back mass (light tonal contrast) -->
+        <path d="M21 35C21 19 29 14 40 14C51 14 59 19 59 35L62 72H18L21 35Z" fill="#47474F"/>
+        <!-- Dress collar -->
+        <path d="M14 96C16 79 25 73 40 73C55 73 64 79 66 96H14Z" fill="#323239"/>
+        <path d="M29 73C33 78 47 78 51 73" stroke="#71717A" stroke-width="1.5"/>
+        <!-- Neck -->
+        <rect x="35" y="59" width="10" height="15" rx="4" fill="#B5B5BE"/>
+        <!-- Face -->
+        <path d="M27 37C27 26 32 21 40 21C48 21 53 26 53 37C53 49 47 60 40 60C33 60 27 49 27 37Z" fill="#DEDEE4"/>
+        <path d="M40 21C48 21 53 26 53 37C53 49 47 60 40 60V21Z" fill="#C4C4CC"/>
+        <!-- Side-swept bangs -->
+        <path d="M23 36C24 22 31 15 43 15C52 15 57 22 57 35C53 27 46 24 36 26C31 27 27 31 25 39L23 36Z" fill="#5D5D66"/>
+        <path d="M21 36L19 68H27L28 48" fill="#52525B"/>
+        <path d="M59 36L61 68H53L52 48" fill="#3F3F46"/>
+        <!-- Sharp features -->
+        <path d="M31.5 36.5L36.5 36M43.5 36L48.5 36.5" stroke="#2D2D34" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="34" cy="40" r="1.4" fill="#18181B"/>
+        <circle cx="46" cy="40" r="1.4" fill="#18181B"/>
+        <path d="M40 40V47.5" stroke="#8A8A94" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M35.5 52.5C38 53.5 42 53.5 44.5 52.5" stroke="#4B4B54" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>`,
+
+      cobel: `<svg viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Patricia Arquette as Harmony Cobel">
+        <rect width="80" height="96" fill="#17171A"/>
+        <!-- Silver-white bob back -->
+        <path d="M20 38C20 20 28 14 40 14C52 14 60 20 60 38L58 63H22L20 38Z" fill="#C2C2CA"/>
+        <!-- Dark structured blazer -->
+        <path d="M12 96C14 78 24 72 40 72C56 72 66 78 68 96H12Z" fill="#232329"/>
+        <path d="M32 72L40 88L48 72" stroke="#52525B" stroke-width="1.5" fill="#19191E"/>
+        <!-- Neck -->
+        <rect x="35" y="60" width="10" height="13" rx="3" fill="#B5B5BE"/>
+        <!-- Face -->
+        <path d="M26 38C26 27 32 22 40 22C48 22 54 27 54 38C54 50 48 61 40 61C32 61 26 50 26 38Z" fill="#D8D8DF"/>
+        <path d="M40 22C48 22 54 27 54 38C54 50 48 61 40 61V22Z" fill="#BFBFCA"/>
+        <!-- Silver bob framing -->
+        <path d="M20 38C21 21 29 14 42 14C53 14 60 22 60 39C56 29 50 24 41 24C33 24 27 29 24 41L22 60H18L20 38Z" fill="#E4E4E8"/>
+        <path d="M55 34L58 60H53L51 44" fill="#A8A8B2"/>
+        <!-- Stern brow & gaze -->
+        <path d="M31 37.5L37 38.5M43 38.5L49 37.5" stroke="#2D2D34" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="34" cy="41.5" r="1.4" fill="#18181B"/>
+        <circle cx="46" cy="41.5" r="1.4" fill="#18181B"/>
+        <path d="M35.5 53H44.5" stroke="#52525B" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>`,
+
+      petey: `<svg viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Yul Vazquez as Petey Kilmer">
+        <rect width="80" height="96" fill="#17171A"/>
+        <!-- Striped bathrobe collar -->
+        <path d="M12 96C14 78 23 71 40 71C57 71 66 78 68 96H12Z" fill="#2A2A31"/>
+        <path d="M22 76V96M30 73V96M50 73V96M58 76V96" stroke="#45454F" stroke-width="2.5"/>
+        <path d="M32 71L40 87L48 71" fill="#1B1B20" stroke="#71717A" stroke-width="1.5"/>
+        <!-- Neck -->
+        <rect x="34" y="59" width="12" height="14" rx="4" fill="#9A9AA3"/>
+        <!-- Face -->
+        <path d="M25 38C25 26 31 20 40 20C49 20 55 26 55 38C55 51 48 62 40 62C32 62 25 51 25 38Z" fill="#C6C6CE"/>
+        <path d="M40 20C49 20 55 26 55 38C55 51 48 62 40 62V20Z" fill="#A9A9B3"/>
+        <!-- Stubble jaw -->
+        <path d="M28 49C30 57 35 62 40 62C45 62 50 57 52 49C49 54 45 56 40 56C35 56 31 54 28 49Z" fill="#7D7D87"/>
+        <!-- Tousled hair -->
+        <path d="M22 41C21 25 28 15 40 15C52 15 59 24 58 41C55 31 50 25 40 25C31 25 26 31 22 41Z" fill="#24242A"/>
+        <!-- Tired eyes -->
+        <path d="M31 37H37M43 37H49" stroke="#2D2D34" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="34" cy="40.5" r="1.4" fill="#18181B"/>
+        <circle cx="46" cy="40.5" r="1.4" fill="#18181B"/>
+        <path d="M32 43C33.5 44 35.5 44 36.5 43M43.5 43C44.5 44 46.5 44 48 43" stroke="#6F6F79" stroke-width="1"/>
+        <path d="M36 53.5C38.5 52.8 41.5 52.8 44 53.5" stroke="#3F3F46" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>`,
+
+      dylan: `<svg viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Zach Cherry as Dylan George">
+        <rect width="80" height="96" fill="#17171A"/>
+        <!-- Short-sleeve button-down + lanyard -->
+        <path d="M10 96C12 78 22 71 40 71C58 71 68 78 70 96H10Z" fill="#32323A"/>
+        <path d="M33 71L40 82L47 71H33Z" fill="#B4B4BE"/>
+        <path d="M27 73L34 96M53 73L46 96" stroke="#8C96A4" stroke-width="2"/>
+        <!-- Neck -->
+        <rect x="33" y="60" width="14" height="13" rx="4" fill="#8B8B94"/>
+        <!-- Rounder face -->
+        <path d="M24 39C24 27 30 21 40 21C50 21 56 27 56 39C56 52 50 62 40 62C30 62 24 52 24 39Z" fill="#AFAFB8"/>
+        <path d="M40 21C50 21 56 27 56 39C56 52 50 62 40 62V21Z" fill="#9898A2"/>
+        <!-- Beard -->
+        <path d="M25 46C26 57 32 63 40 63C48 63 54 57 55 46C51 52 46 54 40 54C34 54 29 52 25 46Z" fill="#25252B"/>
+        <!-- Curly close-cropped hair -->
+        <path d="M23 36C22 23 29 16 40 16C51 16 58 23 57 36C54 28 48 25 40 25C32 25 26 28 23 36Z" fill="#202026"/>
+        <!-- Signature rectangular glasses -->
+        <rect x="28" y="36" width="10" height="7" rx="1.5" stroke="#E4E4E7" stroke-width="1.6" fill="#18181B" fill-opacity="0.35"/>
+        <rect x="42" y="36" width="10" height="7" rx="1.5" stroke="#E4E4E7" stroke-width="1.6" fill="#18181B" fill-opacity="0.35"/>
+        <path d="M38 39.5H42" stroke="#E4E4E7" stroke-width="1.5"/>
+        <circle cx="33" cy="39.5" r="1.2" fill="#141416"/>
+        <circle cx="47" cy="39.5" r="1.2" fill="#141416"/>
+        <path d="M36 53.5H44" stroke="#A1A1AA" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>`,
+
+      irving: `<svg viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="John Turturro as Irving Bailiff">
+        <rect width="80" height="96" fill="#17171A"/>
+        <!-- Crisp Lumon suit -->
+        <path d="M13 96C15 78 24 72 40 72C56 72 65 78 67 96H13Z" fill="#26262C"/>
+        <path d="M33 72L40 86L47 72H33Z" fill="#DFDFE5"/>
+        <path d="M38.5 76L40 94L41.5 76H38.5Z" fill="#3F3F46"/>
+        <!-- Neck -->
+        <rect x="35" y="60" width="10" height="13" rx="3" fill="#A5A5AE"/>
+        <!-- Angular face -->
+        <path d="M26 38C26 26 31 20 40 20C49 20 54 26 54 38C54 51 47 62 40 62C33 62 26 51 26 38Z" fill="#CFCFD7"/>
+        <path d="M40 20C49 20 54 26 54 38C54 51 47 62 40 62V20Z" fill="#B5B5BE"/>
+        <!-- Swept-back silver-grey hair -->
+        <path d="M24 37C23 23 29 15 40 15C51 15 57 23 56 37C53 28 47 24 40 24C33 24 27 28 24 37Z" fill="#7D7D87"/>
+        <path d="M31 20C36 18 44 18 49 20" stroke="#B4B4BE" stroke-width="1.5" stroke-linecap="round"/>
+        <!-- Brows, eyes, signature moustache -->
+        <path d="M30.5 36.5H37M43 36.5H49.5" stroke="#3F3F46" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="34" cy="40" r="1.4" fill="#18181B"/>
+        <circle cx="46" cy="40" r="1.4" fill="#18181B"/>
+        <path d="M33 50.5C36 48.5 44 48.5 47 50.5C45 52 35 52 33 50.5Z" fill="#52525B"/>
+        <path d="M36 54.5H44" stroke="#686872" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>`,
+
+      milchick: `<svg viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tramell Tillman as Seth Milchick">
+        <rect width="80" height="96" fill="#17171A"/>
+        <!-- Crisp white short-sleeve shirt & dark tie -->
+        <path d="M11 96C13 78 23 71 40 71C57 71 67 78 69 96H11Z" fill="#D4D4DA"/>
+        <path d="M38 74L40 96L42 74H38Z" fill="#232329"/>
+        <path d="M31 71L40 80L49 71" stroke="#A1A1AA" stroke-width="1.4"/>
+        <!-- Neck -->
+        <rect x="34" y="59" width="12" height="14" rx="4" fill="#72727B"/>
+        <!-- Head -->
+        <path d="M25 38C25 26 31 20 40 20C49 20 55 26 55 38C55 50 49 61 40 61C31 61 25 50 25 38Z" fill="#8B8B95"/>
+        <path d="M40 20C49 20 55 26 55 38C55 50 49 61 40 61V20Z" fill="#74747E"/>
+        <!-- Close-cropped fade -->
+        <path d="M25 33C25 23 31 17 40 17C49 17 55 23 55 33C51 26 46 24 40 24C34 24 29 26 25 33Z" fill="#1C1C21"/>
+        <!-- Expressive eyes, full moustache, composed smile -->
+        <path d="M31 36.5H37M43 36.5H49" stroke="#1C1C21" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="34" cy="40" r="1.4" fill="#111114"/>
+        <circle cx="46" cy="40" r="1.4" fill="#111114"/>
+        <path d="M32 50C35.5 47.5 44.5 47.5 48 50C46 52.2 34 52.2 32 50Z" fill="#1E1E24"/>
+        <path d="M34.5 53.5C37.5 55.5 42.5 55.5 45.5 53.5" stroke="#E4E4E7" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>`
+    };
+
+    const NODE_ICONS = {
+      place: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13.5h11M4 13.5V4l4-1.5L12 4v9.5"/><path d="M6.5 7h3M6.5 10h3"/></svg>`,
+      beat: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>`,
+      subtext: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5L8 2.5l5.5 3L8 8.5l-5.5-3z"/><path d="M2.5 9.5L8 12.5l5.5-3"/></svg>`,
+      theory: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5" stroke-dasharray="2.5 2"/><path d="M6.75 6.25a1.5 1.5 0 1 1 2.25 1.3c-.65.35-1 .7-1 1.45"/><circle cx="8" cy="11.25" r="0.6" fill="currentColor"/></svg>`
+    };
+
+    /* ============================================================
+       Spoiler-Safe Severance S1 Knowledge Graph (S01 E01–E04)
+       ============================================================ */
+    const NODES = [
+      // Lane 1: Characters (x = 0)
+      {
+        id: 'mark',
+        lane: 'characters',
+        type: 'Character',
+        title: 'Mark Scout',
+        actor: 'Adam Scott',
+        portrait: 'mark',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 18:40',
+        source: 'Wikipedia · User note',
+        status: 'Confirmed',
+        x: 0, y: 52,
+        lookCue: 'Worn blue Lumon lanyard and neatly parted hair inside; disheveled hair, dark knitwear, and heavy fatigue outside — visual tell for innie vs outie.',
+        onScreen: 'Promoted to lead Macrodata Refinement after his close friend Petey vanishes. Outside Lumon, he lives alone in company-subsidized housing, grieving his late wife Gemma.',
+        subtext: 'Severance is not a career perk for Mark — it is eight hours of daily anaesthesia from grief. His quiet compliance keeps the office running until Petey’s warning cracks the wall.',
+        whyMatters: 'Mark is the only MDR refiner whose outie has direct contact with a reintegrated coworker through E04, making him the hinge between both halves of Lumon.'
+      },
+      {
+        id: 'helly',
+        lane: 'characters',
+        type: 'Character',
+        title: 'Helly R.',
+        actor: 'Britt Lower',
+        portrait: 'helly',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 02:10',
+        source: 'Wikipedia · TMDB',
+        status: 'Confirmed',
+        x: 0, y: 186,
+        lookCue: 'Distinctive shoulder-length side-swept hair, tailored sleeveless Lumon dress, and upright, coiled posture that never settles into fluorescent cubicle rhythm.',
+        onScreen: 'Wakes on the conference table with zero memories, repeatedly tries to exit via the stairwell, smuggles notes against the code detectors, and receives a harsh video denial from her outie in E04.',
+        subtext: 'Helly acts as the viewer’s moral compass. Her outie’s taped line (“I am a person. You are not.”) strips away Lumon’s wellness branding to show severance as self-imprisonment.',
+        whyMatters: 'By refusing to normalize the severed floor, Helly forces Mark, Dylan, and Irving to confront how little control they actually hold.'
+      },
+      {
+        id: 'cobel',
+        lane: 'characters',
+        type: 'Character',
+        title: 'Harmony Cobel',
+        actor: 'Patricia Arquette',
+        portrait: 'cobel',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 44:15',
+        source: 'Wikipedia · TMDB',
+        status: 'Confirmed',
+        x: 0, y: 320,
+        lookCue: 'Severe silver-white bob and stark dark blazers inside Lumon; softened cardigan, cloying voice, and neighborly baking as “Mrs. Selvig” next door to Mark.',
+        onScreen: 'Manages the severed floor with cult-like devotion to Kier Eagan while secretly living next door to Outie Mark. In E04, she drills Petey’s severance chip out at his funeral.',
+        subtext: 'Because Cobel is unsevered, she is the sole person carrying both of Mark’s lives in one mind. Her covert surveillance hints at a private agenda beyond Lumon board orders.',
+        whyMatters: 'Her fixation on proving Petey reintegrated suggests she suspects the severance barrier can leak — and she is testing that boundary on Mark.'
+      },
+      {
+        id: 'petey',
+        lane: 'characters',
+        type: 'Character',
+        title: 'Petey Kilmer',
+        actor: 'Yul Vazquez',
+        portrait: 'petey',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 49:30',
+        source: 'Wikipedia · User note',
+        status: 'Confirmed',
+        x: 0, y: 454,
+        lookCue: 'Striped bathrobe, sleepless gaunt face, and disoriented gaze during reintegration sickness; earlier seen smiling in the framed MDR desk photo.',
+        onScreen: 'Former MDR lead who undergoes illicit reintegration, warns Outie Mark at Pip’s, shelters in Mark’s basement, leaves a floor map at Lumon, and dies of reintegration sickness in E03.',
+        subtext: 'Petey proves the chip can be undone — at fatal cost. His overlapping memories collapse Lumon’s neat separation of work and home into waking nightmares.',
+        whyMatters: 'Even after E03, Petey’s hidden map and extracted chip drive both Mark’s investigation inside and Cobel’s inquiry outside.'
+      },
+
+      // Lane 2: Factions & Places (x = 300)
+      {
+        id: 'mdr',
+        lane: 'places',
+        type: 'Faction',
+        title: 'Macrodata Refinement',
+        sub: '4 refiners · “Scary numbers”',
+        icon: 'place',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 21:05',
+        source: 'Wikipedia',
+        status: 'Confirmed',
+        x: 276, y: 84,
+        onScreen: 'Mark, Helly, Dylan, and Irving sit at a four-desk island in an oversized green-carpeted room, boxing clusters of numbers that trigger emotional dread into five bins.',
+        subtext: 'Nobody in MDR knows what the numbers do. Isolating four workers in a huge sterile space prevents solidarity while rewarding compliance with waffle parties and finger traps.',
+        whyMatters: 'MDR is the core ensemble unit — every shift in trust inside this four-desk square ripples across the severed floor.'
+      },
+      {
+        id: 'severed-floor',
+        lane: 'places',
+        type: 'Place',
+        title: 'Lumon Severed Floor',
+        sub: 'White labyrinth & elevators',
+        icon: 'place',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 12:15',
+        source: 'Wikipedia · User note',
+        status: 'Confirmed',
+        x: 276, y: 248,
+        onScreen: 'Windowless maze of identical white hallways, code-detector elevators, Wellness center, Optics & Design, and the Perpetuity Wing.',
+        subtext: 'Spatial disorientation is a control tool: without clocks, daylight, or landmarks, innies cannot map the building or verify how many departments exist.',
+        whyMatters: 'Understanding how Lumon divides departments explains why Irving’s visit to O&D in E04 feels like a quiet breach of protocol.'
+      },
+      {
+        id: 'baird-creek',
+        lane: 'places',
+        type: 'Place',
+        title: 'Baird Creek Housing',
+        sub: 'Mark & “Mrs. Selvig” next door',
+        icon: 'place',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 36:20',
+        source: 'Wikipedia',
+        status: 'Confirmed',
+        x: 276, y: 416,
+        onScreen: 'Nearly empty Lumon-subsidized townhomes where Outie Mark lives beside Cobel’s alter ego, Mrs. Selvig, and hides Petey in his basement.',
+        subtext: 'Lumon’s footprint never truly ends at 5:00 PM. Even Mark’s off-the-clock grief happens in a quiet company neighborhood under his boss’s window.',
+        whyMatters: 'Every scene at Baird Creek carries dramatic irony because the audience knows Mrs. Selvig is Harmony Cobel while Mark does not.'
+      },
+
+      // Lane 3: Turning Points (x = 600)
+      {
+        id: 'petey-map',
+        lane: 'beats',
+        type: 'Turning Point',
+        title: 'Petey’s Hidden Floor Map',
+        sub: 'Found behind MDR group photo',
+        icon: 'beat',
+        epNum: 3,
+        ep: 'S01E03',
+        cite: 'S01E03 · 14:22',
+        source: 'Wikipedia',
+        status: 'Confirmed',
+        x: 552, y: 84,
+        onScreen: 'While replacing Petey’s framed desk photo, Innie Mark discovers a hand-drawn map of the severed floor — including a mysterious “Mind” center and “People might live here” note.',
+        subtext: 'The map bridges Mark’s severed halves: Outie Mark heard Petey’s warning, while Innie Mark inherits the blueprint to question Lumon’s layout.',
+        whyMatters: 'Turning a vague rumor into a physical artifact pushes cautious Mark from passive manager to reluctant investigator.'
+      },
+      {
+        id: 'break-room',
+        lane: 'beats',
+        type: 'Turning Point',
+        title: 'The Break Room Penance',
+        sub: 'Compunction statement ritual',
+        icon: 'beat',
+        epNum: 2,
+        ep: 'S01E02',
+        cite: 'S01E02 · 39:40',
+        source: 'Wikipedia',
+        status: 'Confirmed',
+        x: 552, y: 248,
+        onScreen: 'Mark absorbs Helly’s punishment and spends hours in a dark room reciting the compunction statement under Milchick’s scrutiny until the machine reads sincerity.',
+        subtext: 'Corporate euphemism (“Break Room”) conceals psychological breakdown. Mark steps in to protect Helly, mirroring his habit of absorbing pain rather than rebelling.',
+        whyMatters: 'Establishes the real coercive force underneath Lumon’s polite perks and explains why innies fear crossing Milchick.'
+      },
+      {
+        id: 'helly-video',
+        lane: 'beats',
+        type: 'Turning Point',
+        title: 'Outie Helly’s Video Denial',
+        sub: '“I am a person. You are not.”',
+        icon: 'beat',
+        epNum: 4,
+        ep: 'S01E04',
+        cite: 'S01E04 · 33:10',
+        source: 'Wikipedia',
+        status: 'Confirmed',
+        x: 552, y: 416,
+        onScreen: 'After Helly threatens self-harm to force a resignation, her outie sends back a chilly recorded refusal, driving Helly into the elevator crisis at the close of E04.',
+        subtext: 'Shatters the comfortable myth that outies are innocent bystanders. Helly’s real captor is not only Lumon — it is her own exterior self.',
+        whyMatters: 'Escalates the season’s stakes from workplace satire into an existential fight over whether innies own their bodies.'
+      },
+
+      // Lane 4: Subtext & Motifs (x = 900)
+      {
+        id: 'visual-tells',
+        lane: 'subtext',
+        type: 'Motif',
+        title: 'Innie vs. Outie Visual Tells',
+        sub: 'Dolly zoom, watch, hair & light',
+        icon: 'subtext',
+        epNum: 1,
+        ep: 'S01E01',
+        cite: 'S01E01 · 15:02',
+        source: 'User note',
+        status: 'Confirmed',
+        x: 828, y: 84,
+        onScreen: 'In the elevator, the lens subtly warps (dolly zoom) as Mark’s posture loosens or stiffens; he swaps his watch and keycard in a locker before descending.',
+        subtext: 'Direction turns identity into readable visual grammar: warm tungsten and slumped shoulders outside vs sterile daylight-balanced framing inside.',
+        whyMatters: 'Training your eye on these wardrobe and posture cues lets you read subtle emotional leakage before characters articulate it.'
+      },
+      {
+        id: 'ricken-book',
+        lane: 'subtext',
+        type: 'Motif',
+        title: 'Ricken’s Book as Contraband',
+        sub: 'The You You Are on severed floor',
+        icon: 'subtext',
+        epNum: 4,
+        ep: 'S01E04',
+        cite: 'S01E04 · 28:50',
+        source: 'Wikipedia · User note',
+        status: 'Confirmed',
+        x: 828, y: 248,
+        onScreen: 'Cobel steals Ricken’s self-help book from Mark’s porch to inspect it; Milchick accidentally leaves it behind in a conference room where MDR finds it.',
+        subtext: 'Pompous self-help aphorisms that Outie Mark mocks land like subversive scripture on innies starved of any text outside Kier Eagan’s handbook.',
+        whyMatters: 'Gives the innies a competing vocabulary of dignity right as Helly’s outie denies her personhood.'
+      },
+      {
+        id: 'cobel-theory',
+        lane: 'subtext',
+        type: 'Interpretation',
+        title: 'Cobel Tests Memory Bleed',
+        sub: 'Unconfirmed theory · E01–E04',
+        icon: 'theory',
+        epNum: 4,
+        ep: 'S01E04',
+        cite: 'S01E04 · 41:05',
+        source: 'User note · Inferred',
+        status: 'Interpretation',
+        x: 828, y: 416,
+        onScreen: 'Through E04, Cobel secretly monitors Mark as Mrs. Selvig, steals items from his house, and extracts Petey’s chip at his funeral despite the Board insisting reintegration is impossible.',
+        subtext: 'Unconfirmed interpretation: Cobel may be running unauthorized experiments to see whether deep grief or recognition can cross the severance barrier.',
+        whyMatters: 'Marked as Interpretation (dashed outline) because E04 shows Cobel’s obsession clearly, without yet revealing her true motive.'
+      }
+    ];
+
+    const EDGES = [
+      { id: 'e1', from: 'mark', to: 'mdr', label: 'leads', epNum: 1 },
+      { id: 'e2', from: 'mark', to: 'helly', label: 'mentors', epNum: 1, vertical: true },
+      { id: 'e3', from: 'cobel', to: 'mark', label: 'surveils', epNum: 1, vertical: true },
+      { id: 'e4', from: 'petey', to: 'mark', label: 'warns', epNum: 1, vertical: true },
+      { id: 'e5', from: 'mdr', to: 'petey-map', label: 'discovers', epNum: 3 },
+      { id: 'e6', from: 'petey', to: 'petey-map', label: 'draws', epNum: 3 },
+      { id: 'e7', from: 'helly', to: 'break-room', label: 'triggers', epNum: 2 },
+      { id: 'e8', from: 'mark', to: 'break-room', label: 'takes blame', epNum: 2 },
+      { id: 'e9', from: 'helly', to: 'helly-video', label: 'refused by', epNum: 4 },
+      { id: 'e10', from: 'severed-floor', to: 'petey-map', label: 'mapped by', epNum: 3 },
+      { id: 'e11', from: 'petey-map', to: 'visual-tells', label: 'cracks wall', epNum: 3 },
+      { id: 'e12', from: 'helly-video', to: 'ricken-book', label: 'contrasts with', epNum: 4 },
+      { id: 'e13', from: 'baird-creek', to: 'cobel-theory', label: 'hints at', epNum: 4 },
+      { id: 'e14', from: 'cobel', to: 'cobel-theory', label: 'drives', epNum: 4 }
+    ];
+
+    const CAST = [
+      {
+        id: 'mark',
+        nodeId: 'mark',
+        character: 'Mark Scout',
+        actor: 'Adam Scott',
+        group: 'mdr',
+        dept: 'MDR · Dept Head',
+        ep: 'S01E01',
+        portrait: 'mark',
+        look: 'Neatly parted dark hair, crisp charcoal suit, and worn blue lanyard at Lumon; disheveled hair, dark sweaters, and sleepless eyes outside.',
+        summary: 'Promoted to lead MDR after Petey vanishes; uses severance to numb grief over his late wife Gemma.'
+      },
+      {
+        id: 'helly',
+        nodeId: 'helly',
+        character: 'Helly R.',
+        actor: 'Britt Lower',
+        group: 'mdr',
+        dept: 'MDR · New Hire',
+        ep: 'S01E01',
+        portrait: 'helly',
+        look: 'Shoulder-length side-swept hair, tailored mid-tone sleeveless dress, and coiled, defiant posture against the sterile office.',
+        summary: 'Wakes on the conference table with zero memory and immediately tests every boundary of the severed floor.'
+      },
+      {
+        id: 'dylan',
+        nodeId: 'mdr',
+        character: 'Dylan George',
+        actor: 'Zach Cherry',
+        group: 'mdr',
+        dept: 'MDR · Refiner',
+        ep: 'S01E01',
+        portrait: 'dylan',
+        look: 'Thick rectangular glasses, full beard, short-sleeve button-down with Lumon lanyard — loudest voice at the four-desk cluster.',
+        summary: 'Fiercely competitive about Lumon perks (finger traps, caricature portraits) and suspicious of rival Optics & Design.'
+      },
+      {
+        id: 'irving',
+        nodeId: 'severed-floor',
+        character: 'Irving Bailiff',
+        actor: 'John Turturro',
+        group: 'mdr',
+        dept: 'MDR · Senior Refiner',
+        ep: 'S01E01',
+        portrait: 'irving',
+        look: 'Swept-back silver hair, sharp moustache, spotless suit, and rigid handbook etiquette — until he meets Burt from O&D.',
+        summary: 'Devout reader of Kier Eagan’s texts who dozes off into visions of black sludge and forms a quiet bond with Burt.'
+      },
+      {
+        id: 'cobel',
+        nodeId: 'cobel',
+        character: 'Harmony Cobel / Mrs. Selvig',
+        actor: 'Patricia Arquette',
+        group: 'management',
+        dept: 'Management · Unsevered',
+        ep: 'S01E01',
+        portrait: 'cobel',
+        look: 'Severe silver-white bob and austere dark blazers inside Lumon; floral cardigan and overly sweet smile as Mark’s neighbor outside.',
+        summary: 'Oversees the severed floor while covertly watching Outie Mark at Baird Creek and investigating Petey’s reintegration.'
+      },
+      {
+        id: 'milchick',
+        nodeId: 'break-room',
+        character: 'Seth Milchick',
+        actor: 'Tramell Tillman',
+        group: 'management',
+        dept: 'Floor Supervisor · Unsevered',
+        ep: 'S01E01',
+        portrait: 'milchick',
+        look: 'Close-cropped fade, crisp white short-sleeve dress shirt, dark tie, full moustache, and an unsettlingly warm corporate smile.',
+        summary: 'Enforces floor protocol with polite menace — hosting welcoming parties one hour and Break Room sessions the next.'
+      }
+    ];
+
+    const TIMELINE = [
+      {
+        epNum: 1,
+        code: 'S01 E01',
+        title: 'Good News About Hell',
+        beats: [
+          {
+            title: 'Helly wakes on the conference table',
+            text: 'Helly R. tries three times to leave through the stairwell, only for her outie to walk her right back inside.',
+            subtext: 'Subtext: Establishes the core horror — an innie’s consent is revoked by a stranger who shares their body.',
+            nodeId: 'helly'
+          },
+          {
+            title: 'Petey warns Outie Mark at Pip’s',
+            text: 'Former MDR lead Petey approaches Mark outside Lumon, claiming he underwent reintegration and knows Mark from work.',
+            subtext: 'Subtext: Breaks the sealed world in episode one; Mark realizes Mrs. Selvig’s neighborly small talk may not be innocent.',
+            nodeId: 'petey'
+          }
+        ]
+      },
+      {
+        epNum: 2,
+        code: 'S01 E02',
+        title: 'Half Loop',
+        beats: [
+          {
+            title: 'Mark takes Helly’s Break Room punishment',
+            text: 'After Helly tries smuggling a note into the elevator, Mark claims responsibility and endures hours reciting the compunction statement.',
+            subtext: 'Subtext: Corporate wellness rhetoric conceals psychological coercion; Mark absorbs harm to avoid disrupting routine.',
+            nodeId: 'break-room'
+          },
+          {
+            title: 'Irving meets Burt outside Wellness',
+            text: 'Rule-bound Irving bonds quietly with Optics & Design head Burt Goodman over Lumon’s Kier paintings.',
+            subtext: 'Subtext: Cross-department warmth immediately threatens Lumon’s strategy of keeping teams isolated.',
+            nodeId: 'severed-floor'
+          }
+        ]
+      },
+      {
+        epNum: 3,
+        code: 'S01 E03',
+        title: 'In Perpetuity',
+        beats: [
+          {
+            title: 'Mark finds Petey’s map behind the group photo',
+            text: 'Swapping out Petey’s framed picture at his desk, Innie Mark discovers a hand-drawn map of the severed floor.',
+            subtext: 'Subtext: Turns Lumon’s endless white corridors from neutral office space into an intentional puzzle.',
+            nodeId: 'petey-map'
+          },
+          {
+            title: 'Petey collapses after fleeing Mark’s basement',
+            text: 'Suffering severe reintegration sickness, Petey wanders out into a convenience store and dies.',
+            subtext: 'Subtext: Raises the cost of waking up — reintegration is neither clean nor safe.',
+            nodeId: 'petey'
+          }
+        ]
+      },
+      {
+        epNum: 4,
+        code: 'S01 E04',
+        title: 'The You You Are',
+        beats: [
+          {
+            title: 'Cobel extracts Petey’s chip at his funeral',
+            text: 'Slipping past mourners, Cobel drills the severance chip out of Petey’s head to prove reintegration happened.',
+            subtext: 'Subtext: Confirms Cobel is willing to cross grotesque boundaries behind the Board’s back.',
+            nodeId: 'cobel'
+          },
+          {
+            title: 'Outie Helly denies resignation; MDR finds Ricken’s book',
+            text: 'Helly’s outie coldly tells her she is “not a person” on video, triggering the elevator cliffhanger; meanwhile Mark reads Ricken’s misplaced book.',
+            subtext: 'Subtext: Pairs dehumanization with contraband language of self-worth, pushing MDR past passive compliance.',
+            nodeId: 'helly-video'
+          }
+        ]
+      }
+    ];
+
+    const LOCKED_EPISODES = [
+      { code: 'S01 E05', title: 'The Grim Barbarity of Optics and Design' },
+      { code: 'S01 E06', title: 'Hide and Seek' },
+      { code: 'S01 E07', title: 'Defiant Jazz' },
+      { code: 'S01 E08', title: 'What’s for Dinner?' },
+      { code: 'S01 E09', title: 'The We We Are' }
+    ];
+
+    const CANNED_ANSWERS = [
+      {
+        match: /map|greenhouse|petey|photo/i,
+        q: 'Why did Petey hide the map instead of handing it to Mark openly?',
+        body: 'Innie Petey hid his severed-floor map behind the MDR group photo because code detectors block written notes from leaving via the elevator, and Milchick monitors desks closely. Outside, Petey sheltered in Mark’s basement while suffering reintegration sickness (note: he never made it to Devon’s greenhouse — that detail is outside E01–E04 canon), leaving Innie Mark to discover the map on his own in E03.',
+        cite: 'Cited: S01E01 · S01E03 · Confirmed'
+      },
+      {
+        match: /cobel|selvig|neighbor|chip/i,
+        q: 'Why is Harmony Cobel pretending to be Mark’s neighbor Mrs. Selvig?',
+        body: 'Through S01 E04, Cobel’s exact motive is unconfirmed (marked as Interpretation). On screen, she monitors Outie Mark’s grief, steals Ricken’s book from his porch, and extracts Petey’s chip at his funeral — strongly implying she is testing whether memories or emotions leak across the severance barrier.',
+        cite: 'Cited: S01E01 · S01E04 · Confirmed + Interpretation'
+      },
+      {
+        match: /helly|outie|video|elevator/i,
+        q: 'Why did Helly’s outie refuse her resignation so harshly?',
+        body: 'Through S01 E04, we have not yet learned who Helly’s outie is outside Lumon (spoiler-locked beyond E04). What is confirmed is her cold taped verdict: “I am a person. You are not.” It reveals that whoever she is outside, she views her innie strictly as property.',
+        cite: 'Cited: S01E04 · Confirmed · E05+ withheld'
+      }
+    ];
+
+    /* ============================================================
+       Application State
+       ============================================================ */
+    const state = {
+      view: 'graph',
+      epMax: 4,
+      mode: 'debrief', // 'prepare' | 'debrief'
+      selectedNodeId: 'mark',
+      hoveredNodeId: null,
+      showAllEdgeLabels: false,
+      hideInferred: false,
+      castFilter: 'all',
+      mobileLaneFilter: 'all',
+      zoom: 0.85,
+      panX: 0,
+      panY: 0,
+      mobileInspectorOpen: false
+    };
+
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    function getNode(id) {
+      return NODES.find((n) => n.id === id);
+    }
+
+    function isNodeVisible(node) {
+      if (node.epNum > state.epMax) return false;
+      if (state.hideInferred && node.status === 'Interpretation') return false;
+      return true;
+    }
+
+    function getVisibleNodes() {
+      return NODES.filter(isNodeVisible);
+    }
+
+    function getVisibleEdges() {
+      const visibleIds = new Set(getVisibleNodes().map((n) => n.id));
+      return EDGES.filter((e) => e.epNum <= state.epMax && visibleIds.has(e.from) && visibleIds.has(e.to));
+    }
+
+    /* ============================================================
+       Graph Rendering (Nodes + Curved Dashed SVG Connectors)
+       ============================================================ */
+    function renderGraph() {
+      const nodesLayer = $('#nodesLayer');
+      const edgesLayer = $('#edgesLayer');
+      const labelsLayer = $('#edgeLabelsLayer');
+
+      const visibleNodes = getVisibleNodes();
+      const visibleEdges = getVisibleEdges();
+
+      // Ensure selected node is still visible
+      if (!visibleNodes.some((n) => n.id === state.selectedNodeId) && visibleNodes.length) {
+        state.selectedNodeId = visibleNodes[0].id;
+      }
+
+      // Update lane counts
+      const lanes = ['characters', 'places', 'beats', 'subtext'];
+      lanes.forEach((lane) => {
+        const count = visibleNodes.filter((n) => n.lane === lane).length;
+        const el = $(`#count-${lane}`);
+        if (el) el.textContent = count;
+      });
+
+      // Update facts count in topbar
+      $('#factsCount').textContent = visibleNodes.length + 1;
+
+      const focusId = state.hoveredNodeId || state.selectedNodeId;
+      const connectedNodeIds = new Set([focusId]);
+      const activeEdgeIds = new Set();
+
+      visibleEdges.forEach((e) => {
+        if (e.from === focusId || e.to === focusId) {
+          activeEdgeIds.add(e.id);
+          connectedNodeIds.add(e.from);
+          connectedNodeIds.add(e.to);
+        }
+      });
+
+      // Render nodes
+      nodesLayer.innerHTML = '';
+      visibleNodes.forEach((node) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'node-card';
+        btn.dataset.nodeId = node.id;
+        btn.style.left = `${node.x}px`;
+        btn.style.top = `${node.y}px`;
+
+        if (node.id === state.selectedNodeId) btn.classList.add('is-selected');
+        if (node.status === 'Interpretation') btn.classList.add('is-inferred');
+        if (state.mode === 'prepare' && node.status === 'Interpretation') btn.classList.add('is-dimmed');
+        if (state.hoveredNodeId && !connectedNodeIds.has(node.id)) btn.classList.add('is-dimmed');
+
+        const avatarHtml = node.portrait
+          ? `<div class="node-avatar">${PORTRAITS[node.portrait]}</div>`
+          : `<div class="node-avatar is-icon">${NODE_ICONS[node.icon || 'place']}</div>`;
+
+        const subLine = node.actor ? `${node.actor} · ${node.title}` : node.sub;
+        const dotClass = node.status === 'Interpretation' ? 'status-dot is-inferred' : 'status-dot';
+
+        btn.innerHTML = `
+          ${avatarHtml}
+          <div class="node-body">
+            <div class="node-title">${node.title}</div>
+            <div class="node-sub">${node.actor ? node.actor : node.sub}</div>
+            <div class="node-meta">
+              <span class="ep-tag">${node.ep}</span>
+              <span class="epistemic-badge">
+                <span class="${dotClass}" aria-hidden="true"></span>
+                <span>${node.status === 'Interpretation' ? 'Inferred' : 'Confirmed'}</span>
+              </span>
+            </div>
+          </div>
+        `;
+
+        btn.addEventListener('click', () => {
+          state.selectedNodeId = node.id;
+          renderGraph();
+          renderInspector();
+          renderMobileGraph();
+        });
+
+        btn.addEventListener('mouseenter', () => {
+          state.hoveredNodeId = node.id;
+          updateGraphHighlight();
+        });
+
+        btn.addEventListener('mouseleave', () => {
+          state.hoveredNodeId = null;
+          updateGraphHighlight();
+        });
+
+        nodesLayer.appendChild(btn);
+      });
+
+      // Render SVG Bezier Edges + Inline Pill Labels
+      edgesLayer.innerHTML = '';
+      labelsLayer.innerHTML = '';
+
+      const CARD_W = 224;
+      const CARD_H = 84;
+
+      visibleEdges.forEach((edge, idx) => {
+        const a = getNode(edge.from);
+        const b = getNode(edge.to);
+        if (!a || !b) return;
+
+        let d = '';
+        let midX = 0;
+        let midY = 0;
+
+        if (a.x === b.x) {
+          // Same-lane smooth left arc (keeps channel between Lane 1 and Lane 2 uncluttered)
+          const yStart = a.y + CARD_H * 0.5;
+          const yEnd = b.y + CARD_H * 0.5;
+          const span = Math.abs(yEnd - yStart);
+          const bulge = span > 300 ? 74 : span > 180 ? 52 : 34;
+          const xStart = a.x;
+          const cx = xStart - bulge;
+          d = `M ${xStart} ${yStart} C ${cx} ${yStart}, ${cx} ${yEnd}, ${xStart} ${yEnd}`;
+          midX = xStart - bulge * 0.74;
+          midY = (yStart + yEnd) * 0.5;
+        } else {
+          const leftNode = a.x < b.x ? a : b;
+          const rightNode = a.x < b.x ? b : a;
+          const x1 = leftNode.x + CARD_W;
+          const y1 = leftNode.y + CARD_H * 0.5;
+          const x2 = rightNode.x;
+          const y2 = rightNode.y + CARD_H * 0.5;
+          const dx = Math.max(54, (x2 - x1) * 0.45);
+          d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+          // Cubic bezier midpoint at t = 0.5
+          midX = 0.125 * x1 + 0.375 * (x1 + dx) + 0.375 * (x2 - dx) + 0.125 * x2;
+          midY = 0.5 * (y1 + y2);
+        }
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('class', 'edge-path');
+        path.dataset.edgeId = edge.id;
+        path.dataset.from = edge.from;
+        path.dataset.to = edge.to;
+        edgesLayer.appendChild(path);
+
+        const pill = document.createElement('div');
+        pill.className = 'edge-pill';
+        pill.textContent = edge.label;
+        pill.style.left = `${midX}px`;
+        pill.style.top = `${midY}px`;
+        pill.dataset.edgeId = edge.id;
+        pill.dataset.from = edge.from;
+        pill.dataset.to = edge.to;
+        labelsLayer.appendChild(pill);
+      });
+
+      updateGraphHighlight();
+      applyCanvasTransform();
+    }
+
+    function updateGraphHighlight() {
+      const focusId = state.hoveredNodeId || state.selectedNodeId;
+      const connectedNodes = new Set([focusId]);
+      const activeEdges = new Set();
+
+      getVisibleEdges().forEach((e) => {
+        if (e.from === focusId || e.to === focusId) {
+          activeEdges.add(e.id);
+          connectedNodes.add(e.from);
+          connectedNodes.add(e.to);
+        }
+      });
+
+      $$('.edge-path').forEach((path) => {
+        const isAct = activeEdges.has(path.dataset.edgeId);
+        path.classList.toggle('is-highlighted', isAct);
+        path.classList.toggle('is-dimmed', !isAct);
+      });
+
+      $$('.edge-pill').forEach((pill) => {
+        const isAct = activeEdges.has(pill.dataset.edgeId);
+        pill.classList.toggle('is-highlighted', isAct);
+        pill.classList.toggle('is-visible', isAct || state.showAllEdgeLabels);
+      });
+
+      $$('.node-card').forEach((card) => {
+        const id = card.dataset.nodeId;
+        const node = getNode(id);
+        const dimByHover = Boolean(state.hoveredNodeId && !connectedNodes.has(id));
+        const dimByPrepare = state.mode === 'prepare' && node && node.status === 'Interpretation' && id !== state.selectedNodeId;
+        card.classList.toggle('is-dimmed', dimByHover || dimByPrepare);
+      });
+    }
+
+    function applyCanvasTransform() {
+      const stage = $('#canvasStage');
+      stage.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+      $('#zoomReadout').textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    /* ============================================================
+       Right Knowledge Card Inspector
+       ============================================================ */
+    function renderInspector() {
+      const node = getNode(state.selectedNodeId) || NODES[0];
+      const container = $('#inspectorContent');
+
+      const visibleEdges = getVisibleEdges();
+      const connections = visibleEdges
+        .filter((e) => e.from === node.id || e.to === node.id)
+        .map((e) => {
+          const otherId = e.from === node.id ? e.to : e.from;
+          const other = getNode(otherId);
+          return { other, label: e.label, dir: e.from === node.id ? 'out' : 'in' };
+        })
+        .filter((c) => c.other);
+
+      const dotClass = node.status === 'Interpretation' ? 'status-dot is-inferred' : 'status-dot';
+      const modeCue = state.mode === 'prepare'
+        ? 'Prepare mode · Visual anchor & spoiler-safe refresher'
+        : 'Debrief mode · Subtext & hidden connections emphasized';
+
+      const actorHtml = node.actor ? `
+        <div class="actor-block">
+          <div class="actor-thumb">${PORTRAITS[node.portrait]}</div>
+          <div class="actor-info">
+            <div class="actor-name-row">
+              <span class="actor-name">${node.actor}</span>
+              <span class="actor-source">TMDB</span>
+            </div>
+            <p class="actor-cue">${node.lookCue}</p>
+          </div>
+        </div>
+      ` : '';
+
+      const onScreenEmph = state.mode === 'prepare' ? 'is-emphasized' : '';
+      const subtextEmph = state.mode === 'debrief' ? 'is-emphasized' : '';
+
+      const connHtml = connections.length
+        ? connections.map((c) => `
+            <button class="conn-row" type="button" data-jump-node="${c.other.id}">
+              <span class="conn-left">
+                <span class="${c.other.status === 'Interpretation' ? 'status-dot is-inferred' : 'status-dot'}" aria-hidden="true"></span>
+                <span class="conn-name">${c.other.title}</span>
+              </span>
+              <span class="conn-rel">${c.label}</span>
+            </button>
+          `).join('')
+        : `<div style="font-size:12px; color:var(--text-muted); padding:4px 0;">No unlocked edges at S01 E0${state.epMax}.</div>`;
+
+      container.innerHTML = `
+        <div>
+          <div class="inspector-top">
+            <div class="tag-row">
+              <span class="entity-pill">${node.type}</span>
+              <span class="entity-pill">
+                <span class="${dotClass}" aria-hidden="true"></span>
+                <span>${node.status}</span>
+              </span>
+            </div>
+            <button class="inspector-close-mobile" id="closeMobileInspectorBtn" type="button" aria-label="Close inspector">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>
+          <h2 class="inspector-title">${node.title}</h2>
+          <p class="inspector-subtitle">${modeCue}</p>
+        </div>
+
+        ${actorHtml}
+
+        <div class="layer-section ${onScreenEmph}">
+          <div class="layer-head">
+            <span class="layer-label">On screen</span>
+            <span class="layer-cite">${node.cite}</span>
+          </div>
+          <p class="layer-text">${node.onScreen}</p>
+        </div>
+
+        <div class="layer-section ${subtextEmph}">
+          <div class="layer-head">
+            <span class="layer-label">Subtext</span>
+            <span class="layer-cite">${node.source}</span>
+          </div>
+          <p class="layer-text">${node.subtext}</p>
+        </div>
+
+        <div class="layer-section">
+          <div class="layer-head">
+            <span class="layer-label">Connected to</span>
+            <span class="layer-cite">${connections.length}</span>
+          </div>
+          <div class="conn-list">${connHtml}</div>
+        </div>
+      `;
+
+      // Bind jump links inside inspector
+      container.querySelectorAll('[data-jump-node]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedNodeId = btn.dataset.jumpNode;
+          renderGraph();
+          renderInspector();
+          renderMobileGraph();
+        });
+      });
+
+      const closeMobile = $('#closeMobileInspectorBtn');
+      if (closeMobile) {
+        closeMobile.addEventListener('click', () => setMobileInspector(false));
+      }
+
+      // Sync mobile quick bar
+      $('#mobileInspName').textContent = node.title;
+      $('#mobileInspSub').textContent = `${node.actor ? node.actor + ' · ' : ''}${node.ep} · ${node.status}`;
+      $('#mobileInspAvatar').innerHTML = node.portrait ? PORTRAITS[node.portrait] : NODE_ICONS[node.icon || 'place'];
+      $('#mobileInspAvatar').classList.toggle('is-icon', !node.portrait);
+    }
+
+    /* ============================================================
+       Mobile Graph Deck
+       ============================================================ */
+    function renderMobileGraph() {
+      const deck = $('#mobileGraphDeck');
+      const visibleNodes = getVisibleNodes();
+      const visibleEdges = getVisibleEdges();
+
+      const laneDefs = [
+        { key: 'all', label: 'All' },
+        { key: 'characters', label: 'Characters' },
+        { key: 'places', label: 'Places' },
+        { key: 'beats', label: 'Beats' },
+        { key: 'subtext', label: 'Subtext' }
+      ];
+
+      const filtersHtml = `
+        <div class="mobile-lane-filters" role="group" aria-label="Filter graph lanes">
+          ${laneDefs.map((l) => `
+            <button class="filter-chip ${state.mobileLaneFilter === l.key ? 'is-active' : ''}" data-mobile-lane="${l.key}" type="button">${l.label}</button>
+          `).join('')}
+        </div>
+      `;
+
+      const groups = [
+        { key: 'characters', title: 'Characters' },
+        { key: 'places', title: 'Factions & Places' },
+        { key: 'beats', title: 'Turning Points' },
+        { key: 'subtext', title: 'Subtext & Motifs' }
+      ].filter((g) => state.mobileLaneFilter === 'all' || state.mobileLaneFilter === g.key);
+
+      const groupsHtml = groups.map((g) => {
+        const items = visibleNodes.filter((n) => n.lane === g.key);
+        if (!items.length) return '';
+        return `
+          <div class="mobile-lane-group">
+            <div class="mobile-lane-head">
+              <span>${g.title}</span>
+              <span class="mono">${items.length}</span>
+            </div>
+            ${items.map((node) => {
+              const rels = visibleEdges
+                .filter((e) => e.from === node.id || e.to === node.id)
+                .slice(0, 3)
+                .map((e) => {
+                  const other = getNode(e.from === node.id ? e.to : e.from);
+                  return other ? `<span class="mobile-edge-chip">${e.label} · ${other.title}</span>` : '';
+                }).join('');
+
+              const avatarHtml = node.portrait
+                ? `<div class="node-avatar">${PORTRAITS[node.portrait]}</div>`
+                : `<div class="node-avatar is-icon">${NODE_ICONS[node.icon || 'place']}</div>`;
+
+              const dotClass = node.status === 'Interpretation' ? 'status-dot is-inferred' : 'status-dot';
+              const cls = [
+                'mobile-node-card',
+                node.id === state.selectedNodeId ? 'is-selected' : '',
+                node.status === 'Interpretation' ? 'is-inferred' : ''
+              ].join(' ');
+
+              return `
+                <button class="${cls}" type="button" data-mobile-node="${node.id}">
+                  ${avatarHtml}
+                  <div class="node-body">
+                    <div class="node-title">${node.title}</div>
+                    <div class="node-sub">${node.actor ? node.actor : node.sub}</div>
+                    <div class="node-meta">
+                      <span class="ep-tag">${node.ep}</span>
+                      <span class="epistemic-badge">
+                        <span class="${dotClass}" aria-hidden="true"></span>
+                        <span>${node.status}</span>
+                      </span>
+                    </div>
+                    ${rels ? `<div class="mobile-edge-chips">${rels}</div>` : ''}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }).join('');
+
+      deck.innerHTML = filtersHtml + groupsHtml;
+
+      deck.querySelectorAll('[data-mobile-lane]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mobileLaneFilter = btn.dataset.mobileLane;
+          renderMobileGraph();
+        });
+      });
+
+      deck.querySelectorAll('[data-mobile-node]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedNodeId = btn.dataset.mobileNode;
+          renderGraph();
+          renderInspector();
+          renderMobileGraph();
+          setMobileInspector(true);
+        });
+      });
+    }
+
+    function setMobileInspector(open) {
+      state.mobileInspectorOpen = open;
+      $('#inspectorPanel').classList.toggle('is-mobile-open', open);
+      $('#sheetBackdrop').classList.toggle('is-open', open);
+    }
+
+    /* ============================================================
+       Cast & Actors View (TMDB-backed representation)
+       ============================================================ */
+    function renderCast() {
+      const grid = $('#castGrid');
+      const items = CAST.filter((c) => state.castFilter === 'all' || c.group === state.castFilter);
+
+      grid.innerHTML = items.map((c) => `
+        <article class="cast-card">
+          <div class="cast-portrait-band">
+            <div class="cast-portrait-frame">${PORTRAITS[c.portrait]}</div>
+            <div class="cast-id">
+              <span class="cast-ep-badge">${c.ep}</span>
+              <h2 class="cast-char-name">${c.character}</h2>
+              <p class="cast-actor-name">${c.actor}</p>
+            </div>
+          </div>
+          <div class="cast-body">
+            <div>
+              <div class="cast-look-label">Visual recognition cues</div>
+              <p class="cast-look-text">${c.look}</p>
+            </div>
+            <p class="cast-summary">${c.summary}</p>
+          </div>
+          <div class="cast-footer">
+            <span class="cast-dept">${c.dept}</span>
+            <button class="inline-link-btn" type="button" data-cast-jump="${c.nodeId}">
+              <span>Open in graph</span>
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l6-6M6.5 5H11v4.5"/></svg>
+            </button>
+          </div>
+        </article>
+      `).join('');
+
+      grid.querySelectorAll('[data-cast-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedNodeId = btn.dataset.castJump;
+          switchView('graph');
+          renderGraph();
+          renderInspector();
+          renderMobileGraph();
+        });
+      });
+
+      $('#castMarkerFoot').textContent = `S01 E0${state.epMax}`;
+    }
+
+    /* ============================================================
+       Timeline View
+       ============================================================ */
+    function renderTimeline() {
+      const wrap = $('#timelineContainer');
+      const unlocked = TIMELINE.filter((e) => e.epNum <= state.epMax);
+      const lockedEarlier = TIMELINE.filter((e) => e.epNum > state.epMax).map((e) => ({ code: e.code, title: e.title }));
+      const allLocked = [...lockedEarlier, ...LOCKED_EPISODES];
+
+      $('#timelineMarkerPill').textContent = state.epMax === 1 ? 'S01E01 unlocked' : `S01E01–E0${state.epMax} unlocked`;
+
+      const unlockedHtml = `
+        <div class="timeline-list">
+          ${unlocked.map((ep) => `
+            <div class="ep-row">
+              <div class="ep-row-meta">
+                <span class="ep-row-code">${ep.code}</span>
+                <span class="ep-row-title">${ep.title}</span>
+              </div>
+              <div class="ep-beats">
+                ${ep.beats.map((b) => `
+                  <div class="beat-item">
+                    <div class="beat-head">
+                      <span class="beat-title">${b.title}</span>
+                      <button class="inline-link-btn" type="button" data-timeline-jump="${b.nodeId}">Inspect node</button>
+                    </div>
+                    <p class="beat-text">${b.text}</p>
+                    <p class="beat-subtext">${b.subtext}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      const curtainHtml = `
+        <div class="spoiler-curtain">
+          <div class="spoiler-curtain-left">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3.5" y="7.5" width="9" height="6" rx="1.5"/>
+              <path d="M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2"/>
+            </svg>
+            <span><strong>Spoiler boundary at S01 E0${state.epMax}</strong> — ${allLocked.length} remaining episodes withheld from browser and AI</span>
+          </div>
+          <span class="mono" style="font-size:11px; color:var(--text-muted);">Zero post-marker leaks</span>
+        </div>
+        <div class="locked-ep-strip">
+          ${allLocked.map((ep) => `
+            <div class="locked-ep-row">
+              <span><strong class="mono">${ep.code}</strong> · ${ep.title}</span>
+              <span class="mono" style="font-size:11px;">Locked</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      wrap.innerHTML = unlockedHtml + curtainHtml;
+
+      wrap.querySelectorAll('[data-timeline-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedNodeId = btn.dataset.timelineJump;
+          switchView('graph');
+          renderGraph();
+          renderInspector();
+          renderMobileGraph();
+        });
+      });
+    }
+
+    /* ============================================================
+       Subtext & Motifs View
+       ============================================================ */
+    function renderSubtext() {
+      const container = $('#subtextContainer');
+      const confirmed = NODES.filter((n) => n.epNum <= state.epMax && (n.lane === 'subtext' || n.id === 'severed-floor') && n.status === 'Confirmed');
+      const inferred = NODES.filter((n) => n.epNum <= state.epMax && n.status === 'Interpretation');
+
+      container.innerHTML = `
+        <div>
+          <h2 class="subtext-group-title">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>Confirmed motifs &amp; visual grammar</span>
+          </h2>
+          <div class="motif-list">
+            ${confirmed.map((m) => `
+              <div class="motif-row">
+                <div class="motif-ep">${m.ep}</div>
+                <div>
+                  <h3 class="motif-title">${m.title}</h3>
+                  <p class="motif-body">${m.subtext}</p>
+                  <div class="motif-source">Evidence: ${m.cite} · ${m.source}</div>
+                </div>
+                <button class="inline-link-btn" type="button" data-subtext-jump="${m.id}">Show on graph</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div>
+          <h2 class="subtext-group-title">
+            <span class="status-dot is-inferred" aria-hidden="true"></span>
+            <span>Open interpretations (unconfirmed through S01 E0${state.epMax})</span>
+          </h2>
+          ${inferred.length ? inferred.map((m) => `
+            <div class="motif-row is-inferred-row">
+              <div class="motif-ep">${m.ep}</div>
+              <div>
+                <h3 class="motif-title">${m.title}</h3>
+                <p class="motif-body">${m.subtext}</p>
+                <div class="motif-source">Marked as Interpretation · ${m.source}</div>
+              </div>
+              <button class="inline-link-btn" type="button" data-subtext-jump="${m.id}">Show on graph</button>
+            </div>
+          `).join('') : `<p style="font-size:13px; color:var(--text-muted);">No open theories unlocked at S01 E0${state.epMax}.</p>`}
+        </div>
+      `;
+
+      container.querySelectorAll('[data-subtext-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedNodeId = btn.dataset.subtextJump;
+          switchView('graph');
+          renderGraph();
+          renderInspector();
+          renderMobileGraph();
+        });
+      });
+    }
+
+    /* ============================================================
+       View Switching, Progress & Interactive Controls
+       ============================================================ */
+    function switchView(viewName) {
+      const valid = ['graph', 'timeline', 'cast', 'subtext'];
+      if (!valid.includes(viewName)) viewName = 'graph';
+      state.view = viewName;
+
+      document.body.classList.toggle('view-graph-active', viewName === 'graph');
+
+      $$('.view-panel').forEach((p) => p.classList.toggle('is-active', p.id === `view-${viewName}`));
+      $$('.view-tab').forEach((t) => {
+        const active = t.dataset.view === viewName;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      $$('.rail-btn').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.rail === viewName);
+      });
+
+      $('#zoomControls').style.visibility = viewName === 'graph' ? 'visible' : 'hidden';
+      $('#mobileInspectorBar').classList.toggle('is-hidden', viewName !== 'graph');
+      $('#inspectorPanel').classList.toggle('is-hidden', viewName !== 'graph');
+      if (viewName !== 'graph') setMobileInspector(false);
+
+      if (viewName === 'cast') renderCast();
+      if (viewName === 'timeline') renderTimeline();
+      if (viewName === 'subtext') renderSubtext();
+      if (viewName === 'graph') {
+        renderGraph();
+        renderInspector();
+        renderMobileGraph();
+      }
+    }
+
+    function setEpisode(epNum) {
+      state.epMax = Math.max(1, Math.min(4, epNum));
+      $('#epCurrentLabel').textContent = `S01 E0${state.epMax}`;
+      $('#epPrev').disabled = state.epMax <= 1;
+      $('#epNext').disabled = state.epMax >= 4;
+      $('#canvasHint').textContent = `Hover a card to trace edges. Click to inspect on the right · Spoiler-filtered to S01 E0${state.epMax}.`;
+      $('#askAnswerGate').textContent = `Spoiler-safe through S01 E0${state.epMax}`;
+
+      $$('#epPopover [data-set-ep]').forEach((btn) => {
+        btn.classList.toggle('is-selected', Number(btn.dataset.setEp) === state.epMax);
+      });
+
+      renderGraph();
+      renderInspector();
+      renderMobileGraph();
+      renderCast();
+      renderTimeline();
+      renderSubtext();
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      $$('.mode-btn').forEach((btn) => {
+        const active = btn.dataset.mode === mode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+
+      $('#askInput').placeholder = mode === 'prepare'
+        ? 'Ask before watching E05: who is Burt from O&D and why does Irving trust him?'
+        : "Ask the graph: why did Petey hide the map in Mark's greenhouse?";
+
+      renderGraph();
+      renderInspector();
+    }
+
+    /* Popover positioning helper */
+    function togglePopover(triggerEl, popEl) {
+      const isOpen = popEl.classList.contains('is-open');
+      closeAllPopovers();
+      if (!isOpen) {
+        const rect = triggerEl.getBoundingClientRect();
+        popEl.style.top = `${rect.bottom + 8}px`;
+        popEl.style.left = `${Math.max(16, Math.min(window.innerWidth - 280, rect.left))}px`;
+        popEl.classList.add('is-open');
+        triggerEl.setAttribute('aria-expanded', 'true');
+      }
+    }
+
+    function closeAllPopovers() {
+      $$('.popover.is-open').forEach((p) => p.classList.remove('is-open'));
+      $$('[aria-expanded="true"]').forEach((t) => t.setAttribute('aria-expanded', 'false'));
+    }
+
+    /* Ask the Graph canned spoiler-safe handler */
+    function handleAsk(query) {
+      const q = (query || '').trim() || "Why did Petey hide the map in Mark's greenhouse?";
+      const match = CANNED_ANSWERS.find((a) => a.match.test(q)) || {
+        q,
+        body: `Based on the unlocked Severance S1 graph (S01E01–E0${state.epMax}), Mark Scout, Helly R., Harmony Cobel, and Petey form the core tension between Lumon’s sterile compliance and growing suspicion. No facts after S01 E0${state.epMax} were consulted.`,
+        cite: `Cited: S01E01–E0${state.epMax} · Spoiler-safe graph`
+      };
+
+      $('#askAnswerQuestion').textContent = match.q;
+      $('#askAnswerBody').textContent = match.body;
+      $('#askAnswerCite').textContent = match.cite;
+      $('#askAnswerPopover').classList.add('is-open');
+    }
+
+    /* ============================================================
+       Event Wiring & Initialization
+       ============================================================ */
+    function initEvents() {
+      // View tabs
+      $$('.view-tab').forEach((tab) => {
+        tab.addEventListener('click', () => switchView(tab.dataset.view));
+      });
+
+      // Left rail
+      $$('.rail-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.rail;
+          if (target === 'overview') {
+            state.selectedNodeId = 'mark';
+            state.zoom = 0.85;
+            state.panX = 0;
+            state.panY = 0;
+            switchView('graph');
+          } else if (target === 'progress') {
+            togglePopover($('#epMenuTrigger'), $('#epPopover'));
+          } else {
+            switchView(target);
+          }
+        });
+      });
+
+      // Space & Episode popovers
+      $('#spaceTrigger').addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePopover($('#spaceTrigger'), $('#spacePopover'));
+      });
+
+      $('#epMenuTrigger').addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePopover($('#epMenuTrigger'), $('#epPopover'));
+      });
+
+      $$('#epPopover [data-set-ep]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setEpisode(Number(btn.dataset.setEp));
+          closeAllPopovers();
+        });
+      });
+
+      $$('[data-close-pop]').forEach((btn) => {
+        btn.addEventListener('click', closeAllPopovers);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.popover') && !e.target.closest('[aria-haspopup="menu"]')) {
+          closeAllPopovers();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeAllPopovers();
+          setMobileInspector(false);
+          $('#askAnswerPopover').classList.remove('is-open');
+        }
+      });
+
+      // Episode stepper
+      $('#epPrev').addEventListener('click', () => setEpisode(state.epMax - 1));
+      $('#epNext').addEventListener('click', () => setEpisode(state.epMax + 1));
+
+      // Mode switch
+      $$('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      });
+
+      // Zoom controls
+      $('#zoomInBtn').addEventListener('click', () => {
+        state.zoom = Math.min(1.2, +(state.zoom + 0.1).toFixed(2));
+        applyCanvasTransform();
+      });
+      $('#zoomOutBtn').addEventListener('click', () => {
+        state.zoom = Math.max(0.6, +(state.zoom - 0.1).toFixed(2));
+        applyCanvasTransform();
+      });
+      $('#zoomFitBtn').addEventListener('click', () => {
+        state.zoom = 0.85;
+        state.panX = 0;
+        state.panY = 0;
+        applyCanvasTransform();
+      });
+
+      // Canvas drag panning
+      const vp = $('#canvasViewport');
+      const stage = $('#canvasStage');
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let origX = 0;
+      let origY = 0;
+
+      vp.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.node-card')) return;
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        origX = state.panX;
+        origY = state.panY;
+        vp.classList.add('is-panning');
+        stage.classList.add('no-transition');
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        state.panX = origX + (e.clientX - startX);
+        state.panY = origY + (e.clientY - startY);
+        applyCanvasTransform();
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!dragging) return;
+        dragging = false;
+        vp.classList.remove('is-panning');
+        stage.classList.remove('no-transition');
+      });
+
+      // Bottom Dock Tools
+      $('#toolTrace').addEventListener('click', () => {
+        state.showAllEdgeLabels = !state.showAllEdgeLabels;
+        $('#toolTrace').classList.toggle('is-active', state.showAllEdgeLabels);
+        updateGraphHighlight();
+      });
+
+      $('#toolFilter').addEventListener('click', () => {
+        state.hideInferred = !state.hideInferred;
+        $('#toolFilter').classList.toggle('is-active', state.hideInferred);
+        renderGraph();
+        renderMobileGraph();
+      });
+
+      $('#toolReset').addEventListener('click', () => {
+        state.zoom = 0.85;
+        state.panX = 0;
+        state.panY = 0;
+        applyCanvasTransform();
+      });
+
+      // Inspector actions
+      $('#focusNodeBtn').addEventListener('click', () => {
+        const node = getNode(state.selectedNodeId);
+        if (!node) return;
+        state.zoom = 0.95;
+        state.panX = Math.round((450 - node.x) * 0.4);
+        state.panY = Math.round((250 - node.y) * 0.4);
+        applyCanvasTransform();
+        setMobileInspector(false);
+      });
+
+      $('#whyMattersBtn').addEventListener('click', () => {
+        const node = getNode(state.selectedNodeId);
+        if (!node) return;
+        $('#askAnswerQuestion').textContent = `Why does ${node.title} matter up to S01 E0${state.epMax}?`;
+        $('#askAnswerBody').textContent = node.whyMatters;
+        $('#askAnswerCite').textContent = `Cited: ${node.cite} · ${node.status}`;
+        $('#askAnswerPopover').classList.add('is-open');
+        setMobileInspector(false);
+      });
+
+      // Ask dock form & topbar toggle
+      $('#askForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        handleAsk($('#askInput').value);
+      });
+
+      $('#askToggleBtn').addEventListener('click', () => {
+        const input = $('#askInput');
+        input.focus();
+        if (!$('#askAnswerPopover').classList.contains('is-open')) {
+          handleAsk(input.value);
+        }
+      });
+
+      $('#closeAskAnswer').addEventListener('click', () => {
+        $('#askAnswerPopover').classList.remove('is-open');
+      });
+
+      // Cast filters
+      $$('#castFilters .filter-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          state.castFilter = chip.dataset.castFilter;
+          $$('#castFilters .filter-chip').forEach((c) => c.classList.toggle('is-active', c === chip));
+          renderCast();
+        });
+      });
+
+      // Mobile inspector sheet
+      $('#openMobileInspectorBtn').addEventListener('click', () => setMobileInspector(true));
+      $('#sheetBackdrop').addEventListener('click', () => setMobileInspector(false));
+
+      // Brand click resets to graph
+      $('#brandHome').addEventListener('click', (e) => {
+        e.preventDefault();
+        switchView('graph');
+      });
+    }
+
+    // Boot
+    (function boot() {
+      initEvents();
+      const params = new URLSearchParams(window.location.search);
+      const initialView = params.get('view') || 'graph';
+      const initialMode = params.get('mode');
+      if (initialMode === 'prepare' || initialMode === 'debrief') {
+        state.mode = initialMode;
+      }
+      setEpisode(4);
+      setMode(state.mode);
+      switchView(initialView);
+    })();
+  </script>
+</body>
+</html>
