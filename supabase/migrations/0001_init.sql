@@ -40,6 +40,20 @@ begin
 end;
 $$;
 
+create or replace function public.prevent_space_id_change()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+begin
+  if new.space_id is distinct from old.space_id then
+    raise exception 'space_id is immutable once created'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
 create or replace function public.enforce_space_owner()
 returns trigger
 language plpgsql
@@ -591,7 +605,7 @@ create table public.research_runs (
 );
 
 -- -----------------------------------------------------------------------------
--- 4. Triggers (updated_at, immutable user_id, cross-space scope enforcement)
+-- 4. Triggers (updated_at, immutable user_id & space_id, cross-space scope enforcement)
 -- -----------------------------------------------------------------------------
 
 -- updated_at triggers on every table carrying updated_at
@@ -663,6 +677,39 @@ create trigger prevent_mcp_tokens_user_id_change
 create trigger prevent_research_runs_user_id_change
   before update on public.research_runs
   for each row execute function public.prevent_user_id_change();
+
+-- Immutable space_id triggers across all 8 space-scoped child tables
+create trigger prevent_space_titles_space_id_change
+  before update on public.space_titles
+  for each row execute function public.prevent_space_id_change();
+
+create trigger prevent_viewing_progress_space_id_change
+  before update on public.viewing_progress
+  for each row execute function public.prevent_space_id_change();
+
+create trigger prevent_entities_space_id_change
+  before update on public.entities
+  for each row execute function public.prevent_space_id_change();
+
+create trigger prevent_entity_facts_space_id_change
+  before update on public.entity_facts
+  for each row execute function public.prevent_space_id_change();
+
+create trigger prevent_edges_space_id_change
+  before update on public.edges
+  for each row execute function public.prevent_space_id_change();
+
+create trigger prevent_timeline_beats_space_id_change
+  before update on public.timeline_beats
+  for each row execute function public.prevent_space_id_change();
+
+create trigger prevent_space_briefings_space_id_change
+  before update on public.space_briefings
+  for each row execute function public.prevent_space_id_change();
+
+create trigger prevent_research_runs_space_id_change
+  before update on public.research_runs
+  for each row execute function public.prevent_space_id_change();
 
 -- Cross-table space & owner scope enforcement on all 8 space-scoped child tables
 create trigger enforce_space_titles_owner
@@ -1312,15 +1359,20 @@ create policy "mcp_tokens_service_role_all"
 -- 7. Privileges & Defense-in-Depth Access Control
 -- -----------------------------------------------------------------------------
 
--- Strip all default table/sequence privileges from PUBLIC and anon across public schema
+-- Strip all default table/sequence privileges (including TRUNCATE/REFERENCES/TRIGGER)
+-- from PUBLIC, anon, and authenticated across public schema before explicit CRUD grants
 revoke all on all tables in schema public from public;
 revoke all on all tables in schema public from anon;
+revoke all on all tables in schema public from authenticated;
 revoke all on all sequences in schema public from public;
 revoke all on all sequences in schema public from anon;
+revoke all on all sequences in schema public from authenticated;
 alter default privileges in schema public revoke all on tables from public;
 alter default privileges in schema public revoke all on tables from anon;
+alter default privileges in schema public revoke all on tables from authenticated;
 alter default privileges in schema public revoke all on sequences from public;
 alter default privileges in schema public revoke all on sequences from anon;
+alter default privileges in schema public revoke all on sequences from authenticated;
 
 -- Explicitly revoke direct PostgREST access to encrypted secrets & token hashes from authenticated
 revoke all on table public.user_secrets from public;

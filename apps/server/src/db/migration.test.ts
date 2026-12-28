@@ -442,6 +442,48 @@ describe('supabase/migrations/0001_init.sql schema & RLS invariants', () => {
     expect(anonPolicies).toEqual([]);
   });
 
+  it('revokes ALL global and default privileges from authenticated before explicit CRUD grants so TRUNCATE never bypasses RLS', () => {
+    const requiredAuthenticatedRevokes = [
+      'revoke all on all tables in schema public from authenticated',
+      'revoke all on all sequences in schema public from authenticated',
+      'alter default privileges in schema public revoke all on tables from authenticated',
+      'alter default privileges in schema public revoke all on sequences from authenticated',
+    ] as const;
+
+    const authenticatedGrantIndices = lowerStatements.reduce<number[]>((acc, stmt, idx) => {
+      if (stmt.startsWith('grant ') && /\bto\b[\s\S]*\bauthenticated\b/.test(stmt)) {
+        acc.push(idx);
+      }
+      return acc;
+    }, []);
+
+    expect(authenticatedGrantIndices.length).toBeGreaterThan(0);
+    const firstAuthenticatedGrantIdx = Math.min(...authenticatedGrantIndices);
+
+    for (const revokeStmt of requiredAuthenticatedRevokes) {
+      const revokeIdx = lowerStatements.indexOf(revokeStmt);
+      expect(revokeIdx, `Missing statement: ${revokeStmt}`).toBeGreaterThan(-1);
+      expect(
+        revokeIdx,
+        `Expected "${revokeStmt}" to execute before any GRANT ... TO authenticated`,
+      ).toBeLessThan(firstAuthenticatedGrantIdx);
+    }
+
+    const defaultGrantsToAuthenticated = lowerStatements.filter(
+      (s) =>
+        s.startsWith('alter default privileges ') &&
+        /\bgrant\b/.test(s) &&
+        /\bto\b[\s\S]*\bauthenticated\b/.test(s),
+    );
+    expect(defaultGrantsToAuthenticated).toEqual([]);
+
+    for (const grantIdx of authenticatedGrantIndices) {
+      const grantStmt = lowerStatements[grantIdx]!;
+      expect(grantStmt).toMatch(/^grant select, insert, update, delete on table\b/);
+      expect(grantStmt).not.toMatch(/\b(all|truncate|references|trigger)\b/);
+    }
+  });
+
   it('prevents authenticated users from directly selecting or mutating user_secrets and mcp_tokens', () => {
     for (const vaultTable of SERVER_ONLY_VAULT_TABLES) {
       expect(lowerStatements).toContain(
@@ -769,5 +811,37 @@ describe('supabase/migrations/0001_init.sql schema & RLS invariants', () => {
 
     // Zero private IPs or secret literals in migration SQL
     expect(rawSql).not.toMatch(/\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d+\.\d+\b/);
+  });
+
+  it('prevents mutable space_id across all 8 space-scoped child tables via prevent_space_id_change()', () => {
+    const preventSpaceIdFn = lowerStatements.find((s) =>
+      s.startsWith('create or replace function public.prevent_space_id_change()'),
+    );
+    expect(preventSpaceIdFn, 'Missing public.prevent_space_id_change() function').toBeDefined();
+    expect(preventSpaceIdFn).toContain('returns trigger');
+    expect(preventSpaceIdFn).toContain('language plpgsql');
+    expect(preventSpaceIdFn).toContain('set search_path = pg_catalog, public');
+    expect(preventSpaceIdFn).toContain('if new.space_id is distinct from old.space_id then');
+    expect(preventSpaceIdFn).toContain('raise exception');
+    expect(preventSpaceIdFn).toContain("errcode = '42501'");
+
+    for (const childTable of SPACE_SCOPED_CHILD_TABLES) {
+      const hasPreventSpaceIdTrigger = lowerStatements.some(
+        (s) =>
+          s.startsWith('create trigger ') &&
+          s.includes(`before update on public.${childTable}`) &&
+          s.includes('for each row execute function public.prevent_space_id_change()'),
+      );
+      expect(
+        hasPreventSpaceIdTrigger,
+        `Missing prevent_space_id_change BEFORE UPDATE trigger on public.${childTable}`,
+      ).toBe(true);
+    }
+
+    const allPreventSpaceIdTriggers = lowerStatements.filter(
+      (s) =>
+        s.startsWith('create trigger ') && s.includes('execute function public.prevent_space_id_change()'),
+    );
+    expect(allPreventSpaceIdTriggers).toHaveLength(SPACE_SCOPED_CHILD_TABLES.length);
   });
 });
