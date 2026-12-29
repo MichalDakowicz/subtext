@@ -5,6 +5,7 @@ import {
   BeatResponseSchema,
   BriefingResponseSchema,
   CastResponseSchema,
+  CastSyncResponseSchema,
   DeletedResponseSchema,
   EdgeResponseSchema,
   EntityResponseSchema,
@@ -45,6 +46,7 @@ const ANSWERS: Record<string, z.ZodType> = {
   [`GET ${SPACE}/timeline`]: TimelineResponseSchema,
   [`GET ${SPACE}/briefing`]: BriefingResponseSchema,
   [`GET ${SPACE}/cast`]: CastResponseSchema,
+  [`POST ${SPACE}/cast/sync`]: CastSyncResponseSchema,
   [`GET ${SPACE}/version`]: SpaceVersionResponseSchema,
   [`GET ${SPACE}/events`]: SpaceEventSchema,
   [`PUT ${SPACE}/positions`]: SavedResponseSchema,
@@ -68,7 +70,11 @@ beforeAll(async () => {
   db = await createTestDb([]);
 }, 30_000);
 afterAll(() => db.close());
-beforeEach(() => serveSupabase(db));
+beforeEach(() =>
+  serveSupabase(db, undefined, {
+    '/movie/7/credits': { cast: [{ id: 8, name: 'Jo Doe', character: 'Ada', profile_path: '/ada.jpg' }] },
+  }),
+);
 
 /** Always the same numbers for a seed, so a failure can be repeated. */
 function randomFrom(seed: number) {
@@ -502,7 +508,8 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
     expect(open(without), where).toEqual(withHidden);
     expect(without.graph!.json().locked.every(({ count }: { count: number }) => count === 0), where).toBe(true);
 
-    await ask('POST', '/titles', '', { title: 'Another', mediaType: 'tv' });
+    await ask('POST', '/titles', '', { title: 'Another', mediaType: 'movie', tmdbId: 7 });
+    await ask('POST', '/cast/sync');
     await ask('DELETE', '/titles/:titleId', titles[0]!.id);
     await ask('DELETE', '');
     expectNoSecrets(secrets, where);

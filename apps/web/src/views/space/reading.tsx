@@ -5,8 +5,8 @@ import type { Line } from './subtext';
 import { ScrollMemory } from './scroll-memory';
 import './reading.css';
 
-/** The scrolling page of Timeline and Subtext. It comes back where it was left. */
-export function Page({ view, children }: { view: string; children: ReactNode }) {
+/** The scrolling page of Timeline, Cast and Subtext. It comes back where it was left. */
+export function Page({ view, wide = false, children }: { view: string; wide?: boolean; children: ReactNode }) {
   const memory: RefObject<Map<string, number>> = useContext(ScrollMemory);
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -14,7 +14,7 @@ export function Page({ view, children }: { view: string; children: ReactNode }) 
   }, [memory, view]);
   return (
     <div className="read-page" ref={page} onScroll={(event) => memory.current.set(view, event.currentTarget.scrollTop)}>
-      <div className="read-column">{children}</div>
+      <div className={`read-column${wide ? ' read-column--wide' : ''}`}>{children}</div>
     </div>
   );
 }

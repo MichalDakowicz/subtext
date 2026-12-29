@@ -14,6 +14,7 @@ import type { AddNotes, RemoveNotes } from './schemas.js';
 // - Hidden and by hand, or of another title: it stays as it is and gets a key of its own. What was sent becomes a new note,
 //   or goes into the one that got such a key before.
 // - To remove: "not there" for both.
+// A card that only the cast sync made is not there at all: its key fits nothing, and no answer mentions it.
 // And what is sent for a later place never changes what can be seen now. Only a card could do that: its key names no episode.
 
 type List = 'entities' | 'facts' | 'edges' | 'beats' | 'briefings';
@@ -70,7 +71,7 @@ function lookup({ content, visible, keys }: Before) {
   );
   const byKey = (rows: readonly { id: string }[]) => new Map(rows.map((row) => [keys.get(row.id)!, row as Row]));
   const stored = {
-    entities: byKey(content.entities),
+    entities: byKey(content.entities.filter(({ id }) => !content.synced.has(id))),
     facts: byKey(content.facts),
     edges: byKey(content.edges),
     beats: byKey(content.beats),
@@ -296,6 +297,19 @@ export function planAdd(before: Before, notes: AddNotes): Added {
     const row = stored.entities.get(key);
     const debut = row && placeOf('entities', row);
     const isShown = row !== undefined && shown.has(row.id);
+    // The fact would bring the card out with the name it only has later. Only what was sent counts, and in every case:
+    // an answer that depends on the stored card would tell where that one is.
+    const early = sent.facts.find(
+      (fact) => fact.about === key && fact.place.titleId === place.titleId && compare(tagOf(place), tagOf(fact.place)) > 0,
+    );
+    if (early) {
+      problems.attempt(`entities "${key}"`, () => {
+        throw new ItemProblem(
+          `the fact "${early.key}" is known before this card is, and would show its name too early. Give the card the known_from of its first fact, with the name and texts that fit there, and put what is known later into a fact of its own`,
+        );
+      });
+      continue;
+    }
     const surfaces = sent.facts.some((fact) => fact.about === key && reached(fact.place));
     // Its texts have no episode, so they would show at once. The same without them: a silent "saved" would hide that it did not move.
     if (isShown && !row.isManual && !reached(place)) {
@@ -306,7 +320,12 @@ export function planAdd(before: Before, notes: AddNotes): Added {
       });
       continue;
     }
-    const isLater = debut && !row.isManual && !reached(debut) && !reached(place) && compare(tagOf(place), tagOf(debut)) > 0;
+    // The same for a fact from a call before. That one is not mentioned: the card just stays where it is.
+    const hasEarlierFact = content.facts.some(
+      (fact) => fact.entityId === row?.id && fact.sourceTitleId === place.titleId && compare(tagOf(place), tagOf(placeOf('facts', fact as unknown as Fields))) > 0,
+    );
+    const isLater =
+      debut && !row.isManual && !reached(debut) && !reached(place) && (compare(tagOf(place), tagOf(debut)) > 0 || hasEarlierFact);
     if (isLater && !surfaces) {
       entityIds.set(key, row.id);
       ids.push(row.id);

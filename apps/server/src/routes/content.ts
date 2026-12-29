@@ -61,8 +61,8 @@ function withHistory(edges: readonly VisibleEdge[]): GraphResponse['edges'] {
   return [...pairs.values()];
 }
 
-function toGraph({ progress, locked, entities, edges }: VisibleSpace): GraphResponse {
-  const onCanvas = entities.filter((entity) => entity.lane !== 'glossary');
+function toGraph({ progress, locked, entities, edges, synced }: VisibleSpace): GraphResponse {
+  const onCanvas = entities.filter((entity) => entity.lane !== 'glossary' && !synced.has(entity.id));
   const ids = new Set(onCanvas.map((entity) => entity.id));
   const between = edges.filter((edge) => ids.has(edge.fromEntityId) && ids.has(edge.toEntityId));
   return { progress, locked, entities: onCanvas, edges: withHistory(between) };
@@ -84,10 +84,11 @@ function toBriefing({ progress, locked, entities, briefings }: VisibleSpace): Br
   };
 }
 
-const toCast = ({ progress, locked, entities }: VisibleSpace): CastResponse => ({
+const toCast = ({ progress, locked, entities, guests }: VisibleSpace): CastResponse => ({
   progress,
   locked,
   cast: entities.filter((entity) => entity.kind === 'character'),
+  guests,
 });
 
 type Fields = Readonly<Record<string, unknown>>;

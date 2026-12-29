@@ -68,7 +68,7 @@
 **Done when:**
 - Users can add, test, choose curated or custom model IDs for, and delete keys for Anthropic, OpenAI, Google Gemini, and TMDB; keys are encrypted at rest with AES-256-GCM and only a masked suffix (`...abcd`) is ever returned to the browser.
 - Users can create (one-time secret reveal), copy CLI config snippets for, and revoke MCP Personal Access Tokens.
-- Source credits visibly display TMDB attribution ("This product uses the TMDB API but is not endorsed or certified by TMDB") and Wikipedia CC BY-SA 4.0 / TVmaze attribution.
+- Source credits visibly display TMDB attribution ("This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.") and Wikipedia CC BY-SA 4.0 / TVmaze attribution.
 
 ### F10 Production Deploy, Backups & Observability (v1)
 **Screens:** none

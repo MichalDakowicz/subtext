@@ -193,8 +193,17 @@ export const BriefingResponseSchema = GatedSchema.extend({
 export type BriefingResponse = z.infer<typeof BriefingResponseSchema>;
 
 // GET /api/spaces/:id/cast
-export const CastResponseSchema = GatedSchema.extend({ cast: z.array(VisibleEntitySchema) });
+export const CastResponseSchema = GatedSchema.extend({
+  /** Every character. Those that only the cast sync knows are here and on no other route. */
+  cast: z.array(VisibleEntitySchema),
+  /** The ids of those who, up to here, are only guests of an episode. */
+  guests: z.array(z.string()),
+});
 export type CastResponse = z.infer<typeof CastResponseSchema>;
+
+// POST /api/spaces/:id/cast/sync. How many characters with an actor from TMDB can be seen now. Nothing about the others.
+export const CastSyncResponseSchema = z.object({ visible: z.number().int().min(0) });
+export type CastSyncResponse = z.infer<typeof CastSyncResponseSchema>;
 
 // GET /api/spaces/:id/version, for polling. It changes with everything in the space.
 export const SpaceVersionResponseSchema = z.object({ updatedAt: z.string() });

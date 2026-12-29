@@ -72,6 +72,7 @@ export function startDraft(target: EditTarget, titleId: string, place: string): 
   text.titleId = record ? String(record[titleKey]) : titleId;
   text.at = record ? `${record[seasonKey]}:${record[episodeKey]}` : place;
   if (target.type === 'edge' && !record) text.fromEntityId = target.from ?? '';
+  if (target.type === 'fact' && !record && target.layer) text.layer = target.layer;
   return { text, linked: target.type === 'beat' ? [...(target.record?.linkedEntityIds ?? [])] : [] };
 }
 

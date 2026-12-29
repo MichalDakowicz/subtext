@@ -8,7 +8,7 @@ import type {
   VisibleEntity,
 } from '@subtext/shared';
 import type { TitleOrder } from '../../components/canvas/graph';
-import { useEpisodeTag } from '../../lib/episode-tag';
+import { useWhere } from '../../lib/episode-tag';
 import { OpenInGraph, Page, Source, Statement } from './reading';
 import { markerLabel } from './progress';
 import { debriefNotes, motifsOf, pickBriefing, type Note } from './subtext';
@@ -42,15 +42,6 @@ export interface SubtextViewProps {
 
 export function SubtextView(props: SubtextViewProps) {
   return <Page view={`subtext:${props.mode}`}>{props.mode === 'prepare' ? <Prepare {...props} /> : <Debrief {...props} />}</Page>;
-}
-
-/** Which title and episode a text is about. */
-function useWhere(titles: readonly SpaceTitle[]) {
-  const tag = useEpisodeTag();
-  return (titleId: string, season: number, episode: number) => {
-    const title = titles.length > 1 ? titles.find((item) => item.id === titleId)?.title : undefined;
-    return [title, tag(titleId, season, episode)].filter(Boolean).join(', ');
-  };
 }
 
 function Prepare({ briefing: data, entities, titles, titleId, markerOf, at, onOpen }: SubtextViewProps) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BriefingResponse,
+  CastResponse,
   GraphResponse,
   SetProgressRequest,
   SpaceDetail,
@@ -22,9 +23,10 @@ interface SpaceData {
   /** Loaded once a view asks for them, and from then on with everything else. */
   timeline?: TimelineResponse;
   briefing?: BriefingResponse;
+  cast?: CastResponse;
 }
 
-export type Extra = 'timeline' | 'briefing';
+export type Extra = 'timeline' | 'briefing' | 'cast';
 
 interface Position {
   x: number | null;
@@ -74,11 +76,12 @@ export function useSpaceGraph(spaceId: string) {
 
   const fetchExtras = useCallback(
     async (kinds: readonly Extra[]): Promise<Pick<SpaceData, Extra>> => {
-      const [timeline, briefing] = await Promise.all([
+      const [timeline, briefing, cast] = await Promise.all([
         kinds.includes('timeline') ? api.getTimeline(spaceId) : undefined,
         kinds.includes('briefing') ? api.getBriefing(spaceId) : undefined,
+        kinds.includes('cast') ? api.getCast(spaceId) : undefined,
       ]);
-      return { ...(timeline && { timeline }), ...(briefing && { briefing }) };
+      return { ...(timeline && { timeline }), ...(briefing && { briefing }), ...(cast && { cast }) };
     },
     [api, spaceId],
   );

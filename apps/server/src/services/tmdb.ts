@@ -14,6 +14,10 @@ const MAX_DB_INTEGER = 2_147_483_647;
 const MAX_TITLE = 300;
 const MAX_COUNT = 9998;
 
+// Part of an address that the browser loads.
+const PICTURE = /^\/[\w-]+\.(jpe?g|png|webp)$/;
+const MAX_NAME = 120;
+
 const V3_KEY = /^[0-9a-f]{32}$/i;
 const ACCESS_TOKEN = /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/;
 
@@ -34,11 +38,49 @@ const DetailsSchema = TitleSchema.extend({
   seasons: z.array(z.object({ season_number: z.number(), episode_count: z.number() })).nullish(),
 });
 
+const CreditsSchema = z.object({
+  cast: z.array(
+    z.object({ id: z.number(), name: TextSchema, character: TextSchema, profile_path: TextSchema, order: z.number().nullish() }),
+  ),
+});
+const SeasonSchema = z.object({
+  episodes: z.array(z.object({ episode_number: z.number(), guest_stars: CreditsSchema.shape.cast.nullish() })),
+  credits: CreditsSchema,
+});
+
+/** One line of a cast list. `character` is the raw text of TMDB. */
+export interface Credit {
+  readonly personId: number;
+  readonly actor: string;
+  readonly character: string;
+  readonly profilePath: string | null;
+}
+export interface SeasonCredits {
+  readonly regulars: readonly Credit[];
+  readonly episodes: readonly { readonly episode: number; readonly guests: readonly Credit[] }[];
+}
+
+const isDbId = (id: number) => Number.isInteger(id) && id >= 1 && id <= MAX_DB_INTEGER;
+// Postgres cannot store these.
+const cleanText = (text: string | null | undefined) => (text ?? '').replace(/[\0\p{Surrogate}]/gu, '').trim();
+
+/** In billing order, without entries that name nobody. */
+const toCredits = (cast: z.infer<typeof CreditsSchema>['cast']): Credit[] =>
+  [...cast]
+    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0)
+    .flatMap((raw) => {
+      const actor = cleanText(raw.name).slice(0, MAX_NAME);
+      const path = raw.profile_path ?? '';
+      return actor && isDbId(raw.id)
+        ? [{ personId: raw.id, actor, character: cleanText(raw.character), profilePath: PICTURE.test(path) ? path : null }]
+        : [];
+    });
+
 /** Null for an entry without a name, or with an id our database cannot hold. */
 function toResult(mediaType: MediaType, raw: z.infer<typeof TitleSchema>): TmdbResult | null {
   const [name, date] = mediaType === 'movie' ? [raw.title, raw.release_date] : [raw.name, raw.first_air_date];
   const title = name?.trim().slice(0, MAX_TITLE).trim();
-  if (!title || !Number.isInteger(raw.id) || raw.id < 1 || raw.id > MAX_DB_INTEGER) {
+  if (!title || !isDbId(raw.id)) {
     return null;
   }
   const year = Number(date?.slice(0, 4));
@@ -147,6 +189,21 @@ export function createTmdbClient() {
         const raw = await ask(key, `/${mediaType}/${tmdbId}`, DetailsSchema, { language: 'en-US' });
         const result = toResult(mediaType, raw) ?? fail(404, 'TMDB has no name for this title.');
         return { ...result, ...toSeasons(mediaType === 'tv' ? raw.seasons : []) };
+      });
+    },
+
+    filmCredits(userId: string, key: string, tmdbId: number): Promise<Credit[]> {
+      return cached(`${userId} movie ${tmdbId} credits`, async () =>
+        toCredits((await ask(key, `/movie/${tmdbId}/credits`, CreditsSchema, { language: 'en-US' })).cast));
+    },
+
+    seasonCredits(userId: string, key: string, tmdbId: number, season: number): Promise<SeasonCredits> {
+      return cached(`${userId} tv ${tmdbId} season ${season}`, async () => {
+        const raw = await ask(key, `/tv/${tmdbId}/season/${season}`, SeasonSchema, { append_to_response: 'credits', language: 'en-US' });
+        return {
+          regulars: toCredits(raw.credits.cast),
+          episodes: raw.episodes.map((episode) => ({ episode: episode.episode_number, guests: toCredits(episode.guest_stars ?? []) })),
+        };
       });
     },
   };

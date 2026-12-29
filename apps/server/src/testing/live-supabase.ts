@@ -1,6 +1,7 @@
 import type { PGlite, Transaction } from '@electric-sql/pglite';
 import { vi } from 'vitest';
 import { createApp } from '../app.js';
+import { sealSecret } from '../services/vault.js';
 import { jsonRequest, testConfig } from './fake-supabase.js';
 import { asService, asUser } from './test-db.js';
 
@@ -57,10 +58,23 @@ async function queryTable(
  * or without it for the service role. Knows only what the routes ask for: the functions of the migrations, `spaces`,
  * `mcp_tokens` and `user_secrets`.
  * `beforeCall` runs before each function call, to do what another request could do in that moment.
+ * `tmdb` is what TMDB answers by path, a number for a status. Without it nobody has a key for TMDB.
  */
-export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<unknown> = async () => {}): void {
+export function serveSupabase(
+  db: PGlite,
+  beforeCall: (name: string) => Promise<unknown> = async () => {},
+  tmdb?: Readonly<Record<string, object | number>>,
+): void {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
+    if (url.host === 'api.themoviedb.org') {
+      const answer = tmdb?.[url.pathname.replace('/3/', '/')] ?? 404;
+      return typeof answer === 'number' ? Response.json({}, { status: answer }) : Response.json(answer);
+    }
+    if (url.pathname === '/rest/v1/user_secrets') {
+      const owner = { userId: url.searchParams.get('user_id')!.replace('eq.', ''), provider: 'tmdb' } as const;
+      return Response.json(tmdb ? [{ ...owner, ...sealSecret(testConfig().vaultMasterKey, owner, 'c'.repeat(32)) }] : []);
+    }
     const headers = new Headers(init.headers);
     const isService = headers.get('Authorization') === 'Bearer service-key';
     const userId = isService ? '' : userOf(headers);

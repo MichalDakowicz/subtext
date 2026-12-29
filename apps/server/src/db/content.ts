@@ -1,5 +1,6 @@
 import type { Edge, Entity, EntityFact, EntityKind, EntityLane, SpaceBriefing, SpaceDetail, TimelineBeat } from '@subtext/shared';
 import { fail } from '../http.js';
+import { settleSynced, syncedFrom } from '../services/cast.js';
 import { gateSpace, type SpaceContent, type VisibleSpace } from '../services/spoiler-gate.js';
 import { toSpace, unwrap, type FunctionCaller, type SpaceRow } from './spaces.js';
 
@@ -174,6 +175,12 @@ const toContent = (row: ContentRow): SpaceContent => ({
     sourceUrl: briefing.source_url,
     isManual: briefing.is_manual,
   })),
+  synced: new Map(
+    row.entities.flatMap(({ id, dedup_key }) => {
+      const season = syncedFrom(dedup_key);
+      return season === undefined ? [] : [[id, season] as const];
+    }),
+  ),
 });
 
 /** The key of every record that has one, by id. Also of hidden ones, so it is not for an answer. */
@@ -197,14 +204,15 @@ export async function loadVisibleSpace(db: FunctionCaller, space: SpaceRef): Pro
   return gateSpace(toContent(await loadRow(db, space)));
 }
 
-/** For /mcp, where a record is addressed by its key. `keys` has only those of visible records. */
+/** For /mcp, where a record is addressed by its key. `keys` has only those of visible records. Without the cards of the cast sync. */
 export async function loadSpaceForTools(
   db: FunctionCaller,
   ref: SpaceRef,
 ): Promise<{ space: SpaceDetail; visible: VisibleSpace; keys: ReadonlyMap<string, string> }> {
   const row = await loadRow(db, ref);
   const content = toContent(row);
-  const visible = gateSpace(content);
+  const all = gateSpace(content);
+  const visible = { ...all, entities: all.entities.filter(({ id }) => !all.synced.has(id)) };
   const keys = keysOf(row);
   const shown = [visible.entities, visible.facts, visible.edges, visible.beats].flat();
   return { space: content.space, visible, keys: new Map(shown.map(({ id }) => [id, keys.get(id)!])) };
@@ -294,7 +302,8 @@ async function tryChange(
     const content = toContent(row);
     const visible = gateSpace(content);
     const progressIds = new Map(row.viewing_progress.map((marker) => [marker.title_id, marker.id]));
-    const changes = plan({ content, visible, progressIds, keys: keysOf(row) });
+    const before = { content, visible, progressIds, keys: keysOf(row) };
+    const changes = settleSynced(before, plan(before));
     if (changes.length === 0) {
       return visible;
     }

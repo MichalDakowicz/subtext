@@ -7,6 +7,7 @@ import { SpaceCanvas } from '../components/canvas/SpaceCanvas';
 import { ZoomControls } from '../components/canvas/ZoomControls';
 import { IconRail } from '../components/IconRail';
 import {
+  CastIcon,
   GraphIcon,
   LockIcon,
   PlusIcon,
@@ -21,7 +22,9 @@ import { TopBar } from '../components/TopBar';
 import { ViewTabs } from '../components/ViewTabs';
 import { FilmTitles } from '../lib/episode-tag';
 import { matchSpaceRoute, useRouter } from '../lib/router-context';
+import { useAction } from '../lib/useAction';
 import { useIsPhone } from '../lib/useIsPhone';
+import { CastSkeleton, CastView } from './space/CastView';
 import { EditDialog } from './space/edit/EditDialog';
 import { ManageTitlesModal } from './library/ManageTitlesModal';
 import './library/library.css';
@@ -41,10 +44,11 @@ const UNDO_MS = 8_000;
 const VIEWS = [
   { id: 'graph', label: 'Graph', icon: <GraphIcon /> },
   { id: 'timeline', label: 'Timeline', icon: <TimelineIcon /> },
+  { id: 'cast', label: 'Cast', icon: <CastIcon /> },
   { id: 'subtext', label: 'Subtext', icon: <SubtextLayersIcon /> },
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
-const NEEDS = { graph: [], timeline: ['timeline'], subtext: ['timeline', 'briefing'] } as const;
+const NEEDS = { graph: [], timeline: ['timeline'], cast: ['cast'], subtext: ['timeline', 'briefing'] } as const;
 
 interface Undo {
   titleId: string;
@@ -52,12 +56,11 @@ interface Undo {
   label: string;
 }
 
-/** S3, S5 and S6. Its own chunk: React Flow is loaded here and nowhere else. */
+/** S3 to S6. Its own chunk: React Flow is loaded here and nowhere else. */
 export default function SpaceView({ spaceId }: { spaceId: string }) {
   const { pathname, search, navigate } = useRouter();
   const subview = matchSpaceRoute(pathname)?.subview;
-  // Cast has no view yet.
-  const view: View = subview === 'timeline' || subview === 'subtext' ? subview : 'graph';
+  const view: View = subview === 'timeline' || subview === 'cast' || subview === 'subtext' ? subview : 'graph';
   const space = useSpaceGraph(spaceId);
   const { data, error, saveError, stale, choices } = space;
   const isPhone = useIsPhone();
@@ -68,6 +71,10 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const [order, setOrder] = useState<Order>('episode');
   const [only, setOnly] = useState('all');
   const [filter, setFilter] = useState<SubtextFilter>('all');
+  const [department, setDepartment] = useState('');
+  // Here, so that it goes on while another view is open.
+  const sync = useAction();
+  const [synced, setSynced] = useState(false);
   const scroll = useRef(new Map<string, number>());
   const [confidence, setConfidence] = useState<Confidence | null>(null);
   const [allLabels, setAllLabels] = useState(true);
@@ -78,10 +85,11 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   // What opened the dialog goes with a deleted record: focus goes to what stays. After the dialog is gone.
   useEffect(() => {
     if (editing || !deleted.current) return;
-    const stays = deleted.current === 'beat' ? '.read-header > .btn' : '.canvas-inspector-title';
-    (deleted.current === 'note' ? addNote.current : document.querySelector<HTMLElement>(stays))?.focus();
+    const stays =
+      view === 'cast' ? '.read-header h1' : deleted.current === 'beat' ? '.read-header > .btn' : '.canvas-inspector-title';
+    (deleted.current === 'note' && view === 'graph' ? addNote.current : document.querySelector<HTMLElement>(stays))?.focus();
     deleted.current = undefined;
-  }, [editing]);
+  }, [editing, view]);
 
   useEffect(() => {
     space.need(NEEDS[view]);
@@ -137,6 +145,15 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const at = title ? markerLabel(title, markerOf(title.id)) : '';
 
   const newNote = () => setEditing({ type: 'note' });
+
+  function syncCast() {
+    setSynced(false);
+    void sync.run(async () => {
+      await space.api.syncCast(spaceId);
+      setSynced(true);
+      space.retry();
+    });
+  }
   const tools =
     view === 'graph' && shown && !missing ? (
       <div className="space-tools" role="group" aria-label="Canvas tools">
@@ -257,7 +274,13 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
         subHeader={
           <div className="space-subheader">
           <div className="view-switch">
-            <ViewTabs items={VIEWS} activeId={view} onSelect={show} />
+            <ViewTabs
+              items={VIEWS.map((item) =>
+                item.id === 'cast' && view === 'cast' && !stale ? { ...item, count: shown?.cast?.cast.length } : item,
+              )}
+              activeId={view}
+              onSelect={show}
+            />
           </div>
           <div className="space-status">
             {saveError || (error && shown) ? (
@@ -332,7 +355,22 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               onFilter={setFilter}
               onOpen={openInGraph}
             />
-          ) : error ? null : (
+          ) : shown && !stale && view === 'cast' && shown.cast ? (
+            <CastView
+              api={space.api}
+              data={shown.cast}
+              titles={titles}
+              inGraph={new Set(entities.map((entity) => entity.id))}
+              at={at}
+              department={department}
+              onDepartment={setDepartment}
+              sync={{ busy: sync.busy, error: sync.error, done: synced, start: syncCast }}
+              onOpen={openInGraph}
+              onEdit={setEditing}
+            />
+          ) : error ? null : view === 'cast' ? (
+            <CastSkeleton />
+          ) : (
             <Skeleton />
           )
         ) : !shown || (stale && !hasCanvas) ? (
