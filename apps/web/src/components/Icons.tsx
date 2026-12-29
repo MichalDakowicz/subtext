@@ -192,3 +192,11 @@ export function CloseIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function MoreIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth={2.5} />
+    </SvgIcon>
+  );
+}

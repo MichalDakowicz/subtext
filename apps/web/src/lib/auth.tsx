@@ -195,6 +195,28 @@ export function AuthProvider({
     setUser(null);
   }, []);
 
+  const changePassword = useCallback(async (password: string): Promise<AuthActionResult> => {
+    const client = clientRef.current;
+    if (!client) {
+      return {
+        ok: false,
+        error: 'Authentication is unavailable right now. Retry loading server settings.',
+      };
+    }
+
+    const { error: updateError } = await client.auth.updateUser({ password });
+    if (!updateError) {
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error:
+        updateError.name === 'AuthRetryableFetchError'
+          ? 'Could not reach the sign-in server. Check your connection and try again.'
+          : updateError.message,
+    };
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -207,8 +229,21 @@ export function AuthProvider({
       register,
       requestPasswordReset,
       signOut,
+      changePassword,
     }),
-    [config, error, loading, register, requestPasswordReset, retryConfig, session, signIn, signOut, user],
+    [
+      changePassword,
+      config,
+      error,
+      loading,
+      register,
+      requestPasswordReset,
+      retryConfig,
+      session,
+      signIn,
+      signOut,
+      user,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
