@@ -1,6 +1,7 @@
 import {
   AddTitleResponseSchema,
   ApiErrorSchema,
+  BriefingResponseSchema,
   DeletedResponseSchema,
   GraphResponseSchema,
   KeyResponseSchema,
@@ -11,6 +12,7 @@ import {
   SpaceResponseSchema,
   SpaceVersionResponseSchema,
   TestKeyResponseSchema,
+  TimelineResponseSchema,
   TitleResponseSchema,
   TmdbSearchResponseSchema,
   TmdbTitleResponseSchema,
@@ -110,6 +112,8 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
     getTmdbTitle: (mediaType: MediaType, tmdbId: number) =>
       call(TmdbTitleResponseSchema, 'GET', `/api/tmdb/titles/${mediaType}/${tmdbId}`),
     getGraph: (spaceId: string) => call(GraphResponseSchema, 'GET', `${space(spaceId)}/graph`),
+    getTimeline: (spaceId: string) => call(TimelineResponseSchema, 'GET', `${space(spaceId)}/timeline`),
+    getBriefing: (spaceId: string) => call(BriefingResponseSchema, 'GET', `${space(spaceId)}/briefing`),
     getVersion: (spaceId: string) => call(SpaceVersionResponseSchema, 'GET', `${space(spaceId)}/version`),
     setProgress: (spaceId: string, titleId: string, body: SetProgressRequest) =>
       call(ProgressResponseSchema, 'PUT', `${title(spaceId, titleId)}/progress`, body),

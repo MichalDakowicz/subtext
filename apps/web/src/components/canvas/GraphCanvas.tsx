@@ -34,6 +34,8 @@ export interface GraphCanvasProps {
   onMove?: (id: string, position: Point) => void;
   /** Bumped by the caller to bring the selected card to the middle. */
   focusRequest?: number;
+  /** The node the canvas opens on, instead of the overview. */
+  openAt?: string | null;
   /** Prepare mode: an interpretive link steps back like an interpretive card. */
   dimInterpretations?: boolean;
 }
@@ -48,6 +50,7 @@ export function GraphCanvas({
   onSelect,
   onMove,
   focusRequest = 0,
+  openAt = null,
   dimInterpretations = false,
 }: GraphCanvasProps) {
   const flow = useReactFlow<CardNode, RoutedEdge>();
@@ -191,7 +194,11 @@ export function GraphCanvas({
         disableKeyboardA11y
         onInit={(instance) => {
           const box = wrapper.current?.getBoundingClientRect();
-          if (box) void instance.setViewport(openingViewport(box.width, box.height, positions.values()));
+          const point = openAt ? positions.get(openAt) : undefined;
+          if (point) {
+            const centre = cardCentre(point);
+            void instance.setCenter(centre.x + INSPECTOR_SPACE / 2, centre.y, { zoom: 1 });
+          } else if (box) void instance.setViewport(openingViewport(box.width, box.height, positions.values()));
         }}
         onPaneClick={() => onSelect(null)}
         onNodeMouseEnter={(_, node) => setHoveredId(node.id)}

@@ -1,25 +1,47 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { SetProgressRequest } from '@subtext/shared';
 import { Banner } from '../components/Banner';
 import { SpaceCanvas } from '../components/canvas/SpaceCanvas';
 import { ZoomControls } from '../components/canvas/ZoomControls';
 import { IconRail } from '../components/IconRail';
-import { GraphIcon, LockIcon, RefreshIcon, SettingsIcon, SpacesIcon } from '../components/Icons';
+import {
+  GraphIcon,
+  LockIcon,
+  RefreshIcon,
+  SettingsIcon,
+  SpacesIcon,
+  SubtextLayersIcon,
+  TimelineIcon,
+} from '../components/Icons';
 import { SculptedFrame } from '../components/SculptedFrame';
 import { TopBar } from '../components/TopBar';
-import { useRouter } from '../lib/router-context';
+import { ViewTabs } from '../components/ViewTabs';
+import { FilmTitles } from '../lib/episode-tag';
+import { matchSpaceRoute, useRouter } from '../lib/router-context';
 import { useIsPhone } from '../lib/useIsPhone';
 import { ManageTitlesModal } from './library/ManageTitlesModal';
 import './library/library.css';
 import { sortByWatchOrder } from './library/titles';
 import { isForward, markerLabel, toMarker } from './space/progress';
 import { ProgressPill } from './space/ProgressPill';
+import { ScrollMemory } from './space/scroll-memory';
 import { SpaceSwitcher } from './space/SpaceSwitcher';
+import { SubtextView, type SubtextFilter } from './space/SubtextView';
+import type { Order } from './space/timeline';
+import { TimelineView } from './space/TimelineView';
 import './space/space.css';
 import { useSpaceGraph } from './space/useSpaceGraph';
 
 const UNDO_MS = 8_000;
+
+const VIEWS = [
+  { id: 'graph', label: 'Graph', icon: <GraphIcon /> },
+  { id: 'timeline', label: 'Timeline', icon: <TimelineIcon /> },
+  { id: 'subtext', label: 'Subtext', icon: <SubtextLayersIcon /> },
+] as const;
+type View = (typeof VIEWS)[number]['id'];
+const NEEDS = { graph: [], timeline: ['timeline'], subtext: ['timeline', 'briefing'] } as const;
 
 interface Undo {
   titleId: string;
@@ -27,15 +49,27 @@ interface Undo {
   label: string;
 }
 
-/** S3. Its own chunk: React Flow is loaded here and nowhere else. */
+/** S3, S5 and S6. Its own chunk: React Flow is loaded here and nowhere else. */
 export default function SpaceView({ spaceId }: { spaceId: string }) {
-  const { navigate } = useRouter();
+  const { pathname, search, navigate } = useRouter();
+  const subview = matchSpaceRoute(pathname)?.subview;
+  // Cast has no view yet.
+  const view: View = subview === 'timeline' || subview === 'subtext' ? subview : 'graph';
   const space = useSpaceGraph(spaceId);
   const { data, error, saveError, stale, choices } = space;
   const isPhone = useIsPhone();
   const [titleId, setTitleId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null);
+  // Kept here, so that a view is as it was left after a look at another one.
+  const [order, setOrder] = useState<Order>('episode');
+  const [only, setOnly] = useState('all');
+  const [filter, setFilter] = useState<SubtextFilter>('all');
+  const scroll = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    space.need(NEEDS[view]);
+  });
 
   useEffect(() => {
     if (!undo) return;
@@ -45,6 +79,10 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
 
   const titles = useMemo(() => sortByWatchOrder(data?.space.titles ?? []), [data?.space.titles]);
   const titleOrder = useMemo(() => Object.fromEntries(titles.map((title, index) => [title.id, index])), [titles]);
+  const films = useMemo(
+    () => new Set(titles.filter((title) => title.mediaType === 'movie').map((title) => title.id)),
+    [titles],
+  );
   const facts = useMemo(() => data?.graph.entities.flatMap((entity) => entity.facts) ?? [], [data?.graph]);
   const edges = useMemo(() => data?.graph.edges.flatMap((edge) => [edge, ...edge.history]) ?? [], [data?.graph]);
 
@@ -75,7 +113,16 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
     space.setProgress(title!.id, marker);
   }
 
+  const base = `/spaces/${encodeURIComponent(spaceId)}`;
+  const show = (id: string) => {
+    if (id !== view) navigate(id === 'graph' ? base : `${base}/${id}`);
+  };
+  const openInGraph = (entityId: string) => navigate(`${base}?node=${encodeURIComponent(entityId)}`);
+  const at = title ? markerLabel(title, markerOf(title.id)) : '';
+
   return (
+    <FilmTitles value={films}>
+    <ScrollMemory value={scroll}>
     <ReactFlowProvider>
       <SculptedFrame
         canvasLabel="Space"
@@ -84,7 +131,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
           <IconRail
             items={[
               { id: 'spaces', label: 'Spaces', icon: <SpacesIcon />, onClick: () => navigate('/') },
-              { id: 'graph', label: 'Graph', icon: <GraphIcon />, active: true },
+              ...VIEWS.map((item) => ({ ...item, active: item.id === view, onClick: () => show(item.id) })),
               {
                 id: 'settings',
                 label: 'Settings',
@@ -138,13 +185,13 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                   </>
                 ) : (
                   <>
-                    {entities.some((entity) => entity.positionX !== null) ? (
+                    {view === 'graph' && entities.some((entity) => entity.positionX !== null) ? (
                       <button type="button" className="btn" onClick={space.resetLayout}>
                         <RefreshIcon size={14} />
                         Reset layout
                       </button>
                     ) : null}
-                    {hasCanvas ? <ZoomControls /> : null}
+                    {hasCanvas && view === 'graph' ? <ZoomControls /> : null}
                   </>
                 )
               }
@@ -152,6 +199,10 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
           </div>
         }
         subHeader={
+          <div className="space-subheader">
+          <div className="view-switch">
+            <ViewTabs items={VIEWS} activeId={view} onSelect={show} />
+          </div>
           <div className="space-status">
             {saveError || (error && shown) ? (
               <>
@@ -184,6 +235,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               </p>
             ) : null}
           </div>
+          </div>
         }
       >
         {missing || (error && !data) ? (
@@ -195,6 +247,37 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               </button>
             </section>
           </div>
+        ) : view !== 'graph' ? (
+          shown && !stale && view === 'timeline' && shown.timeline ? (
+            <TimelineView
+              data={shown.timeline}
+              titles={titles}
+              markerOf={markerOf}
+              at={at}
+              order={order}
+              onOrder={setOrder}
+              only={only}
+              onOnly={setOnly}
+              onOpen={openInGraph}
+            />
+          ) : shown && !stale && view === 'subtext' && shown.timeline && shown.briefing ? (
+            <SubtextView
+              mode={shown.space.mode}
+              briefing={shown.briefing}
+              entities={entities}
+              beats={shown.timeline.beats}
+              titles={titles}
+              titleOrder={titleOrder}
+              titleId={title?.id}
+              markerOf={markerOf}
+              at={at}
+              filter={filter}
+              onFilter={setFilter}
+              onOpen={openInGraph}
+            />
+          ) : error ? null : (
+            <Skeleton />
+          )
         ) : !shown || (stale && !hasCanvas) ? (
           <Loading />
         ) : hasCanvas ? (
@@ -208,6 +291,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                 titleOrder={titleOrder}
                 mode={shown.space.mode}
                 onMove={space.move}
+                openAt={new URLSearchParams(search).get('node')}
               />
             </div>
             {stale && !error ? (
@@ -235,6 +319,20 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
         />
       ) : null}
     </ReactFlowProvider>
+    </ScrollMemory>
+    </FilmTitles>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className="read-page" role="status" aria-label="Loading">
+      <div className="read-column">
+        {[0, 1, 2, 3].map((row) => (
+          <div key={row} className="read-skeleton" />
+        ))}
+      </div>
+    </div>
   );
 }
 

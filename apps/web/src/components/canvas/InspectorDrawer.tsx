@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { EntityKind } from '@subtext/shared';
+import { useEpisodeTag } from '../../lib/episode-tag';
 import { CloseIcon } from '../Icons';
 import {
   describeEdge,
-  episodeTag,
   isInterpretation,
   otherEnd,
   relationsOf,
@@ -40,13 +40,17 @@ export interface InspectorDrawerProps {
   takeFocus?: boolean;
 }
 
-const tag = (item: CanvasEdge | CanvasFact) => episodeTag(item.sourceSeason, item.sourceEpisode);
+function useSourceTag() {
+  const tag = useEpisodeTag();
+  return (item: CanvasEdge | CanvasFact) => tag(item.sourceTitleId, item.sourceSeason, item.sourceEpisode);
+}
 
 function byEpisode(a: CanvasFact, b: CanvasFact): number {
   return a.sourceSeason - b.sourceSeason || a.sourceEpisode - b.sourceEpisode;
 }
 
 function FactText({ fact, children }: { fact: CanvasFact; children?: ReactNode }) {
+  const tag = useSourceTag();
   return (
     <div className={`canvas-fact${fact.confidence === 'interpretation' ? ' canvas-fact--interpretation' : ''}`}>
       <p>{fact.content}</p>
@@ -72,6 +76,7 @@ export function InspectorDrawer({
 }: InspectorDrawerProps) {
   const title = useRef<HTMLHeadingElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const tag = useSourceTag();
   useEffect(() => {
     scroller.current?.scrollTo(0, 0);
     // No scrolling: the phone sheet is still sliding in, and the browser would shift the frame to chase it.
