@@ -66,6 +66,23 @@ describe('web app', () => {
     }
     expect((await app.request('/api/nope')).status).toBe(401);
   });
+  it('forbids framing and foreign sources on the page and on API answers, also refused ones', async () => {
+    const app = createApp(testConfig({ WEB_DIST_DIR: dist, SUPABASE_PUBLIC_URL: 'https://public.supabase.test/' }));
+
+    for (const path of ['/', '/api/health', '/api/spaces']) {
+      const { headers } = await app.request(path);
+      const policy = headers.get('Content-Security-Policy')?.split('; ');
+      expect(policy, path).toEqual(
+        expect.arrayContaining([
+          "default-src 'self'",
+          "frame-ancestors 'none'",
+          "connect-src 'self' https://public.supabase.test",
+        ]),
+      );
+      expect(policy?.join(), path).not.toContain('unsafe-');
+      expect(headers.get('X-Frame-Options'), path).toBe('DENY');
+    }
+  });
 });
 
 describe('errors', () => {

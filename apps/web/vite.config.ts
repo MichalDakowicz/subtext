@@ -6,6 +6,10 @@ export default defineConfig({
   resolve: {
     conditions: ['@subtext/source'],
   },
+  build: {
+    // An inlined font is a data: address, which the Content-Security-Policy refuses.
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+  },
   server: {
     port: 5173,
     proxy: {
