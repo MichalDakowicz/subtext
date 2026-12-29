@@ -10,17 +10,10 @@ import {
   type TitleResponse,
 } from '@subtext/shared';
 import { Hono, type Context } from 'hono';
-import { z } from 'zod';
 import type { ServerConfig } from '../config.js';
 import { createUserClient } from '../db/clients.js';
 import * as spaces from '../db/spaces.js';
-import { fail, readBody, type AuthEnv } from '../http.js';
-
-/** Something that is no UUID cannot exist, and Postgres would answer it with an error. */
-function idParam(c: Context<AuthEnv>, name: 'id' | 'titleId'): string {
-  const id = c.req.param(name);
-  return z.uuid().safeParse(id).success ? id! : fail(404, 'Not found');
-}
+import { fail, idParam, readBody, type AuthEnv } from '../http.js';
 
 export function spaceRoutes(config: ServerConfig) {
   const routes = new Hono<AuthEnv>();

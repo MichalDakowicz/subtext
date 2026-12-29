@@ -5,8 +5,10 @@ import { isSupabaseConfigured, type ServerConfig } from './config.js';
 import { fail, handleError } from './http.js';
 import { createTokenVerifier, requireAuth, type TokenVerifier } from './middleware/auth.js';
 import { accountRoutes, publicAuthRoutes } from './routes/auth.js';
+import { contentRoutes } from './routes/content.js';
 import { spaceRoutes } from './routes/spaces.js';
 import { securityHeaders } from './security.js';
+import { announceWrites } from './services/events.js';
 import { serveWebApp } from './static.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -41,7 +43,9 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
   // Everything under /api that is registered below this line needs a sign-in, also a route somebody adds later.
   app.use('/api/*', requireAuth(verifyToken));
   app.route('/api/auth', accountRoutes(config));
+  app.use('/api/spaces/:id/*', announceWrites);
   app.route('/api/spaces', spaceRoutes(config));
+  app.route('/api/spaces', contentRoutes(config));
 
   serveWebApp(app, config.webDistDir);
   return app;
