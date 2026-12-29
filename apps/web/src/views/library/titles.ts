@@ -1,0 +1,91 @@
+import { NewTitleSchema, type MediaType, type NewTitle, type ProgressCoord, type SpaceTitle } from '@subtext/shared';
+
+/** One input per season, so the form stops somewhere. A longer series made elsewhere keeps its length. */
+export const MAX_SEASON_FIELDS = 100;
+
+export interface TitleDraft {
+  title: string;
+  mediaType: MediaType;
+  seasons: string;
+  /** Index 0 is season 1. */
+  episodes: string[];
+  wikipediaSlug: string;
+}
+
+export function draftFrom(title?: SpaceTitle): TitleDraft {
+  return {
+    title: title?.title ?? '',
+    mediaType: title?.mediaType ?? 'movie',
+    seasons: title?.totalSeasons ? String(title.totalSeasons) : '',
+    episodes: Array.from({ length: title?.totalSeasons ?? 0 }, (_, i) =>
+      String(title?.episodeCounts[String(i + 1)] ?? ''),
+    ),
+    wikipediaSlug: title?.wikipediaSlug ?? '',
+  };
+}
+
+export const seasonCount = (draft: TitleDraft, previous?: SpaceTitle) => {
+  const count = Number(draft.seasons);
+  const max = Math.max(MAX_SEASON_FIELDS, previous?.totalSeasons ?? 0);
+  return Number.isInteger(count) && count >= 0 && count <= max ? count : null;
+};
+
+/** The fields of a title as the server takes them, or what is wrong with them. */
+export function parseDraft(draft: TitleDraft, previous?: SpaceTitle): { value: NewTitle } | { error: string } {
+  const value: NewTitle = {
+    title: draft.title,
+    mediaType: draft.mediaType,
+    wikipediaSlug: draft.wikipediaSlug.trim() || null,
+  };
+  if (draft.mediaType === 'tv') {
+    const seasons = seasonCount(draft, previous);
+    if (seasons === null) {
+      return { error: `Seasons must be a whole number from 0 to ${MAX_SEASON_FIELDS}.` };
+    }
+    // Season 0 (specials) has no field here and stays as it was.
+    const counts: Record<string, number> = {};
+    const specials = previous?.episodeCounts['0'];
+    if (specials !== undefined) counts['0'] = specials;
+    for (let season = 1; season <= seasons; season += 1) {
+      const text = draft.episodes[season - 1]?.trim();
+      if (!text) continue;
+      const count = Number(text);
+      if (!Number.isInteger(count) || count < 0 || count > 9998) {
+        return { error: `Episodes in season ${season} must be a whole number from 0 to 9998.` };
+      }
+      counts[String(season)] = count;
+    }
+    value.totalSeasons = seasons;
+    value.episodeCounts = counts;
+  }
+  const parsed = NewTitleSchema.safeParse(value);
+  return parsed.success ? { value: parsed.data } : { error: parsed.error.issues[0]!.message };
+}
+
+export const sortByWatchOrder = (titles: readonly SpaceTitle[]) =>
+  [...titles].sort((a, b) => a.watchOrder - b.watchOrder);
+
+/**
+ * Moves one title and numbers the list again. Swapping the two numbers would not do:
+ * the server allows two titles with the same watchOrder.
+ */
+export function moveTitle(titles: readonly SpaceTitle[], index: number, delta: -1 | 1) {
+  const next = [...titles];
+  const [moved] = next.splice(index, 1);
+  next.splice(index + delta, 0, moved!);
+  return next.flatMap((title, watchOrder) => (title.watchOrder === watchOrder ? [] : [{ id: title.id, watchOrder }]));
+}
+
+export function typeLabel(title: SpaceTitle): string {
+  if (title.mediaType === 'movie') return 'Movie';
+  if (!title.totalSeasons) return 'Series';
+  return `Series, ${title.totalSeasons} ${title.totalSeasons === 1 ? 'season' : 'seasons'}`;
+}
+
+export function progressLabel(title: SpaceTitle, progress: ProgressCoord | undefined): string {
+  if (!progress || progress.status === 'not_started') return 'Not started';
+  if (progress.status === 'watched') return 'Watched';
+  if (title.mediaType === 'movie') return 'In progress';
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `S${two(progress.season)} E${two(progress.episode)}`;
+}

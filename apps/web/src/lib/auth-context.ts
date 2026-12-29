@@ -25,6 +25,7 @@ export interface AuthContextValue {
   register: (email: string, password: string, inviteCode?: string) => Promise<AuthActionResult>;
   requestPasswordReset: (email: string) => Promise<PasswordResetResult>;
   signOut: () => Promise<void>;
+  changePassword: (password: string) => Promise<AuthActionResult>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

@@ -1,0 +1,82 @@
+@import '../components/ui.css';
+
+.settings {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-6) var(--space-8);
+}
+
+.settings h1 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.025em;
+}
+
+.settings-section {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  padding: 0 var(--space-6);
+}
+
+.settings-section h2 {
+  margin: 0;
+  padding: var(--space-4) 0;
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+}
+
+.settings-row {
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-row h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--font-semibold);
+}
+
+.settings-row .auth-field {
+  max-width: 360px;
+}
+
+.settings-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.settings-identity > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-identity span,
+.settings-credits p {
+  color: var(--text-secondary);
+}
+
+.settings-identity strong {
+  font-size: var(--text-md);
+}
+
+.settings-credits p {
+  margin: var(--space-2) 0 0;
+}
+
+@media (max-width: 767px) {
+  .settings {
+    padding: var(--space-4) var(--space-3) var(--space-6);
+  }
+
+  .settings-section {
+    padding: 0 var(--space-4);
+  }
+}

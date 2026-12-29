@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { NOT_STARTED_COORD } from '@subtext/shared';
 import { AskDock } from './components/AskDock';
 import { IconRail, type IconRailItem } from './components/IconRail';
 import {
@@ -18,7 +17,10 @@ import { AuthProvider } from './lib/auth';
 import { useAuth } from './lib/auth-context';
 import { RouterProvider } from './lib/router';
 import { buildLoginRedirect, getNextParam, matchSpaceRoute, useRouter } from './lib/router-context';
+import { LibraryView } from './views/library/LibraryView';
 import { LoginView } from './views/LoginView';
+import { SettingsView } from './views/SettingsView';
+import { SpaceView } from './views/SpaceView';
 import './views/WorkspaceShell.css';
 
 const SPACE_VIEW_TABS: readonly ViewTabItem[] = [
@@ -31,87 +33,50 @@ const SPACE_VIEW_TABS: readonly ViewTabItem[] = [
 // The canvas on sample data. The import sits behind DEV so production builds drop it.
 const DevCanvasPage = import.meta.env.DEV ? lazy(() => import('./components/canvas/DevCanvasPage')) : null;
 
-function AuthenticatedWorkspace() {
+function SpaceWorkspace({ spaceId, subview }: { spaceId: string; subview?: string }) {
   const { user, signOut } = useAuth();
-  const { pathname, navigate } = useRouter();
-  const spaceMatch = matchSpaceRoute(pathname);
-  const isSettings = pathname === '/settings';
-  const activeSpaceTab = spaceMatch?.subview ?? 'graph';
-  const [season, episode] = NOT_STARTED_COORD;
+  const { navigate } = useRouter();
+  const activeSpaceTab = subview ?? 'graph';
+  const spacePath = `/spaces/${encodeURIComponent(spaceId)}`;
 
-  const railItems: IconRailItem[] = spaceMatch
-    ? [
-        {
-          id: 'spaces',
-          label: 'Spaces',
-          icon: <SpacesIcon />,
-          onClick: () => navigate('/'),
-        },
-        {
-          id: 'graph',
-          label: 'Graph',
-          icon: <GraphIcon />,
-          active: activeSpaceTab === 'graph',
-          onClick: () => navigate(`/spaces/${encodeURIComponent(spaceMatch.spaceId)}`),
-        },
-        {
-          id: 'timeline',
-          label: 'Timeline',
-          icon: <TimelineIcon />,
-          active: activeSpaceTab === 'timeline',
-          onClick: () => navigate(`/spaces/${encodeURIComponent(spaceMatch.spaceId)}/timeline`),
-        },
-        {
-          id: 'cast',
-          label: 'Cast',
-          icon: <CastIcon />,
-          active: activeSpaceTab === 'cast',
-          onClick: () => navigate(`/spaces/${encodeURIComponent(spaceMatch.spaceId)}/cast`),
-        },
-        {
-          id: 'subtext',
-          label: 'Subtext',
-          icon: <SubtextLayersIcon />,
-          active: activeSpaceTab === 'subtext',
-          onClick: () => navigate(`/spaces/${encodeURIComponent(spaceMatch.spaceId)}/subtext`),
-        },
-        {
-          id: 'settings',
-          label: 'Settings',
-          icon: <SettingsIcon />,
-          dividerBefore: true,
-          onClick: () => navigate('/settings'),
-        },
-      ]
-    : [
-        {
-          id: 'spaces',
-          label: 'Spaces',
-          icon: <SpacesIcon />,
-          active: !isSettings,
-          onClick: () => navigate('/'),
-        },
-        {
-          id: 'settings',
-          label: 'Settings',
-          icon: <SettingsIcon />,
-          active: isSettings,
-          dividerBefore: true,
-          onClick: () => navigate('/settings'),
-        },
-      ];
-
-  const heading = isSettings
-    ? 'Settings'
-    : spaceMatch
-      ? `Space ${spaceMatch.spaceId}`
-      : 'Spaces Library';
-
-  const description = isSettings
-    ? 'BYOK provider keys, TMDB integration, and MCP access tokens will mount here in Slice 1.5.'
-    : spaceMatch
-      ? 'Spoiler-gated graph, cast, timeline, and subtext views will mount here in Slices 2.x–3.x.'
-      : 'Your signed-in Subtext session is active. Spaces Library cards and creation flow mount here in Slice 1.5.';
+  const railItems: IconRailItem[] = [
+    { id: 'spaces', label: 'Spaces', icon: <SpacesIcon />, onClick: () => navigate('/') },
+    {
+      id: 'graph',
+      label: 'Graph',
+      icon: <GraphIcon />,
+      active: activeSpaceTab === 'graph',
+      onClick: () => navigate(spacePath),
+    },
+    {
+      id: 'timeline',
+      label: 'Timeline',
+      icon: <TimelineIcon />,
+      active: activeSpaceTab === 'timeline',
+      onClick: () => navigate(`${spacePath}/timeline`),
+    },
+    {
+      id: 'cast',
+      label: 'Cast',
+      icon: <CastIcon />,
+      active: activeSpaceTab === 'cast',
+      onClick: () => navigate(`${spacePath}/cast`),
+    },
+    {
+      id: 'subtext',
+      label: 'Subtext',
+      icon: <SubtextLayersIcon />,
+      active: activeSpaceTab === 'subtext',
+      onClick: () => navigate(`${spacePath}/subtext`),
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      icon: <SettingsIcon />,
+      dividerBefore: true,
+      onClick: () => navigate('/settings'),
+    },
+  ];
 
   return (
     <SculptedFrame
@@ -140,35 +105,17 @@ function AuthenticatedWorkspace() {
         />
       }
       subHeader={
-        spaceMatch ? (
-          <ViewTabs
-            items={SPACE_VIEW_TABS}
-            activeId={activeSpaceTab}
-            onSelect={(tabId) => {
-              const suffix = tabId === 'graph' ? '' : `/${tabId}`;
-              navigate(`/spaces/${encodeURIComponent(spaceMatch.spaceId)}${suffix}`);
-            }}
-          />
-        ) : undefined
+        <ViewTabs
+          items={SPACE_VIEW_TABS}
+          activeId={activeSpaceTab}
+          onSelect={(tabId) => navigate(tabId === 'graph' ? spacePath : `${spacePath}/${tabId}`)}
+        />
       }
       leftRail={<IconRail items={railItems} />}
-      bottomDock={
-        spaceMatch ? <AskDock disabled statusNote="Wired in 3.6" /> : undefined
-      }
-      canvasLabel={heading}
+      bottomDock={<AskDock disabled statusNote="Wired in 3.6" />}
+      canvasLabel="Space"
     >
-      <div className="workspace-stage">
-        <section className="workspace-card" aria-label={heading}>
-          <h1 className="workspace-title">{heading}</h1>
-          <p className="workspace-copy">{description}</p>
-          <div className="workspace-meta">
-            <span className="workspace-dot" aria-hidden="true" />
-            <span>
-              PREPARE · S{String(season).padStart(2, '0')} E{String(episode).padStart(2, '0')}
-            </span>
-          </div>
-        </section>
-      </div>
+      <SpaceView key={spaceId} spaceId={spaceId} />
     </SculptedFrame>
   );
 }
@@ -217,7 +164,11 @@ function AppRoutes() {
     );
   }
 
-  return <AuthenticatedWorkspace />;
+  const spaceMatch = matchSpaceRoute(pathname);
+  if (spaceMatch) {
+    return <SpaceWorkspace spaceId={spaceMatch.spaceId} subview={spaceMatch.subview} />;
+  }
+  return pathname === '/settings' ? <SettingsView /> : <LibraryView />;
 }
 
 export function App() {
