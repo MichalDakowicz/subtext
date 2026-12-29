@@ -9,12 +9,15 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource/inter": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
     "@subtext/shared": "*",
     "@supabase/supabase-js": "^2.121.0",
     "@xyflow/react": "^13.1.0",
     "d3-force": "^3.0.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/d3-force": "^3.0.10",

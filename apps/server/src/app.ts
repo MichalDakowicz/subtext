@@ -6,6 +6,7 @@ import { fail, handleError } from './http.js';
 import { createTokenVerifier, requireAuth, type TokenVerifier } from './middleware/auth.js';
 import { accountRoutes, publicAuthRoutes } from './routes/auth.js';
 import { spaceRoutes } from './routes/spaces.js';
+import { securityHeaders } from './security.js';
 import { serveWebApp } from './static.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -14,6 +15,7 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
   const app = new Hono();
   app.onError(handleError);
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
+  app.use(securityHeaders(config));
 
   app.get('/version.json', (c) => {
     c.header('Cache-Control', 'no-store');
