@@ -1,8 +1,12 @@
 import {
   AddTitleResponseSchema,
   ApiErrorSchema,
+  BeatResponseSchema,
   BriefingResponseSchema,
   DeletedResponseSchema,
+  EdgeResponseSchema,
+  EntityResponseSchema,
+  FactResponseSchema,
   GraphResponseSchema,
   KeyResponseSchema,
   ListKeysResponseSchema,
@@ -18,11 +22,19 @@ import {
   TmdbTitleResponseSchema,
   type CreateSpaceRequest,
   type MediaType,
+  type NewBeat,
+  type NewEdge,
+  type NewEntity,
+  type NewFact,
   type NewTitle,
   type ProviderId,
   type SaveKeyRequest,
   type SetPositionsRequest,
   type SetProgressRequest,
+  type UpdateBeatRequest,
+  type UpdateEdgeRequest,
+  type UpdateEntityRequest,
+  type UpdateFactRequest,
   type UpdateSpaceRequest,
   type UpdateTitleRequest,
 } from '@subtext/shared';
@@ -35,6 +47,8 @@ export class ApiRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The change would also take something hidden: send it again with `confirmHidden`. */
+    readonly confirmHidden = false,
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -79,6 +93,7 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
       throw new ApiRequestError(
         error.success ? error.data.error : `The server answered with an error (HTTP ${response.status}).`,
         response.status,
+        error.success && error.data.confirmHidden,
       );
     }
     const parsed = schema.safeParse(payload);
@@ -90,6 +105,9 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
 
   const space = (id: string) => `/api/spaces/${encodeURIComponent(id)}`;
   const title = (spaceId: string, titleId: string) => `${space(spaceId)}/titles/${encodeURIComponent(titleId)}`;
+
+  const one = (spaceId: string, kind: 'entities' | 'facts' | 'edges' | 'beats', id: string) =>
+    `${space(spaceId)}/${kind}/${encodeURIComponent(id)}`;
 
   return {
     listSpaces: () => call(ListSpacesResponseSchema, 'GET', '/api/spaces'),
@@ -119,6 +137,26 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
       call(ProgressResponseSchema, 'PUT', `${title(spaceId, titleId)}/progress`, body),
     savePositions: (spaceId: string, body: SetPositionsRequest) =>
       call(SavedResponseSchema, 'PUT', `${space(spaceId)}/positions`, body),
+    createEntity: (spaceId: string, body: NewEntity) =>
+      call(EntityResponseSchema, 'POST', `${space(spaceId)}/entities`, body),
+    updateEntity: (spaceId: string, id: string, body: UpdateEntityRequest) =>
+      call(EntityResponseSchema, 'PATCH', one(spaceId, 'entities', id), body),
+    deleteEntity: (spaceId: string, id: string, confirmHidden?: boolean) =>
+      call(DeletedResponseSchema, 'DELETE', one(spaceId, 'entities', id), { confirmHidden }),
+    createFact: (spaceId: string, entityId: string, body: NewFact) =>
+      call(FactResponseSchema, 'POST', `${one(spaceId, 'entities', entityId)}/facts`, body),
+    updateFact: (spaceId: string, id: string, body: UpdateFactRequest) =>
+      call(FactResponseSchema, 'PATCH', one(spaceId, 'facts', id), body),
+    deleteFact: (spaceId: string, id: string) => call(DeletedResponseSchema, 'DELETE', one(spaceId, 'facts', id)),
+    createEdge: (spaceId: string, body: NewEdge) => call(EdgeResponseSchema, 'POST', `${space(spaceId)}/edges`, body),
+    updateEdge: (spaceId: string, id: string, body: UpdateEdgeRequest) =>
+      call(EdgeResponseSchema, 'PATCH', one(spaceId, 'edges', id), body),
+    deleteEdge: (spaceId: string, id: string) => call(DeletedResponseSchema, 'DELETE', one(spaceId, 'edges', id)),
+    createBeat: (spaceId: string, body: NewBeat) => call(BeatResponseSchema, 'POST', `${space(spaceId)}/beats`, body),
+    updateBeat: (spaceId: string, id: string, body: UpdateBeatRequest) =>
+      call(BeatResponseSchema, 'PATCH', one(spaceId, 'beats', id), body),
+    deleteBeat: (spaceId: string, id: string, confirmHidden?: boolean) =>
+      call(DeletedResponseSchema, 'DELETE', one(spaceId, 'beats', id), { confirmHidden }),
     /** The open answer of the event stream. Not `call`: it stays open, and it carries the token no EventSource could. */
     events: (spaceId: string, signal: AbortSignal) =>
       (fetchImpl ?? fetch)(`${space(spaceId)}/events`, {

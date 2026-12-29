@@ -38,6 +38,10 @@ export interface GraphCanvasProps {
   openAt?: string | null;
   /** Prepare mode: an interpretive link steps back like an interpretive card. */
   dimInterpretations?: boolean;
+  /** Cards and lines marked otherwise step back; nothing moves. */
+  confidence?: 'confirmed' | 'interpretation' | null;
+  /** Every line with its label, not only the active card's. */
+  allLabels?: boolean;
 }
 
 /** Must be rendered inside a `ReactFlowProvider`, so zoom controls can live in the top bar. */
@@ -52,6 +56,8 @@ export function GraphCanvas({
   focusRequest = 0,
   openAt = null,
   dimInterpretations = false,
+  confidence = null,
+  allLabels = false,
 }: GraphCanvasProps) {
   const flow = useReactFlow<CardNode, RoutedEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -82,26 +88,30 @@ export function GraphCanvas({
   const nodes: CardNode[] = [...shown]
     // Tab order follows the picture: lane by lane, top to bottom.
     .sort((a, b) => positions.get(a.id)!.x - positions.get(b.id)!.x || positions.get(a.id)!.y - positions.get(b.id)!.y)
-    .map((entity) => ({
-      id: entity.id,
-      type: 'card',
-      position: positions.get(entity.id)!,
-      width: NODE_WIDTH,
-      height: NODE_HEIGHT,
-      // Fixed size: without it React Flow refuses to drag controlled nodes it has not measured itself.
-      measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
-      data: {
-        entity,
-        interpretation: isInterpretation(facts, entity.id),
-        selected: entity.id === selectedId,
-        dimmed: lit !== null && !lit.has(entity.id),
-        onSelect,
-        onFocusChange: (id) => {
-          setHoveredId(id);
-          if (id !== null) reveal(id);
+    .map((entity) => {
+      const interpretation = isInterpretation(facts, entity.id);
+      const off = confidence !== null && interpretation !== (confidence === 'interpretation');
+      return {
+        id: entity.id,
+        type: 'card',
+        position: positions.get(entity.id)!,
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
+        // Fixed size: without it React Flow refuses to drag controlled nodes it has not measured itself.
+        measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
+        data: {
+          entity,
+          interpretation,
+          selected: entity.id === selectedId,
+          dimmed: lit !== null ? !lit.has(entity.id) : off,
+          onSelect,
+          onFocusChange: (id) => {
+            setHoveredId(id);
+            if (id !== null) reveal(id);
+          },
         },
-      },
-    }));
+      };
+    });
 
   const routes = useMemo(() => {
     const cards = [...positions.values()];
@@ -116,10 +126,10 @@ export function GraphCanvas({
     const wanted = new Map<string, Point>();
     for (const { edge, route } of routes) {
       if (edge.fromEntityId === active) wanted.set(edge.id, route.labels[1]);
-      else if (edge.toEntityId === active) wanted.set(edge.id, route.labels[0]);
+      else if (edge.toEntityId === active || allLabels) wanted.set(edge.id, route.labels[0]);
     }
     return separateLabels(wanted);
-  }, [routes, active]);
+  }, [routes, active, allLabels]);
 
   const flowEdges: RoutedEdge[] = routes.map(({ edge, route }) => {
     const isLit = edge.fromEntityId === active || edge.toEntityId === active;
@@ -134,7 +144,11 @@ export function GraphCanvas({
         label: edge.label,
         pill: pills.get(edge.id) ?? null,
         lit: isLit,
-        dimmed: active !== null ? !isLit : dimInterpretations && edge.confidence === 'interpretation',
+        dimmed:
+          active !== null
+            ? !isLit
+            : (confidence !== null && edge.confidence !== confidence) ||
+              (dimInterpretations && edge.confidence === 'interpretation'),
       },
     };
   });

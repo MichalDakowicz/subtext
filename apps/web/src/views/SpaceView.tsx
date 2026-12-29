@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import type { SetProgressRequest } from '@subtext/shared';
+import type { Confidence, SetProgressRequest } from '@subtext/shared';
 import { Banner } from '../components/Banner';
+import type { EditTarget } from '../components/canvas/edit-target';
 import { SpaceCanvas } from '../components/canvas/SpaceCanvas';
 import { ZoomControls } from '../components/canvas/ZoomControls';
 import { IconRail } from '../components/IconRail';
 import {
   GraphIcon,
   LockIcon,
+  PlusIcon,
   RefreshIcon,
   SettingsIcon,
   SpacesIcon,
@@ -20,6 +22,7 @@ import { ViewTabs } from '../components/ViewTabs';
 import { FilmTitles } from '../lib/episode-tag';
 import { matchSpaceRoute, useRouter } from '../lib/router-context';
 import { useIsPhone } from '../lib/useIsPhone';
+import { EditDialog } from './space/edit/EditDialog';
 import { ManageTitlesModal } from './library/ManageTitlesModal';
 import './library/library.css';
 import { sortByWatchOrder } from './library/titles';
@@ -66,6 +69,19 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const [only, setOnly] = useState('all');
   const [filter, setFilter] = useState<SubtextFilter>('all');
   const scroll = useRef(new Map<string, number>());
+  const [confidence, setConfidence] = useState<Confidence | null>(null);
+  const [allLabels, setAllLabels] = useState(false);
+  /** As it was when the form opened: a refresh behind it changes nothing in it. */
+  const [editing, setEditing] = useState<EditTarget | null>(null);
+  const addNote = useRef<HTMLButtonElement>(null);
+  const deleted = useRef<EditTarget['type']>(undefined);
+  // What opened the dialog goes with a deleted record: focus goes to what stays. After the dialog is gone.
+  useEffect(() => {
+    if (editing || !deleted.current) return;
+    const stays = deleted.current === 'beat' ? '.read-header > .btn' : '.canvas-inspector-title';
+    (deleted.current === 'note' ? addNote.current : document.querySelector<HTMLElement>(stays))?.focus();
+    deleted.current = undefined;
+  }, [editing]);
 
   useEffect(() => {
     space.need(NEEDS[view]);
@@ -120,6 +136,45 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const openInGraph = (entityId: string) => navigate(`${base}?node=${encodeURIComponent(entityId)}`);
   const at = title ? markerLabel(title, markerOf(title.id)) : '';
 
+  const newNote = () => setEditing({ type: 'note' });
+  const tools =
+    view === 'graph' && shown && !missing ? (
+      <div className="space-tools" role="group" aria-label="Canvas tools">
+        {hasCanvas ? (
+          <>
+            <div className="view-tabs" role="group" aria-label="Show">
+              {([null, 'confirmed', 'interpretation'] as const).map((item) => (
+                <button
+                  key={item ?? 'all'}
+                  type="button"
+                  className={`view-tab${confidence === item ? ' view-tab--active' : ''}`}
+                  aria-pressed={confidence === item}
+                  onClick={() => setConfidence(item)}
+                >
+                  {item === null ? 'All' : item === 'confirmed' ? 'Confirmed' : 'Interpretation'}
+                </button>
+              ))}
+            </div>
+            {isPhone ? null : (
+              <button
+                type="button"
+                className={`btn space-labels${allLabels ? ' space-labels--on' : ''}`}
+                aria-pressed={allLabels}
+                onClick={() => setAllLabels(!allLabels)}
+              >
+                Line labels
+              </button>
+            )}
+          </>
+        ) : null}
+        <button type="button" className="btn space-add" ref={addNote} onClick={newNote}>
+          <PlusIcon size={14} />
+          {/* The phone's dock has room for the sign only. */}
+          <span className={isPhone ? 'sr-only' : undefined}>Add note</span>
+        </button>
+      </div>
+    ) : undefined;
+
   return (
     <FilmTitles value={films}>
     <ScrollMemory value={scroll}>
@@ -127,6 +182,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
       <SculptedFrame
         canvasLabel="Space"
         scrollBody={false}
+        bottomDock={tools}
         leftRail={
           <IconRail
             items={[
@@ -259,6 +315,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               only={only}
               onOnly={setOnly}
               onOpen={openInGraph}
+              onEdit={(record) => setEditing({ type: 'beat', record })}
             />
           ) : shown && !stale && view === 'subtext' && shown.timeline && shown.briefing ? (
             <SubtextView
@@ -292,6 +349,9 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                 mode={shown.space.mode}
                 onMove={space.move}
                 openAt={new URLSearchParams(search).get('node')}
+                onEdit={setEditing}
+                confidence={confidence}
+                allLabels={allLabels}
               />
             </div>
             {stale && !error ? (
@@ -306,10 +366,30 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               <h1 className="workspace-title">No notes yet</h1>
               <p className="workspace-copy">This space has no notes yet at this point.</p>
               {locked > 0 ? <p className="workspace-copy">{lockedText}.</p> : null}
+              <button type="button" className="btn btn--primary" onClick={newNote}>
+                Add note
+              </button>
             </section>
           </div>
         )}
       </SculptedFrame>
+      {editing && data && title ? (
+        <EditDialog
+          target={editing}
+          api={space.api}
+          spaceId={spaceId}
+          save={space.edit}
+          titles={titles}
+          titleId={title.id}
+          markerOf={markerOf}
+          entities={entities}
+          beats={data.timeline?.beats ?? []}
+          onClose={(gone) => {
+            deleted.current = gone;
+            setEditing(null);
+          }}
+        />
+      ) : null}
       {managing && data ? (
         <ManageTitlesModal
           api={space.api}

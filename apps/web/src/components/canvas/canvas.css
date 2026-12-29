@@ -99,6 +99,8 @@
 }
 
 .canvas-sub {
+  /* A note without a subtitle keeps the line: without it the episode runs into the portrait. */
+  min-height: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -597,4 +599,53 @@
   from {
     transform: translateY(100%);
   }
+}
+
+/* Editing, in the inspector */
+.canvas-cite-row,
+.canvas-connection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.canvas-cite-row {
+  justify-content: space-between;
+  align-self: stretch;
+}
+
+.canvas-connection > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.canvas-inspector .canvas-connection .canvas-edit {
+  width: auto;
+}
+
+.canvas-inspector .canvas-edit {
+  flex-shrink: 0;
+  width: auto;
+  min-height: 24px;
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.canvas-inspector .canvas-edit:hover {
+  color: var(--text-primary);
+  background: none;
+}
+
+.canvas-add {
+  flex: 0 0 auto;
+}
+
+.canvas-root--phone .canvas-inspector .canvas-edit {
+  min-width: 44px;
+  min-height: 44px;
 }

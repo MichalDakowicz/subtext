@@ -35,6 +35,12 @@ export function Modal({ title, onClose, busy = false, children }: ModalProps) {
         event.preventDefault();
         if (!busy) onClose();
       }}
+      // Taken here: after a first one the browser may close on a second Escape without asking `onCancel`.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
       // The browser can close it on its own (second Escape). An event from our own close() finds it open again.
       onClose={() => {
         if (!ref.current?.open) onClose();

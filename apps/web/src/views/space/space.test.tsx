@@ -124,6 +124,9 @@ describe('watchSpace', () => {
   });
 });
 
+/** The forms check what they send: a title id has to look like one. */
+const SHOW = '33333333-3333-4333-8333-333333333333';
+
 describe('the space page', () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -135,12 +138,16 @@ describe('the space page', () => {
   /** Set to hold the next graph answer back. */
   let hold: Promise<void> | null = null;
   const puts: { episode: number; answer: () => void }[] = [];
+  let graphLoads = 0;
+  /** The bodies of the manual edits, and what to answer each with. */
+  let edits: unknown[] = [];
+  let answers: (() => Response)[] = [];
 
-  const progress = () => [{ titleId: 'show', status: 'in_progress', season: 1, episode: marker }];
+  const progress = () => [{ titleId: SHOW, status: 'in_progress', season: 1, episode: marker }];
   const graph = (): GraphResponse =>
     ({
       progress: progress(),
-      locked: [{ titleId: 'show', count: 3 }],
+      locked: [{ titleId: SHOW, count: 3 }],
       entities: names.map((name) => ({
         id: name,
         kind: 'character',
@@ -151,7 +158,7 @@ describe('the space page', () => {
         tmdbPersonId: null,
         actorProfilePath: null,
         department: null,
-        debutTitleId: 'show',
+        debutTitleId: SHOW,
         debutSeason: 1,
         debutEpisode: 1,
         positionX: null,
@@ -167,7 +174,12 @@ describe('the space page', () => {
     const path = String(input);
     if (path.endsWith('/events')) return (stream = openStream()).response;
     if (path.endsWith('/version')) return Response.json({ updatedAt: `v${version}` });
+    if (path.includes('/entities')) {
+      edits.push(JSON.parse(String(init.body)));
+      return answers.shift()!();
+    }
     if (path.endsWith('/graph')) {
+      graphLoads += 1;
       const answer = Response.json(graph());
       const wait = hold;
       hold = null;
@@ -189,7 +201,7 @@ describe('the space page', () => {
         mode: 'prepare',
         createdAt: '',
         updatedAt: '',
-        titles: [title({ episodeCounts: { 1: 9 } })],
+        titles: [title({ id: SHOW, episodeCounts: { 1: 9 } })],
         progress: progress(),
       },
     });
@@ -198,6 +210,7 @@ describe('the space page', () => {
   beforeEach(async () => {
     [version, marker, names, hold] = [1, 1, ['Ines', 'Sable'], null];
     puts.length = 0;
+    [graphLoads, edits, answers] = [0, [], []];
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     fake.api = createApi({ getToken: () => 't', onUnauthorized: () => {}, fetchImpl });
     container = document.body.appendChild(document.createElement('div'));
@@ -229,6 +242,91 @@ describe('the space page', () => {
     stream.send.enqueue(event(`v${version}`));
     await settle();
   }
+
+  const button = (name: string) =>
+    [...container.querySelectorAll('button')].find((item) => item.textContent?.trim() === name)!;
+  const field = (label: string) =>
+    container.querySelector<HTMLInputElement>(
+      `#${CSS.escape([...container.querySelectorAll('label')].find((item) => item.textContent === label)!.htmlFor)}`,
+    )!;
+  async function type(input: HTMLInputElement | HTMLSelectElement, value: string) {
+    await act(async () => {
+      const prototype = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    });
+  }
+  const escape = () =>
+    act(async () => {
+      field('Name').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+
+  it('keeps what is typed through a live refresh and asks before Escape throws it away', async () => {
+    await click(button('Add note'));
+    await type(field('Name'), 'Mrs. Selvig');
+    await change(() => (names = ['Ines']));
+    expect(field('Name').value).toBe('Mrs. Selvig');
+    await escape();
+    expect(container.textContent).toContain('Discard what you wrote?');
+    expect(field('Name').value).toBe('Mrs. Selvig');
+  });
+
+  it('takes a hidden save as saved, not as a failure', async () => {
+    answers = [() => Response.json({ entity: null }, { status: 201 })];
+    await click(button('Add note'));
+    await type(field('Name'), 'Later');
+    await type(field('First known at'), '1:5');
+    expect(container.textContent).toContain('This is past where you are.');
+    await click(button('Save'));
+    await settle();
+    expect(edits).toMatchObject([{ name: 'Later', debutTitleId: SHOW, debutSeason: 1, debutEpisode: 5 }]);
+    expect(container.textContent).toContain('Saved. It shows once you get there.');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('asks before hidden notes go too, and then sends the same change confirmed', async () => {
+    answers = [
+      () => Response.json({ error: 'Hidden items', confirmHidden: true }, { status: 409 }),
+      () => Response.json({ deleted: true }),
+    ];
+    await click(card('Sable')!);
+    await click(button('Inspect'));
+    await click(button('Edit note'));
+    await click(button('Delete'));
+    await click(button('Delete note'));
+    await settle();
+    expect(container.textContent).toContain('This also removes notes you have not unlocked yet.');
+    await click(button('Delete anyway'));
+    await settle();
+    expect(edits).toEqual([{}, { confirmHidden: true }]);
+    expect(container.querySelector('dialog')).toBeNull();
+  });
+
+  it('loads once for its own save, and again for a change somebody else made meanwhile', async () => {
+    for (const foreign of [false, true]) {
+      let release!: () => void;
+      answers = [
+        () => {
+          version += 1;
+          hold = new Promise((resolve) => (release = resolve));
+          return Response.json({ entity: null }, { status: 201 });
+        },
+      ];
+      graphLoads = 0;
+      await click(button('Add note'));
+      await type(field('Name'), 'Pim');
+      await click(button('Save'));
+      await settle();
+      // The event arrives while the load after the save is still on its way.
+      if (foreign) version += 1;
+      stream.send.enqueue(event(`v${version}`));
+      await settle();
+      await act(async () => release());
+      await settle();
+      expect(graphLoads).toBe(foreign ? 2 : 1);
+      await click(button('Done'));
+    }
+  });
 
   it('keeps the newest marker when older answers come late', async () => {
     let release!: () => void;

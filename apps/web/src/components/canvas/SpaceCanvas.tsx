@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SpaceMode } from '@subtext/shared';
+import type { Confidence, SpaceMode } from '@subtext/shared';
 import { useEpisodeTag } from '../../lib/episode-tag';
 import { useIsPhone } from '../../lib/useIsPhone';
+import type { EditTarget } from './edit-target';
 import { GraphCanvas } from './GraphCanvas';
 import {
   canvasEntities,
@@ -30,10 +31,15 @@ export interface SpaceCanvasProps {
   mode?: SpaceMode;
   /** The node to open with: selected and in view. */
   openAt?: string | null;
+  /** Without it the inspector only reads. */
+  onEdit?: (target: EditTarget) => void;
+  /** Only what is marked so stands out; in the phone list only it is there. */
+  confidence?: Confidence | null;
+  allLabels?: boolean;
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, onEdit, confidence = null, allLabels }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
   const tag = useEpisodeTag();
   const root = useRef<HTMLDivElement>(null);
@@ -82,7 +88,8 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
   useEffect(() => {
     if (!drawerOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeRef.current();
+      // Not the Escape of a dialog above the drawer.
+      if (event.key === 'Escape' && !event.defaultPrevented) closeRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -110,6 +117,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
       onClose={close}
       onFocus={focusOnCanvas}
       onWhy={onWhy}
+      onEdit={onEdit}
       takeFocus={takeFocus || isPhone}
     />
   ) : null;
@@ -128,6 +136,8 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           focusRequest={focusRequest}
           openAt={openAt}
           dimInterpretations={mode === 'prepare'}
+          confidence={confidence}
+          allLabels={allLabels}
         />
         {drawer}
       </div>
@@ -138,7 +148,11 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     <div className={`${rootClass} canvas-root--phone`} ref={root}>
       <div className="canvas-phone-main" inert={drawerOpen}>
         <NodeList
-          entities={entities}
+          entities={
+            confidence
+              ? entities.filter((entity) => isInterpretation(facts, entity.id) === (confidence === 'interpretation'))
+              : entities
+          }
           facts={facts}
           relations={relations}
           selectedId={selected?.id ?? null}
