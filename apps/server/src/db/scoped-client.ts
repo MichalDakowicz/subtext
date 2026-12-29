@@ -72,6 +72,11 @@ export function createScopedServiceClient(config: ServerConfig, userId: string) 
       return owned(await client.from(table).update(own).eq('user_id', userId).eq('id', id).select(), table);
     },
 
+    /** All rows of the user in this table, until filters are chained. */
+    updateAll(table: UserTable, changes: Row) {
+      return client.from(table).update({ ...changes, user_id: userId }).eq('user_id', userId);
+    },
+
     async delete(table: UserTable, id: string): Promise<void> {
       owned(await client.from(table).delete().eq('user_id', userId).eq('id', id).select('id'), table);
     },

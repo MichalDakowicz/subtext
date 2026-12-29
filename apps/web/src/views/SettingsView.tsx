@@ -12,6 +12,7 @@ import { TopBar } from '../components/TopBar';
 import { useAuth } from '../lib/auth-context';
 import { useRouter } from '../lib/router-context';
 import { errorMessage, useAction } from '../lib/useAction';
+import { AiSection } from './AiSection';
 import { McpSection } from './McpSection';
 import './SettingsView.css';
 
@@ -39,7 +40,7 @@ function TmdbSection() {
   return (
     <section className="settings-section" aria-labelledby="tmdb-heading">
       <h2 id="tmdb-heading">TMDB Integration</h2>
-      <div className="settings-row settings-tmdb">
+      <div className="settings-row settings-intro">
         <p>
           Finds titles with their seasons and episodes. Takes the API key or the read access token from the{' '}
           <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
@@ -213,6 +214,7 @@ export function SettingsView() {
     >
       <div className="settings">
         <h1>Settings</h1>
+        <AiSection api={api} />
         <TmdbSection />
         <McpSection api={api} />
         <section className="settings-section" aria-labelledby="account-heading">

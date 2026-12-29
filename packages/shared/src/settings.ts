@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MediaTypeSchema, ProviderIdSchema } from './contracts.js';
+import { CURATED_MODELS, MediaTypeSchema, ProviderIdSchema, type AiProviderId } from './contracts.js';
 
 // Stored keys and the title search that needs one. A key goes to the server once and never comes back.
 
@@ -11,7 +11,9 @@ export const KeyStatusSchema = z.object({
   unreadable: z.boolean(),
   /** The last four characters. */
   keyHint: z.string().nullable(),
+  /** The chosen AI model. Null: none was chosen, `recommendedModel` counts. */
   defaultModel: z.string().nullable(),
+  /** The AI provider that is asked. At most one of them is. */
   isActive: z.boolean(),
 });
 export type KeyStatus = z.infer<typeof KeyStatusSchema>;
@@ -19,6 +21,17 @@ export type KeyStatus = z.infer<typeof KeyStatusSchema>;
 // GET /api/settings/keys: one entry per provider, also for those without a key
 export const ListKeysResponseSchema = z.object({ keys: z.array(KeyStatusSchema) });
 export type ListKeysResponse = z.infer<typeof ListKeysResponseSchema>;
+
+export const recommendedModel = (provider: AiProviderId): string =>
+  CURATED_MODELS[provider].find((model) => model.recommended)!.id;
+
+/** The ID becomes part of an address, so nothing that means something there: no slash, colon, question mark or percent. */
+export const AiModelIdSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a model ID')
+  .max(100, 'This model ID is too long')
+  .regex(/^[a-z0-9][a-z0-9._-]*$/i, 'A model ID has only letters, digits, dots, dashes and underscores');
 
 // PUT /api/settings/keys/:provider. DELETE of the same path answers DeletedResponse.
 export const SaveKeyRequestSchema = z.object({
@@ -29,8 +42,16 @@ export const SaveKeyRequestSchema = z.object({
     .min(16, 'This key is too short')
     .max(1000, 'This key is too long')
     .regex(/^[\x21-\x7e]*$/, 'A key has no spaces or special characters'),
+  /** Only for an AI provider. Without it the model stays as it was. */
+  model: AiModelIdSchema.optional(),
 });
 export type SaveKeyRequest = z.infer<typeof SaveKeyRequestSchema>;
+
+// PATCH /api/settings/keys/:provider, only for an AI provider with a stored key
+export const UpdateAiKeyRequestSchema = z
+  .strictObject({ model: AiModelIdSchema.optional(), isActive: z.literal(true).optional() })
+  .refine((change) => (change.model === undefined) !== (change.isActive === undefined), 'Change the model or the default');
+export type UpdateAiKeyRequest = z.infer<typeof UpdateAiKeyRequestSchema>;
 
 export const KeyResponseSchema = z.object({ key: KeyStatusSchema });
 export type KeyResponse = z.infer<typeof KeyResponseSchema>;

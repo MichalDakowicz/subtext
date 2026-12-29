@@ -1,6 +1,8 @@
 import {
+  AiProviderIdSchema,
   ProviderIdSchema,
   SaveKeyRequestSchema,
+  UpdateAiKeyRequestSchema,
   type DeletedResponse,
   type KeyResponse,
   type ListKeysResponse,
@@ -8,8 +10,9 @@ import {
 } from '@subtext/shared';
 import { Hono, type Context } from 'hono';
 import type { ServerConfig } from '../config.js';
-import { listKeys, readKey, removeKey, saveKey } from '../db/secrets.js';
+import { listKeys, readAiAccess, readKey, removeKey, saveKey, updateAiKey } from '../db/secrets.js';
 import { fail, readBody, type AuthEnv } from '../http.js';
+import { testAiKey } from '../services/ai/index.js';
 import { isTmdbKey, type TmdbClient } from '../services/tmdb.js';
 
 function providerParam(c: Context<AuthEnv>) {
@@ -24,11 +27,23 @@ export function keyRoutes(config: ServerConfig, tmdb: TmdbClient) {
 
   routes.put('/:provider', async (c) => {
     const provider = providerParam(c);
-    const { key } = await readBody(c, SaveKeyRequestSchema);
+    const { key, model } = await readBody(c, SaveKeyRequestSchema);
     if (provider === 'tmdb' && !isTmdbKey(key)) {
       return fail(400, 'This is neither a TMDB API key (32 characters) nor a read access token (starts with eyJ)');
     }
-    return c.json<KeyResponse>({ key: await saveKey(config, c.var.user.userId, provider, key) });
+    if (provider === 'tmdb' && model) {
+      return fail(400, 'TMDB has no models');
+    }
+    return c.json<KeyResponse>({ key: await saveKey(config, c.var.user.userId, provider, key, model) });
+  });
+
+  routes.patch('/:provider', async (c) => {
+    const provider = AiProviderIdSchema.safeParse(c.req.param('provider'));
+    if (!provider.success) {
+      return fail(404, 'Not found');
+    }
+    const change = await readBody(c, UpdateAiKeyRequestSchema);
+    return c.json<KeyResponse>({ key: await updateAiKey(config, c.var.user.userId, provider.data, change) });
   });
 
   routes.delete('/:provider', async (c) => {
@@ -38,10 +53,12 @@ export function keyRoutes(config: ServerConfig, tmdb: TmdbClient) {
 
   routes.post('/:provider/test', async (c) => {
     const provider = providerParam(c);
-    if (provider !== 'tmdb') {
-      return fail(400, 'Only a TMDB key can be tested');
+    const { userId } = c.var.user;
+    if (provider === 'tmdb') {
+      await tmdb.testKey(await readKey(config, userId, provider));
+    } else {
+      await testAiKey(await readAiAccess(config, userId, provider), c.req.raw.signal);
     }
-    await tmdb.testKey(await readKey(config, c.var.user.userId, provider));
     return c.json<TestKeyResponse>({ ok: true });
   });
 

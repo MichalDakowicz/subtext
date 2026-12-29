@@ -13,30 +13,49 @@ function userOf(headers: Headers): string {
   return JSON.parse(Buffer.from(headers.get('Authorization')!.split('.')[1]!, 'base64url').toString()).sub;
 }
 
-/** `mcp_tokens` the way PostgREST answers for it: `eq` and `is.null` filters, and one row per insert. */
-async function queryTokens(tx: Transaction, { method = 'GET', body }: RequestInit, params: URLSearchParams): Promise<object[]> {
+const OPERATORS: Record<string, string> = { eq: '=', neq: '<>', lt: '<' };
+
+/** One table the way PostgREST answers for it: `eq`, `neq`, `lt` and `is.null` filters, and one row per insert or upsert. */
+async function queryTable(
+  tx: Transaction,
+  table: string,
+  { method = 'GET', body }: RequestInit,
+  params: URLSearchParams,
+): Promise<object[]> {
   const values: unknown[] = [];
   const bind = (value: unknown) => `$${values.push(value)}`;
   const fields = Object.entries(body ? ([JSON.parse(String(body))].flat()[0] as object) : {});
+  const conflict = params.get('on_conflict');
+  const merge = fields.map(([column]) => `${column} = excluded.${column}`).join(', ');
   const statements: Record<string, () => string> = {
-    GET: () => 'select * from public.mcp_tokens',
-    PATCH: () => `update public.mcp_tokens set ${fields.map(([column, value]) => `${column} = ${bind(value)}`).join(', ')}`,
-    DELETE: () => 'delete from public.mcp_tokens',
+    GET: () => `select * from public.${table}`,
+    PATCH: () => `update public.${table} set ${fields.map(([column, value]) => `${column} = ${bind(value)}`).join(', ')}`,
+    DELETE: () => `delete from public.${table}`,
     POST: () =>
-      `insert into public.mcp_tokens (${fields.map(([column]) => column).join(', ')}) values (${fields.map(([, value]) => bind(value)).join(', ')})`,
+      `insert into public.${table} (${fields.map(([column]) => column).join(', ')}) values (${fields.map(([, value]) => bind(value)).join(', ')})
+       ${conflict ? `on conflict (${conflict}) do update set ${merge}` : ''}`,
   };
   const statement = statements[method]!();
   const where = [...params]
-    .filter(([name]) => !['select', 'order', 'columns'].includes(name))
-    .map(([column, filter]) => (filter === 'is.null' ? `${column} is null` : `${column} = ${bind(filter.replace(/^eq\./, ''))}`));
+    .filter(([name]) => !['select', 'order', 'columns', 'on_conflict'].includes(name))
+    .map(([column, filter]) => {
+      const [, operator, value] = /^(\w+)\.(.*)$/.exec(filter)!;
+      return filter === 'is.null' ? `${column} is null` : `${column} ${OPERATORS[operator!]} ${bind(value)}`;
+    });
   const end = method === 'GET' ? `order by ${params.get('order')?.replace('.', ' ') ?? 'id'}` : 'returning *';
   const sql = `${statement} ${where.length > 0 ? `where ${where.join(' and ')}` : ''} ${end}`;
-  return (await tx.query<object>(sql, values)).rows;
+  // As JSON, the way PostgREST does it: a Date would lose the microseconds.
+  const { rows } = await tx.query<{ value: object }>(
+    method === 'GET' ? `select to_jsonb(r) as value from (${sql}) r` : `with r as (${sql}) select to_jsonb(r) as value from r`,
+    values,
+  );
+  return rows.map((row) => row.value);
 }
 
 /**
  * Puts the real database of `createTestDb` behind the Supabase client, with row-level security as the user of the token,
- * or without it for the service role. Knows only what the routes ask for: the functions of the migrations, `spaces` and `mcp_tokens`.
+ * or without it for the service role. Knows only what the routes ask for: the functions of the migrations, `spaces`,
+ * `mcp_tokens` and `user_secrets`.
  * `beforeCall` runs before each function call, to do what another request could do in that moment.
  */
 export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<unknown> = async () => {}): void {
@@ -89,8 +108,9 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
         });
         return Response.json(rows.map((row) => row.value));
       }
-      if (url.pathname === '/rest/v1/mcp_tokens') {
-        return Response.json(await inRole((tx) => queryTokens(tx, init, url.searchParams)));
+      const table = /^\/rest\/v1\/(mcp_tokens|user_secrets)$/.exec(url.pathname)?.[1];
+      if (table) {
+        return Response.json(await inRole((tx) => queryTable(tx, table, init, url.searchParams)));
       }
     } catch (error) {
       const { code, message } = error as { code?: string; message: string };

@@ -52,7 +52,22 @@
 
 .key-row-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.key-row-default {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  margin-left: auto;
+}
+
+.key-row-default input {
+  /* In the light one an empty circle is as white as a chosen one. */
+  color-scheme: dark;
+  accent-color: var(--accent-solid);
 }
 
 @media (max-width: 767px) {
@@ -66,5 +81,10 @@
 
   .key-row-entry .btn {
     height: 44px;
+  }
+
+  .key-row-default {
+    min-height: 44px;
+    margin-left: 0;
   }
 }

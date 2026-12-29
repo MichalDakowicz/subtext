@@ -1,13 +1,23 @@
-import { ProviderIdSchema, type KeyStatus, type ProviderId } from '@subtext/shared';
+import {
+  AiProviderIdSchema,
+  ProviderIdSchema,
+  recommendedModel,
+  type AiProviderId,
+  type KeyStatus,
+  type ProviderId,
+  type UpdateAiKeyRequest,
+} from '@subtext/shared';
 import type { ServerConfig } from '../config.js';
 import { fail } from '../http.js';
+import type { AiAccess } from '../services/ai/provider.js';
 import { openSecret, sealSecret, type SealedSecret } from '../services/vault.js';
 import { databaseError } from './clients.js';
 import { createScopedServiceClient, NotOwnedError } from './scoped-client.js';
 
-// `user_secrets` is closed to signed-in users, only the service role reaches it. Decrypted keys leave this file through readKey alone.
+// `user_secrets` is closed to signed-in users, only the service role reaches it.
+// Decrypted keys leave this file through readKey and readAiAccess alone.
 
-const PROVIDER_NAMES: Record<ProviderId, string> = {
+export const PROVIDER_NAMES: Record<ProviderId, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   google: 'Google',
@@ -20,6 +30,7 @@ interface SecretRow extends SealedSecret {
   key_hint: string;
   default_model: string | null;
   is_active: boolean;
+  updated_at: string;
 }
 
 /** Never a 401 for the user: a refused service key is a fault of the server, not of their sign-in. */
@@ -33,39 +44,115 @@ function rowsOf(result: { data: unknown; error: unknown; status: number }): Secr
   throw databaseError(result);
 }
 
+const allRows = async (config: ServerConfig, userId: string) =>
+  rowsOf(await createScopedServiceClient(config, userId).select('user_secrets'));
+
 const findRow = async (config: ServerConfig, userId: string, provider: ProviderId) =>
   rowsOf(await createScopedServiceClient(config, userId).select('user_secrets').eq('provider', provider))[0];
 
-function toStatus(config: ServerConfig, userId: string, provider: ProviderId, row: SecretRow | undefined): KeyStatus {
-  const configured = Boolean(row && openSecret(config.vaultMasterKey, { userId, provider }, row) !== null);
-  return {
-    provider,
-    configured,
-    unreadable: Boolean(row) && !configured,
-    keyHint: row?.key_hint ?? null,
-    defaultModel: row?.default_model ?? null,
-    isActive: row?.is_active ?? false,
-  };
+const noKey = (provider: ProviderId) =>
+  fail(409, `There is no ${PROVIDER_NAMES[provider]} key yet. Save one in Settings.`);
+
+/**
+ * The AI key that is used. The database does not keep `is_active` to one row, so everybody who asks goes through here
+ * and gets the same one: the newest flag, or the first provider when a half-done change left no flag.
+ */
+function defaultRow(rows: readonly SecretRow[]): SecretRow | undefined {
+  const ai = AiProviderIdSchema.options.flatMap((provider) => rows.find((row) => row.provider === provider) ?? []);
+  const flagged = ai.filter((row) => row.is_active);
+  return flagged.length > 0 ? flagged.reduce((a, b) => (b.updated_at > a.updated_at ? b : a)) : ai[0];
+}
+
+function toStatuses(config: ServerConfig, userId: string, rows: readonly SecretRow[]): KeyStatus[] {
+  const active = defaultRow(rows);
+  return ProviderIdSchema.options.map((provider) => {
+    const row = rows.find((candidate) => candidate.provider === provider);
+    const configured = Boolean(row && openSecret(config.vaultMasterKey, { userId, provider }, row) !== null);
+    return {
+      provider,
+      configured,
+      unreadable: Boolean(row) && !configured,
+      keyHint: row?.key_hint ?? null,
+      defaultModel: row?.default_model ?? null,
+      isActive: row !== undefined && row === active,
+    };
+  });
 }
 
 export async function listKeys(config: ServerConfig, userId: string): Promise<KeyStatus[]> {
-  const rows = rowsOf(await createScopedServiceClient(config, userId).select('user_secrets'));
-  return ProviderIdSchema.options.map((provider) =>
-    toStatus(config, userId, provider, rows.find((row) => row.provider === provider)),
+  return toStatuses(config, userId, await allRows(config, userId));
+}
+
+/**
+ * Flag first, then clear only the flags that are older. Two at once end with the later one, and at no moment is there none.
+ * Fails with NotOwnedError when the row is gone.
+ */
+async function makeDefault(config: ServerConfig, userId: string, id: string): Promise<void> {
+  const client = createScopedServiceClient(config, userId);
+  const { updated_at: since } = await client.update('user_secrets', id, { is_active: true });
+  rowsOf(
+    await client
+      .updateAll('user_secrets', { is_active: false })
+      .eq('is_active', true)
+      .neq('id', id)
+      .lt('updated_at', since)
+      .select(),
   );
 }
 
-/** Replaces the key that was there. Model and active stay as they were. */
-export async function saveKey(config: ServerConfig, userId: string, provider: ProviderId, key: string): Promise<KeyStatus> {
+/** After a key came or went: the first one becomes the default, and another takes over from a removed one. */
+async function settleDefault(config: ServerConfig, userId: string): Promise<KeyStatus[]> {
+  const rows = await allRows(config, userId);
+  const next = defaultRow(rows);
+  if (next && !next.is_active) {
+    try {
+      await makeDefault(config, userId, next.id);
+    } catch (error) {
+      // Removed by another request meanwhile, which settles it too.
+      if (!(error instanceof NotOwnedError)) throw error;
+    }
+  }
+  return toStatuses(config, userId, rows);
+}
+
+/** Replaces the key that was there. Without `model` that one stays as it was. */
+export async function saveKey(
+  config: ServerConfig,
+  userId: string,
+  provider: ProviderId,
+  key: string,
+  model?: string,
+): Promise<KeyStatus> {
   const sealed = sealSecret(config.vaultMasterKey, { userId, provider }, key);
-  const [row] = rowsOf(
+  rowsOf(
     await createScopedServiceClient(config, userId).upsert(
       'user_secrets',
-      { provider, ...sealed, key_hint: key.slice(-4) },
+      { provider, ...sealed, key_hint: key.slice(-4), ...(model ? { default_model: model } : {}) },
       'provider',
     ),
   );
-  return toStatus(config, userId, provider, row);
+  return (await settleDefault(config, userId)).find((status) => status.provider === provider)!;
+}
+
+/** Changes the model, or makes this the provider that is asked. */
+export async function updateAiKey(
+  config: ServerConfig,
+  userId: string,
+  provider: AiProviderId,
+  change: UpdateAiKeyRequest,
+): Promise<KeyStatus> {
+  const row = (await findRow(config, userId, provider)) ?? noKey(provider);
+  try {
+    if (change.model) {
+      await createScopedServiceClient(config, userId).update('user_secrets', row.id, { default_model: change.model });
+    } else {
+      await makeDefault(config, userId, row.id);
+    }
+  } catch (error) {
+    if (error instanceof NotOwnedError) return noKey(provider);
+    throw error;
+  }
+  return (await listKeys(config, userId)).find((status) => status.provider === provider)!;
 }
 
 /** Fine when it is gone already. */
@@ -76,16 +163,25 @@ export async function removeKey(config: ServerConfig, userId: string, provider: 
   } catch (error) {
     if (!(error instanceof NotOwnedError)) throw error;
   }
+  await settleDefault(config, userId);
 }
+
+const open = (config: ServerConfig, userId: string, row: SecretRow): string =>
+  openSecret(config.vaultMasterKey, { userId, provider: row.provider }, row) ??
+  fail(409, `The stored ${PROVIDER_NAMES[row.provider]} key cannot be opened any more. Enter it again in Settings.`);
 
 /** The key itself, for a request to the provider. Never into an answer, an error or a log. */
 export async function readKey(config: ServerConfig, userId: string, provider: ProviderId): Promise<string> {
-  const row = await findRow(config, userId, provider);
+  return open(config, userId, (await findRow(config, userId, provider)) ?? noKey(provider));
+}
+
+/** Who to ask, with which key and model: this user's default provider, or the given one. Holds the key like readKey. */
+export async function readAiAccess(config: ServerConfig, userId: string, provider?: AiProviderId): Promise<AiAccess> {
+  const rows = await allRows(config, userId);
+  const row = provider ? rows.find((candidate) => candidate.provider === provider) : defaultRow(rows);
   if (!row) {
-    return fail(409, `There is no ${PROVIDER_NAMES[provider]} key yet. Save one in Settings.`);
+    return provider ? noKey(provider) : fail(409, 'There is no AI key yet. Save one in Settings.');
   }
-  return (
-    openSecret(config.vaultMasterKey, { userId, provider }, row) ??
-    fail(409, `The stored ${PROVIDER_NAMES[provider]} key cannot be opened any more. Enter it again in Settings.`)
-  );
+  const asked = row.provider as AiProviderId;
+  return { provider: asked, key: open(config, userId, row), model: row.default_model ?? recommendedModel(asked) };
 }

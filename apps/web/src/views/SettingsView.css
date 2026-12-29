@@ -25,12 +25,16 @@
   margin-top: var(--space-6);
 }
 
-.settings-tmdb > p {
-  margin: 0 0 var(--space-4);
+.settings-intro > p {
+  margin: 0;
   color: var(--text-secondary);
 }
 
-.settings-tmdb a {
+.settings-intro > p + * {
+  margin-top: var(--space-4);
+}
+
+.settings-row p a {
   color: var(--text-primary);
 }
 
@@ -49,6 +53,10 @@
   height: 72px;
   border-radius: var(--radius-sm);
   background-color: var(--surface-2);
+}
+
+.settings-skeleton--ai {
+  height: 166px;
 }
 
 .settings-section h2 {

@@ -70,7 +70,7 @@ describe('keys', () => {
   });
 
   it('saves only the encrypted key, on top of the one before', async () => {
-    const calls = fakeSupabase({ 'POST /rest/v1/user_secrets': { status: 201, body: [row(TOKEN)] } });
+    const calls = fakeSupabase({ ...stored(TOKEN), 'POST /rest/v1/user_secrets': { status: 201, body: [row(TOKEN)] } });
     const res = await request(`${KEYS}/tmdb`, jsonRequest('PUT', { key: ` ${TOKEN}\n` }));
 
     expect(KeyResponseSchema.parse(await res.json()).key).toMatchObject({ configured: true, keyHint: 'ture' });

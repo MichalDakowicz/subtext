@@ -22,6 +22,7 @@ import {
   TitleResponseSchema,
   TmdbSearchResponseSchema,
   TmdbTitleResponseSchema,
+  type AiProviderId,
   type CreateMcpTokenRequest,
   type CreateSpaceRequest,
   type MediaType,
@@ -34,6 +35,7 @@ import {
   type SaveKeyRequest,
   type SetPositionsRequest,
   type SetProgressRequest,
+  type UpdateAiKeyRequest,
   type UpdateBeatRequest,
   type UpdateEdgeRequest,
   type UpdateEntityRequest,
@@ -126,6 +128,8 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
       call(DeletedResponseSchema, 'DELETE', title(spaceId, titleId)),
     listKeys: () => call(ListKeysResponseSchema, 'GET', KEYS),
     saveKey: (provider: ProviderId, body: SaveKeyRequest) => call(KeyResponseSchema, 'PUT', `${KEYS}/${provider}`, body),
+    updateAiKey: (provider: AiProviderId, body: UpdateAiKeyRequest) =>
+      call(KeyResponseSchema, 'PATCH', `${KEYS}/${provider}`, body),
     deleteKey: (provider: ProviderId) => call(DeletedResponseSchema, 'DELETE', `${KEYS}/${provider}`),
     testKey: (provider: ProviderId) => call(TestKeyResponseSchema, 'POST', `${KEYS}/${provider}/test`),
     searchTmdb: (query: string) =>
