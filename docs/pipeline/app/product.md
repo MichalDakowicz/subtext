@@ -59,7 +59,7 @@
 ### F8 Streamable HTTP MCP Server (v1)
 **Screens:** S7
 **Done when:**
-- `/mcp` implements stateless Streamable HTTP MCP authenticated with per-user Bearer Personal Access Tokens (`stx_*`) created and revoked in `S7`, working with Claude Code, Codex CLI, Gemini CLI, and any HTTP MCP client supporting Bearer auth headers.
+- `/mcp` implements stateless Streamable HTTP MCP authenticated with per-user Bearer Personal Access Tokens (`stx_*`) created and revoked in `S7`, working with Claude (added on web or desktop as a custom connector with a Bearer header, then usable on the phone), Claude Code, Codex CLI, Gemini CLI, and any HTTP MCP client supporting Bearer auth headers.
 - Clients can list spaces, read spoiler-gated graph/progress data, and upsert entities, episode-tagged facts, edges, beats, briefings, and cast cues in small batches (`<100 KB` per call); writes tagged beyond the user's current progress are stored hidden until unlocked, and writes within current progress appear live in the open UI via the space SSE event stream.
 - Revoked or invalid tokens return `401`, and malformed batch payloads return structured validation errors without partial corruption.
 
@@ -111,12 +111,12 @@ Side-by-side book-vs-screen tables and events pinned onto real or fictional maps
 - Split `entities` (identity + debut) from `entity_facts` (episode-tagged `on_screen`, `subtext`, `visual_cue` entries) with `dedup_key` and `is_manual`: guarantees rewind safety, multi-title shared characters, and non-destructive incremental research; expensive to change later.
 - Server-side invite registration (`DISABLE_SIGNUP=true` on Supabase GoTrue + `POST /api/auth/register` checking `INVITE_CODE`): prevents strangers from bypassing invite checks directly against the public Supabase API; moderate to change.
 - Server-side AES-256-GCM encryption for stored BYOK AI keys and TMDB key using `VAULT_MASTER_KEY` in `secrets.env`: keeps keys out of client bundles and git while supporting mobile/browser use anywhere; moderate to change.
-- Stateless Streamable HTTP MCP with per-user Bearer PATs in v1 (deferring OAuth 2.1 browser-consent flow for `claude.ai` web/mobile to `Later`) plus SSE `/events` for live UI updates: works immediately with Claude Code, Codex CLI, and Gemini CLI; moderate to change.
+- Stateless Streamable HTTP MCP with per-user Bearer PATs in v1 plus SSE `/events` for live UI updates: works with Claude web, desktop and mobile (fixed header, checked in Anthropic's docs 2026-12-29), Claude Code, Codex CLI, and Gemini CLI; moderate to change.
 - Multi-provider BYOK adapter using Zod compiled to OpenAI-strict JSON Schema plus a 2-step `web search -> JSON extraction` fallback and curated + custom model IDs: handles Anthropic citation stripping and Gemini 2.5 search+schema limits cleanly; cheap to change.
 - Interface in English: matches user's prompt language; cheap to change early.
 
 ## Later
-- OAuth 2.1 browser-consent flow for `/mcp` alongside Bearer PATs: needed for `claude.ai` web/mobile MCP connectors that do not accept custom Bearer headers.
+- OAuth 2.1 browser-consent flow for `/mcp` alongside Bearer PATs: only for clients that take no header (ChatGPT, Gemini app); Claude does not need it.
 - Shared spaces with per-viewer progress markers (`F11`): v1 is single-owner private accounts.
 - Character ribbons, POV perspective view, Markdown/Notion digest export, and adaptation tables (`F12–F14`): build after core graph + Cast + BYOK/MCP research prove daily value.
 - Offline read-only PWA cache: useful on flights, defer until online experience is solid.
