@@ -70,15 +70,16 @@ describe('keys', () => {
   });
 
   it('saves only the encrypted key, on top of the one before', async () => {
-    const calls = fakeSupabase({ 'POST /rest/v1/user_secrets': { status: 201, body: [row(TOKEN)] } });
+    const calls = fakeSupabase({ ...stored(TOKEN), 'POST /rest/v1/user_secrets': { status: 201, body: [row(TOKEN)] } });
     const res = await request(`${KEYS}/tmdb`, jsonRequest('PUT', { key: ` ${TOKEN}\n` }));
 
     expect(KeyResponseSchema.parse(await res.json()).key).toMatchObject({ configured: true, keyHint: 'ture' });
-    const saved = calls[0]!.body as ReturnType<typeof row>;
+    const upsert = calls.find((call) => call.route.startsWith('POST'))!;
+    const saved = upsert.body as ReturnType<typeof row>;
     expect(JSON.stringify(saved)).not.toContain(TOKEN);
     expect(openSecret(vaultMasterKey, { userId: USER_ID, provider: 'tmdb' }, saved)).toBe(TOKEN);
     // Without this a second save fails on the unique key. Model and active are not sent, so they stay.
-    expect(calls[0]!.query.get('on_conflict')).toBe('user_id,provider');
+    expect(upsert.query.get('on_conflict')).toBe('user_id,provider');
     expect(saved.key_hint).toBe('ture');
     expect(Object.keys(saved).sort()).toEqual(['auth_tag', 'ciphertext', 'iv', 'key_hint', 'provider', 'user_id']);
   });
@@ -102,13 +103,14 @@ describe('keys', () => {
     ['removed by a second tab meanwhile', [row(V3_KEY)], []],
   ])('removes a key: %s', async (_case, found, removed) => {
     const calls = fakeSupabase({
-      'GET /rest/v1/user_secrets': { body: found },
+      'GET /rest/v1/user_secrets': { body: [row(V3_KEY, { id: 'another-row', provider: 'openai', is_active: true }), ...found] },
       'DELETE /rest/v1/user_secrets': { body: removed },
     });
     const res = await request(`${KEYS}/tmdb`, { method: 'DELETE', headers: SIGNED_IN });
     expect(await res.json()).toEqual({ deleted: true });
-    // Without it the first key of any provider would go.
-    expect(calls[0]?.query.get('provider')).toBe('eq.tmdb');
+    // Not the first key of any provider.
+    const deleted = calls.filter((call) => call.route.startsWith('DELETE')).map((call) => call.query.get('id'));
+    expect(deleted).toEqual(found.map(({ id }) => `eq.${id}`));
   });
 
   it.each([

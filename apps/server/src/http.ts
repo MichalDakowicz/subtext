@@ -57,7 +57,8 @@ function logError(c: Context, error: unknown): void {
 
 export const handleError: ErrorHandler = (error, c) => {
   if (error instanceof HTTPException) {
-    if (error.status >= 500) {
+    // Who gives a cause wants it in the log, like a request that an AI provider rejects with a 400.
+    if (error.status >= 500 || error.cause) {
       logError(c, error.cause ?? error);
     }
     const body: ApiError = { error: error.message || 'Request failed' };
