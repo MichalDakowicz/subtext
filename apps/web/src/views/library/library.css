@@ -48,6 +48,7 @@
 .library-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-4);
 }
 
@@ -188,11 +189,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  margin-top: auto;
   padding-top: var(--space-4);
 }
 
-.space-card-foot time {
+.space-card-foot time:not(:first-child) {
   margin-left: auto;
 }
 
@@ -325,7 +325,8 @@
 
 .manage-list li {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-1) var(--space-2);
   padding: var(--space-3) 0;
   border-top: 1px solid var(--border-subtle);
@@ -354,15 +355,32 @@
 }
 
 .manage-actions {
-  grid-column: 2;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-1);
 }
 
+.btn.btn--quiet {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+}
+
+.btn.btn--quiet:hover:not(:disabled) {
+  background-color: var(--surface-3);
+  color: var(--text-primary);
+}
+
 .icon-btn--up svg {
   transform: rotate(180deg);
+}
+
+/* From here up the rail is there and holds Settings. */
+@media (min-width: 768px) {
+  .icon-btn.library-settings {
+    display: none;
+  }
 }
 
 @media (max-width: 1099px) {
@@ -391,5 +409,13 @@
 
   .space-card-popover button {
     min-height: 44px;
+  }
+
+  .manage-list li {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .manage-actions {
+    grid-column: 2;
   }
 }

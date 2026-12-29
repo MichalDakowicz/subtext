@@ -144,7 +144,7 @@ export function ManageTitlesModal({ api, space, onClose, onChange }: ManageTitle
                     </button>
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn--quiet"
                       aria-label={`Remove ${title.title}`}
                       disabled={busy}
                       onClick={() => open({ kind: 'remove', title })}

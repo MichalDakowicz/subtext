@@ -22,6 +22,9 @@ export function SpaceCard({ space, onAction }: { space: SpaceSummary; onAction: 
   const href = `/spaces/${encodeURIComponent(space.id)}`;
   const titles = sortByWatchOrder(space.titles);
   const hidden = titles.length - SHOWN_TITLES;
+  // A single title named like its space would only say the heading twice.
+  const namedByHeading = titles.length === 1 && titles[0]!.title === space.name;
+  const { entities, cast } = space.counts;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -93,7 +96,7 @@ export function SpaceCard({ space, onAction }: { space: SpaceSummary; onAction: 
         {titles.slice(0, SHOWN_TITLES).map((title) => (
           <li key={title.id}>
             <div>
-              <span className="space-card-title">{title.title}</span>
+              {namedByHeading ? null : <span className="space-card-title">{title.title}</span>}
               <span className="space-card-type">{typeLabel(title)}</span>
             </div>
             <span className="space-card-progress mono">
@@ -108,8 +111,8 @@ export function SpaceCard({ space, onAction }: { space: SpaceSummary; onAction: 
       {hidden > 0 ? <p className="space-card-more">{`And ${hidden} more`}</p> : null}
 
       <footer className="space-card-foot">
-        <span>{`${space.counts.entities} ${space.counts.entities === 1 ? 'entity' : 'entities'}`}</span>
-        <span>{`${space.counts.cast} cast`}</span>
+        {entities > 0 ? <span>{`${entities} ${entities === 1 ? 'entity' : 'entities'}`}</span> : null}
+        {cast > 0 ? <span>{`${cast} cast`}</span> : null}
         <time dateTime={space.updatedAt}>
           Updated{' '}
           {new Date(space.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}

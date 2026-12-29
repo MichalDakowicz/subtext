@@ -79,7 +79,7 @@ export function LibraryView() {
                 <PlusIcon size={14} />
                 New Space
               </button>
-              <button type="button" className="icon-btn" aria-label="Settings" onClick={() => navigate('/settings')}>
+              <button type="button" className="icon-btn library-settings" aria-label="Settings" onClick={() => navigate('/settings')}>
                 <SettingsIcon />
               </button>
             </>
