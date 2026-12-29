@@ -9,7 +9,7 @@ import type {
 } from '@subtext/shared';
 import { ApiRequestError } from '../../api/client';
 import { useApi } from '../../api/useApi';
-import type { Point } from '../../components/canvas/layout';
+import type { Point } from '../../components/canvas/geometry';
 import { errorMessage } from '../../lib/useAction';
 import { watchSpace } from './live';
 

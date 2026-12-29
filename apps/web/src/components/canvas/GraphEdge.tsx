@@ -1,36 +1,48 @@
 import { BaseEdge, EdgeLabelRenderer, type Edge as FlowEdge, type EdgeProps } from '@xyflow/react';
-import type { Point } from './layout';
+import type { Point } from './geometry';
+import { LABEL_HEIGHT, LABEL_MAX, type Route } from './routing';
 
 export type RoutedEdge = FlowEdge<
-  { path: string; label: string; pill: Point | null; lit: boolean; dimmed: boolean },
+  { route: Route; label: string; interpretation: boolean; labelled: boolean; lit: boolean; dimmed: boolean },
   'routed'
 >;
 
-export function EdgePill({ label, at }: { label: string; at: Point }) {
-  return (
-    <span
-      className="canvas-edge-pill"
-      title={label}
-      style={{ transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)` }}
-    >
-      {label}
-    </span>
-  );
+const ARROW = { length: 9, half: 4.5 };
+
+function arrowHead(from: Point, tip: Point): string {
+  const length = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
+  const x = (tip.x - from.x) / length;
+  const y = (tip.y - from.y) / length;
+  const back = { x: tip.x - x * ARROW.length, y: tip.y - y * ARROW.length };
+  return `M ${tip.x} ${tip.y} L ${back.x - y * ARROW.half} ${back.y + x * ARROW.half} L ${back.x + y * ARROW.half} ${back.y - x * ARROW.half} Z`;
 }
 
 export function GraphEdge({ id, data }: EdgeProps<RoutedEdge>) {
   if (!data) return null;
+  const { route, label, lit, dimmed } = data;
+  const state = `${lit ? ' is-lit' : ''}${dimmed ? ' is-dimmed' : ''}`;
   return (
     <>
       <BaseEdge
         id={id}
-        path={data.path}
+        path={route.path}
         interactionWidth={0}
-        className={`canvas-edge${data.lit ? ' canvas-edge--lit' : ''}${data.dimmed ? ' canvas-edge--dimmed' : ''}`}
+        className={`canvas-edge${data.interpretation ? ' canvas-edge--interpretation' : ''}${state}`}
       />
-      {data.pill ? (
+      <path className={`canvas-arrow${state}`} d={arrowHead(route.points.at(-2)!, route.points.at(-1)!)} />
+      {data.labelled ? (
         <EdgeLabelRenderer>
-          <EdgePill label={data.label} at={data.pill} />
+          <span
+            className={`canvas-edge-label${state}`}
+            title={label}
+            style={{
+              maxWidth: LABEL_MAX,
+              height: LABEL_HEIGHT,
+              transform: `translate(-50%, -50%) translate(${route.label.x}px, ${route.label.y}px)`,
+            }}
+          >
+            {label}
+          </span>
         </EdgeLabelRenderer>
       ) : null}
     </>

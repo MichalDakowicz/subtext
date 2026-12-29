@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useViewport } from '@xyflow/react';
-import { NODE_HEIGHT, NODE_WIDTH, type Point } from './layout';
+import { NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
 
 /** The how-to line in the lower left; it steps aside whenever a card is under it. */
 export function CanvasHint({ cards }: { cards: ReadonlyMap<string, Point> }) {

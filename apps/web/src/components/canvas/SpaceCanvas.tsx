@@ -15,7 +15,7 @@ import {
   type TitleOrder,
 } from './graph';
 import { InspectorDrawer } from './InspectorDrawer';
-import type { Point } from './layout';
+import type { Point } from './geometry';
 import { NodeList } from './NodeList';
 import { Portrait } from './Portrait';
 import './canvas.css';
@@ -31,6 +31,8 @@ export interface SpaceCanvasProps {
   mode?: SpaceMode;
   /** The node to open with: selected and in view. */
   openAt?: string | null;
+  /** How far the user has watched: a change of it brings the new cards into view. */
+  marker?: string;
   /** Without it the inspector only reads. */
   onEdit?: (target: EditTarget) => void;
   /** Only what is marked so stands out; in the phone list only it is there. */
@@ -39,7 +41,7 @@ export interface SpaceCanvasProps {
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, onEdit, confidence = null, allLabels }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, marker, onEdit, confidence = null, allLabels }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
   const tag = useEpisodeTag();
   const root = useRef<HTMLDivElement>(null);
@@ -135,6 +137,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           onMove={onMove}
           focusRequest={focusRequest}
           openAt={openAt}
+          marker={marker}
           dimInterpretations={mode === 'prepare'}
           confidence={confidence}
           allLabels={allLabels}
