@@ -1,0 +1,19 @@
+# Started by scripts/deploy.sh. DEPLOY_IMAGE comes from the .env next to this file, APP_HOST_PORT from secrets.env.
+name: subtext
+services:
+  app:
+    image: ${DEPLOY_IMAGE:?}
+    pull_policy: never
+    # Not `always`: after a power cut in the middle of an undo Docker would start the failed version again.
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    network_mode: bridge
+    ports: ["127.0.0.1:${APP_HOST_PORT:?}:8080"]
+    # raw: a $ or a quote in a value stays what it is.
+    env_file: [{path: secrets.env, format: raw}]
+    environment: [NODE_ENV=production, PORT=8080]

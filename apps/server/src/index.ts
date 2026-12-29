@@ -1,11 +1,9 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { loadConfig } from './config.js';
 
-const parsedPort = Number(process.env.PORT ?? 8080);
-const port = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 8080;
+const config = loadConfig();
 
-const app = createApp();
-
-serve({ fetch: app.fetch, port }, (info) => {
+serve({ fetch: createApp(config).fetch, port: config.port }, (info) => {
   console.log(`Subtext server listening on http://localhost:${info.port}`);
 });

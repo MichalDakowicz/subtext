@@ -1,0 +1,76 @@
+import { z } from 'zod';
+import type { ServerConfig } from '../config.js';
+import { createServiceClient } from './clients.js';
+
+export type UserTable =
+  | 'spaces'
+  | 'space_titles'
+  | 'viewing_progress'
+  | 'entities'
+  | 'entity_facts'
+  | 'edges'
+  | 'timeline_beats'
+  | 'space_briefings'
+  | 'user_secrets'
+  | 'mcp_tokens'
+  | 'research_runs';
+
+type Row = Record<string, unknown>;
+
+export class NotOwnedError extends Error {
+  override readonly name = 'NotOwnedError';
+}
+
+/**
+ * The only way to work on a user's data with the service role, which row-level security does not stop.
+ * Every query carries the user's id. `client` is deliberately not exposed.
+ */
+export function createScopedServiceClient(config: ServerConfig, userId: string) {
+  if (!z.uuid().safeParse(userId).success) {
+    throw new Error('A scoped service client needs the UUID of a user');
+  }
+  const client = createServiceClient(config);
+
+  // Owner and id are checked in the statement itself: a separate look before it could be outdated by the time it runs.
+  function owned<T>(result: { data: T[] | null; error: unknown }, table: UserTable): T {
+    if (result.error) {
+      throw result.error;
+    }
+    const row = result.data?.[0];
+    if (!row) {
+      throw new NotOwnedError(`No such row of this user in ${table}`);
+    }
+    return row;
+  }
+
+  return {
+    userId,
+
+    /** More filters can be chained, they only narrow it further. */
+    select(table: UserTable, columns = '*') {
+      return client.from(table).select(columns).eq('user_id', userId);
+    },
+
+    insert(table: UserTable, rows: Row | Row[]) {
+      const own = [rows].flat().map((row) => ({ ...row, user_id: userId }));
+      return client.from(table).insert(own).select();
+    },
+
+    async update(table: UserTable, id: string, changes: Row): Promise<Row> {
+      const own = { ...changes, user_id: userId };
+      return owned(await client.from(table).update(own).eq('user_id', userId).eq('id', id).select(), table);
+    },
+
+    async delete(table: UserTable, id: string): Promise<void> {
+      owned(await client.from(table).delete().eq('user_id', userId).eq('id', id).select('id'), table);
+    },
+
+    /** Removes the user. All tables follow through ON DELETE CASCADE. Fine when it is gone already. */
+    async deleteAccount(): Promise<void> {
+      const { error } = await client.auth.admin.deleteUser(userId);
+      if (error && error.code !== 'user_not_found') {
+        throw error;
+      }
+    },
+  };
+}
