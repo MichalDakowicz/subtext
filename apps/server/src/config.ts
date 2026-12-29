@@ -2,6 +2,9 @@ import { fileURLToPath } from 'node:url';
 import { RegistrationModeSchema } from '@subtext/shared';
 import { z } from 'zod';
 
+// Registration attempts are limited per address, but an attacker can have many addresses. The length is what stops guessing.
+const MIN_INVITE_CODE = 16;
+
 const optionalUrl = z.url({ protocol: /^https?$/ }).default('');
 
 const EnvSchema = z.object({
@@ -31,7 +34,7 @@ export interface ServerConfig {
   readonly webDistDir: string;
 }
 
-/** Throws on a malformed value, so that a typo in REGISTRATION_MODE stops the deploy instead of opening registration. */
+/** Throws on a malformed value or a guessable invite code, so that the deploy stops and the version before stays live. */
 export function loadConfig(env: Readonly<Record<string, string | undefined>> = process.env): ServerConfig {
   const filled = Object.fromEntries(
     Object.keys(EnvSchema.shape).map((name) => [name, env[name]?.trim() || undefined]),
@@ -43,6 +46,11 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>> = p
     throw new Error(`Invalid environment: ${names.join(', ')}`);
   }
   const values = parsed.data;
+  if (values.REGISTRATION_MODE === 'invite' && values.INVITE_CODE.length < MIN_INVITE_CODE) {
+    throw new Error(
+      `Invalid environment: INVITE_CODE needs at least ${MIN_INVITE_CODE} characters while REGISTRATION_MODE is invite. Set a longer code, or REGISTRATION_MODE=closed.`,
+    );
+  }
   return {
     port: values.PORT,
     deployCommit: values.DEPLOY_COMMIT,

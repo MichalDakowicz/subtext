@@ -1,3 +1,4 @@
+import { isAuthSessionMissingError } from '@supabase/supabase-js';
 import type { MiddlewareHandler } from 'hono';
 import type { ServerConfig } from '../config.js';
 import { createAnonClient } from '../db/clients.js';
@@ -13,7 +14,8 @@ export function createTokenVerifier(config: ServerConfig): TokenVerifier {
       return { userId: data.user.id, email: data.user.email ?? '' };
     }
     // Only a clear no counts as one. A 401 while Supabase is down would sign everybody out.
-    if (error.status === 401 || error.status === 403) {
+    // A session that was ended elsewhere comes as its own error, with status 400.
+    if (error.status === 401 || error.status === 403 || isAuthSessionMissingError(error)) {
       return null;
     }
     return fail(503, 'Could not check your sign-in. Try again in a moment.', error);

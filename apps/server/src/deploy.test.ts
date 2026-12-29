@@ -120,6 +120,21 @@ describe.skipIf(spawnSync('sh', ['-c', 'exit 0']).status !== 0)('scripts/deploy.
   });
 });
 
+describe('container', () => {
+  it('is reachable only from the server itself and does not run as root', () => {
+    const ports = /^\s*ports:.*$/m.exec(readFileSync(join(ROOT, 'compose.yml'), 'utf8'))?.[0];
+    expect(ports?.trim()).toBe('ports: ["127.0.0.1:${APP_HOST_PORT:?}:8080"]');
+    const lastStage = readFileSync(join(ROOT, 'Dockerfile'), 'utf8').split(/^FROM /m).at(-1);
+    expect(lastStage?.match(/^USER .*$/gm)).toEqual(['USER node']);
+  });
+
+  it('is built without the secrets that lie in the folder', () => {
+    const ignored = readFileSync(join(ROOT, '.dockerignore'), 'utf8').split(/\r?\n/);
+    expect(ignored).toEqual(expect.arrayContaining(['.env', 'secrets.env']));
+    expect(ignored.filter((line) => line.startsWith('!'))).toEqual([]);
+  });
+});
+
 describe('Dockerfile', () => {
   it('has the label in every stage and no ADD, or the CD program fills the disk or refuses the commit', () => {
     const stages = readFileSync(join(ROOT, 'Dockerfile'), 'utf8').split(/^FROM /m).slice(1);

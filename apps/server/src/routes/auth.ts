@@ -16,9 +16,8 @@ import { rateLimit } from '../middleware/rate-limit.js';
 const REGISTER_ATTEMPTS = 10;
 const REGISTER_WINDOW_MS = 15 * 60_000;
 
-/** An empty INVITE_CODE lets nobody in. */
 function isInviteValid(given: string | undefined, expected: string): boolean {
-  if (!given || !expected) {
+  if (!given) {
     return false;
   }
   // Hashed first, because timingSafeEqual needs equal lengths and the length must not show either.

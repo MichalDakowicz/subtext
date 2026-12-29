@@ -12,7 +12,7 @@ import {
 } from './testing/fake-supabase.js';
 
 const CREATE_USER = 'POST /auth/v1/admin/users';
-const NEW_USER = { email: 'new@example.com', password: 'long enough', inviteCode: 'let-me-in' };
+const NEW_USER = { email: 'new@example.com', password: 'long enough', inviteCode: 'let-me-in-please' };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -39,9 +39,8 @@ describe('GET /api/auth/config', () => {
 describe('POST /api/auth/register', () => {
   it.each([
     ['closed, even with the right code', { REGISTRATION_MODE: 'closed' }, NEW_USER, 403],
-    ['wrong code', {}, { ...NEW_USER, inviteCode: 'let-me-im' }, 403],
+    ['wrong code', {}, { ...NEW_USER, inviteCode: 'let-me-in-pleasf' }, 403],
     ['no code', {}, { ...NEW_USER, inviteCode: undefined }, 403],
-    ['server without a code, empty code sent', { INVITE_CODE: '' }, { ...NEW_USER, inviteCode: '' }, 403],
     ['short password', {}, { ...NEW_USER, password: '1234567' }, 400],
     ['no email address', {}, { ...NEW_USER, email: 'nobody' }, 400],
   ])('creates no account: %s', async (_case, env, body, status) => {
@@ -113,6 +112,14 @@ describe('POST /api/auth/register', () => {
 });
 
 describe('requireAuth', () => {
+  it('answers 401 when the session was ended on another device', async () => {
+    fakeSupabase({
+      'GET /auth/v1/user': { status: 403, body: { error_code: 'session_not_found', msg: 'gone' } },
+    });
+    const res = await createApp(testConfig()).request('/api/spaces', { headers: SIGNED_IN });
+    expect(res.status).toBe(401);
+  });
+
   it.each([
     ['no header', {}],
     ['wrong token', { Authorization: 'Bearer bad-token' }],

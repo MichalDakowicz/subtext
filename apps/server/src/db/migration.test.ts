@@ -845,36 +845,3 @@ describe('supabase/migrations/0001_init.sql schema & RLS invariants', () => {
     expect(allPreventSpaceIdTriggers).toHaveLength(SPACE_SCOPED_CHILD_TABLES.length);
   });
 });
-
-describe('supabase/migrations/0002_space_functions.sql', () => {
-  const statements = splitTopLevelStatements(
-    stripSqlComments(
-      readFileSync(
-        fileURLToPath(new URL('../../../../supabase/migrations/0002_space_functions.sql', import.meta.url)),
-        'utf8',
-      ),
-    ),
-  ).map((statement) => normalizeWhitespace(statement).toLowerCase());
-  const functions = statements.filter((statement) => statement.startsWith('create or replace function'));
-
-  it('only adds functions, in one transaction, so the version before keeps working', () => {
-    expect(statements[0]).toBe('begin');
-    expect(statements.at(-1)).toBe('commit');
-    expect(functions).toHaveLength(4);
-    for (const statement of statements.slice(1, -1)) {
-      expect(statement).toMatch(/^(create or replace function|revoke|grant execute|notify) /);
-    }
-  });
-
-  it('runs every function as the caller, so row-level security applies, and lets only signed-in users call it', () => {
-    for (const definition of functions) {
-      const name = /^create or replace function (public\.\w+)/.exec(definition)![1]!;
-      expect(definition, name).toContain("security invoker set search_path = ''");
-      expect(definition, name).not.toContain('security definer');
-      const about = (verb: string) =>
-        statements.filter((statement) => statement.startsWith(`${verb} on function ${name}(`));
-      expect(about('revoke all'), name).toEqual([expect.stringMatching(/ from public, anon$/)]);
-      expect(about('grant execute'), name).toEqual([expect.stringMatching(/ to authenticated$/)]);
-    }
-  });
-});

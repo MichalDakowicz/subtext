@@ -7,6 +7,7 @@
 -- Way back:
 --   drop function if exists public.create_space(text, jsonb);
 --   drop function if exists public.add_space_title(uuid, jsonb);
+--   drop function if exists public.update_space_title(uuid, uuid, jsonb);
 --   drop function if exists public.delete_space_title(uuid, uuid);
 --   drop function if exists public.visible_space_counts();
 -- =============================================================================
@@ -105,6 +106,43 @@ begin
 end;
 $$;
 
+-- Changes the fields that are in p_changes (null clears one) and moves the space up in the list. Null when there is no such title.
+-- Locks the space before the title, in the same order as delete_space_title, so the two cannot block each other.
+create or replace function public.update_space_title(p_space_id uuid, p_title_id uuid, p_changes jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_title public.space_titles;
+begin
+  perform 1 from public.spaces where id = p_space_id and user_id = auth.uid() for update;
+  if not found then
+    return null;
+  end if;
+
+  select * into v_title from public.space_titles where id = p_title_id and space_id = p_space_id for update;
+  if not found then
+    return null;
+  end if;
+
+  v_title := jsonb_populate_record(v_title, p_changes);
+  update public.space_titles
+  set title = v_title.title,
+      release_year = v_title.release_year,
+      watch_order = v_title.watch_order,
+      total_seasons = v_title.total_seasons,
+      episode_counts = v_title.episode_counts,
+      tvmaze_id = v_title.tvmaze_id,
+      wikipedia_slug = v_title.wikipedia_slug
+  where id = p_title_id
+  returning * into v_title;
+  update public.spaces set updated_at = now() where id = p_space_id;
+  return to_jsonb(v_title);
+end;
+$$;
+
 -- 'deleted' | 'last_title' | 'not_found'. The lock on the space keeps two deletes at once from both seeing the other title.
 create or replace function public.delete_space_title(p_space_id uuid, p_title_id uuid)
 returns text
@@ -174,10 +212,12 @@ $$;
 -- Postgres lets everybody run a new function, and Supabase adds anon by default.
 revoke all on function public.create_space(text, jsonb) from public, anon;
 revoke all on function public.add_space_title(uuid, jsonb) from public, anon;
+revoke all on function public.update_space_title(uuid, uuid, jsonb) from public, anon;
 revoke all on function public.delete_space_title(uuid, uuid) from public, anon;
 revoke all on function public.visible_space_counts() from public, anon;
 grant execute on function public.create_space(text, jsonb) to authenticated;
 grant execute on function public.add_space_title(uuid, jsonb) to authenticated;
+grant execute on function public.update_space_title(uuid, uuid, jsonb) to authenticated;
 grant execute on function public.delete_space_title(uuid, uuid) to authenticated;
 grant execute on function public.visible_space_counts() to authenticated;
 

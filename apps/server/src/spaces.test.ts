@@ -133,7 +133,7 @@ describe('spaces', () => {
       'PATCH /rest/v1/spaces': { body: [] },
       'DELETE /rest/v1/spaces': { body: [] },
       'POST /rest/v1/rpc/add_space_title': { body: null },
-      'PATCH /rest/v1/space_titles': { body: [] },
+      'POST /rest/v1/rpc/update_space_title': { body: null },
       'POST /rest/v1/rpc/delete_space_title': { body: 'not_found' },
     });
     const title = { title: 'A', mediaType: 'tv' };
@@ -191,12 +191,14 @@ describe('titles', () => {
   });
 
   it('changes only the fields that were sent, only in this space, and can clear one', async () => {
-    const calls = fakeSupabase({ 'PATCH /rest/v1/space_titles': { body: [titleRow(TITLE_ID, 3)] } });
+    const calls = fakeSupabase({ 'POST /rest/v1/rpc/update_space_title': { body: titleRow(TITLE_ID, 3) } });
     const res = await request(TITLE, jsonRequest('PATCH', { watchOrder: 3, wikipediaSlug: null }));
     expect(TitleResponseSchema.parse(await res.json()).title.watchOrder).toBe(3);
-    expect(calls[0]?.body).toEqual({ watch_order: 3, wikipedia_slug: null });
-    expect(calls[0]?.query.get('id')).toBe(`eq.${TITLE_ID}`);
-    expect(calls[0]?.query.get('space_id')).toBe(`eq.${SPACE_ID}`);
+    expect(calls[0]?.body).toEqual({
+      p_space_id: SPACE_ID,
+      p_title_id: TITLE_ID,
+      p_changes: { watch_order: 3, wikipedia_slug: null },
+    });
   });
 
   it.each([

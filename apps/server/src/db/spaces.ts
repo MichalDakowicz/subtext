@@ -189,13 +189,11 @@ export async function updateTitle(
   changes: UpdateTitleRequest,
 ): Promise<SpaceTitle | null> {
   const row = unwrap<TitleRow | null>(
-    await db
-      .from('space_titles')
-      .update(toTitleRow(changes))
-      .eq('id', titleId)
-      .eq('space_id', spaceId)
-      .select()
-      .maybeSingle(),
+    await db.rpc('update_space_title', {
+      p_space_id: spaceId,
+      p_title_id: titleId,
+      p_changes: toTitleRow(changes),
+    }),
   );
   return row && toTitle(row);
 }
