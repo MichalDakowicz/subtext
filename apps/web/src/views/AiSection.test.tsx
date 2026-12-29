@@ -36,6 +36,7 @@ describe('AiSection', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    api.listKeys.mockImplementation(async () => ({ keys }));
     keys = ProviderIdSchema.options.map((provider) => status(provider));
     set('anthropic', { configured: true, keyHint: 'aaaa', isActive: true });
     set('google', { configured: true, keyHint: 'gggg', defaultModel: 'gemini-from-elsewhere' });
@@ -78,10 +79,23 @@ describe('AiSection', () => {
     expect(button(0, 'Test connection').disabled).toBe(false);
   });
 
-  it('shows a stored model that is not on the list, and moves the default to one row', async () => {
+  it('shows a stored model that is not on the list', () => {
     expect(row(2).querySelector<HTMLInputElement>('[placeholder="Model ID"]')?.value).toBe('gemini-from-elsewhere');
-    await act(async () => row(2).querySelector<HTMLInputElement>('input[type="radio"]')!.click());
-    const checked = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((radio) => radio.checked);
-    expect(checked).toEqual([false, true]);
+  });
+
+  it('shows one default at once, and no older answer brings the one before back', async () => {
+    const radios = () => [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    const checked = () => radios().map((radio) => radio.checked);
+    const lists: ((list: { keys: KeyStatus[] }) => void)[] = [];
+    api.listKeys.mockImplementation(() => new Promise((resolve) => lists.push(resolve)));
+
+    await act(async () => radios()[1]!.click());
+    expect(checked()).toEqual([false, true]);
+    const google = keys;
+    await act(async () => radios()[0]!.click());
+    expect(checked()).toEqual([true, false]);
+    await act(async () => lists[1]!({ keys }));
+    await act(async () => lists[0]!({ keys: google }));
+    expect(checked()).toEqual([true, false]);
   });
 });

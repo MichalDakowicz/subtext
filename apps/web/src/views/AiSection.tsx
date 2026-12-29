@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AiProviderIdSchema, type AiProviderId, type KeyStatus } from '@subtext/shared';
 import type { Api } from '../api/client';
 import { Banner } from '../components/Banner';
@@ -15,25 +15,33 @@ export function AiSection({ api }: { api: Api }) {
   const [keys, setKeys] = useState<KeyStatus[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const load = useCallback(
-    () =>
-      api.listKeys().then(
-        (list) => {
+  const newest = useRef(0);
+
+  const load = useCallback(() => {
+    const own = ++newest.current;
+    // An answer from before the last change shows what was, not what is.
+    const ifNewest = (show: () => void) => {
+      if (own === newest.current) show();
+    };
+    return api.listKeys().then(
+      (list) =>
+        ifNewest(() => {
           setKeys(list.keys);
           setLoadError(null);
-        },
-        (error: unknown) => setLoadError(errorMessage(error)),
-      ),
-    [api],
-  );
+        }),
+      (error: unknown) => ifNewest(() => setLoadError(errorMessage(error))),
+    );
+  }, [api]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   function change(status: KeyStatus) {
-    setKeys((current) => current?.map((key) => (key.provider === status.provider ? status : key)) ?? null);
-    // The default can have moved to or from another row.
+    // The buttons are in separate forms, so the browser does not clear the others.
+    const others = status.isActive ? { isActive: false } : {};
+    setKeys((current) => current?.map((key) => (key.provider === status.provider ? status : { ...key, ...others })) ?? null);
+    // After a removal the default moves to another row.
     void load();
   }
 
@@ -43,7 +51,8 @@ export function AiSection({ api }: { api: Api }) {
       <div className="settings-row settings-intro">
         <p>
           Research and questions run on your own key, and its provider bills you for them. With more than one key, the
-          default provider is the one that is asked.
+          default provider is the one that is asked. Your questions and notes go to that provider, and its web searches can
+          cost extra.
         </p>
         {loadError ? (
           <div className="settings-load-error">

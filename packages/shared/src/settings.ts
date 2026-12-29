@@ -25,26 +25,34 @@ export type ListKeysResponse = z.infer<typeof ListKeysResponseSchema>;
 export const recommendedModel = (provider: AiProviderId): string =>
   CURATED_MODELS[provider].find((model) => model.recommended)!.id;
 
+export const KEY_AS_MODEL = 'This is a key, not a model ID. Paste it into the field for the key.';
+/** How keys of the three begin, or a long run of letters and digits, which no model ID has. */
+const LIKE_A_KEY = /^(sk-|AIza|AQ\.)|[a-z0-9]{24}/i;
+
 /** The ID becomes part of an address, so nothing that means something there: no slash, colon, question mark or percent. */
 export const AiModelIdSchema = z
   .string()
   .trim()
   .min(1, 'Enter a model ID')
   .max(100, 'This model ID is too long')
-  .regex(/^[a-z0-9][a-z0-9._-]*$/i, 'A model ID has only letters, digits, dots, dashes and underscores');
+  .regex(/^[a-z0-9][a-z0-9._-]*$/i, 'A model ID has only letters, digits, dots, dashes and underscores')
+  // It is stored and shown as it is.
+  .refine((id) => !LIKE_A_KEY.test(id), KEY_AS_MODEL);
 
 // PUT /api/settings/keys/:provider. DELETE of the same path answers DeletedResponse.
-export const SaveKeyRequestSchema = z.object({
-  // The minimum keeps the last four characters from being most of the key.
-  key: z
-    .string()
-    .trim()
-    .min(16, 'This key is too short')
-    .max(1000, 'This key is too long')
-    .regex(/^[\x21-\x7e]*$/, 'A key has no spaces or special characters'),
-  /** Only for an AI provider. Without it the model stays as it was. */
-  model: AiModelIdSchema.optional(),
-});
+export const SaveKeyRequestSchema = z
+  .object({
+    // The minimum keeps the last four characters from being most of the key.
+    key: z
+      .string()
+      .trim()
+      .min(16, 'This key is too short')
+      .max(1000, 'This key is too long')
+      .regex(/^[\x21-\x7e]*$/, 'A key has no spaces or special characters'),
+    /** Only for an AI provider. Without it the model stays as it was. */
+    model: AiModelIdSchema.optional(),
+  })
+  .refine(({ key, model }) => key !== model, KEY_AS_MODEL);
 export type SaveKeyRequest = z.infer<typeof SaveKeyRequestSchema>;
 
 // PATCH /api/settings/keys/:provider, only for an AI provider with a stored key

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { AiProviderId } from '@subtext/shared';
 import { z } from 'zod';
 import { anthropic } from './anthropic.js';
@@ -7,6 +7,7 @@ import { openai } from './openai.js';
 import {
   AiError,
   createCall,
+  WrittenSchema,
   type AiAccess,
   type AiProvider,
   type AiUsage,
@@ -20,8 +21,8 @@ export { SourceNumbersSchema } from './schema.js';
 
 const PROVIDERS: Record<AiProviderId, AiProvider> = { anthropic, openai, google };
 
-// Below the 5 minutes after which Node gives up on an answer.
-const ANSWER_LIMIT_MS = 270_000;
+// For the whole question. A single answer has at most 5 minutes, then Node gives up on it.
+const QUESTION_LIMIT_MS = 480_000;
 // The web app gives up after 20 seconds.
 const TEST_LIMIT_MS = 8_000;
 
@@ -35,10 +36,14 @@ export interface AiRequest<T extends z.ZodType> {
   /**
    * With web search the answer is written first and turned into data in a second step, which sees only that text and
    * this schema. So what a field means goes into its `.describe()`, and sources into a `SourceNumbersSchema`.
+   * Some models take at most 16 optional, nullable and union fields. The user picks the model, so stay below that.
    */
   schema: T;
   webSearch: boolean;
-  /** For each step. Thinking counts too, so leave several thousand for it. */
+  /**
+   * For the whole question, so this is the most the user pays for. Thinking counts too, so leave several thousand for it.
+   * With web search the first step gets half, and the second what is left.
+   */
   maxOutputTokens: number;
   signal: AbortSignal;
 }
@@ -67,7 +72,7 @@ const SEARCH_RULE = (schema: object) =>
 
 const EXTRACT_RULE =
   'Turn the material into data. Take over only what it says: add nothing from your own knowledge, guess nothing, and ' +
-  'leave out or set to null what is missing. A mark like [source 2] names the source of the statement before it. ' +
+  'leave out or set to null what is missing. A mark like [source 12345] names the source of the statement before it. ' +
   'Give the numbers of these marks where the form asks for them, and leave the marks out of all other texts.';
 
 /** The only place where instructions and material come together. The tag is new each time, so no material can close it. */
@@ -81,27 +86,32 @@ function toQuestion(rules: readonly string[], prompt: string, material: readonly
 
 const WebAddressSchema = z.url({ protocol: /^https?$/ });
 
-/** One text, with a mark behind each passage that has a source. */
-function markSources(passages: readonly Passage[]): { text: string; sources: AiSource[] } {
+/**
+ * One text, with a mark behind each passage that has a source. In the marks stands a random code instead of the number:
+ * the text can have marks of its own, copied from a page, and nobody could guess one that counts.
+ */
+function markSources(passages: readonly Passage[]): { text: string; sources: AiSource[]; codes: number[] } {
   const sources: AiSource[] = [];
-  const numberOf = ({ url, title }: { url: string; title: string }) => {
-    const known = sources.find((source) => source.url === url);
-    if (known) return known.number;
-    const number = sources.length + 1;
-    sources.push({ number, url, title: title.trim() || new URL(url).hostname });
-    return number;
+  const codes: number[] = [];
+  const codeOf = ({ url, title }: { url: string; title: string }) => {
+    const known = sources.findIndex((source) => source.url === url);
+    if (known >= 0) return codes[known];
+    let code: number;
+    do code = randomInt(10_000, 100_000);
+    while (codes.includes(code));
+    codes.push(code);
+    sources.push({ number: codes.length, url, title: title.trim() || new URL(url).hostname });
+    return code;
   };
 
   const text = passages.map((passage) => {
     const marks = passage.citations
       .filter(({ url }) => WebAddressSchema.safeParse(url).success)
-      .map((citation) => ({ at: citation.at, mark: ` [source ${numberOf(citation)}]` }))
+      .map((citation) => ({ at: citation.at, mark: ` [source ${codeOf(citation)}]` }))
       .sort((a, b) => b.at - a.at);
-    // A mark that was in the text before is not ours. The length stays, because the places are counted in this text.
-    const clean = passage.text.replace(/\[(?=\s*source\s*\d)/gi, '(');
-    return marks.reduce((marked, { at, mark }) => marked.slice(0, at) + mark + marked.slice(at), clean);
+    return marks.reduce((marked, { at, mark }) => marked.slice(0, at) + mark + marked.slice(at), passage.text);
   });
-  return { text: text.join(''), sources };
+  return { text: text.join(''), sources, codes };
 }
 
 /**
@@ -111,12 +121,28 @@ function markSources(passages: readonly Passage[]): { text: string; sources: AiS
 export async function askAi<T extends z.ZodType>(access: AiAccess, request: AiRequest<T>): Promise<AiAnswer<T>> {
   const { instructions, prompt, material = [], webSearch, maxOutputTokens, signal } = request;
   const schema = compileSchema(request.schema);
-  const call = createCall(access.provider, signal, ANSWER_LIMIT_MS, 1);
-  const send = (question: Omit<Question, 'maxOutputTokens'>) =>
-    PROVIDERS[access.provider].send(access, { ...question, maxOutputTokens }, call);
+  const provider = PROVIDERS[access.provider];
+  const maxUnions = provider.maxUnions?.(access.model) ?? Infinity;
+  if (schema.unions > maxUnions) {
+    throw new AiError(access.provider, 'rejected', `not sent, ${schema.unions} union fields and the model takes ${maxUnions}`);
+  }
+  const call = createCall(access.provider, signal, QUESTION_LIMIT_MS, true);
+  let tokensLeft = maxOutputTokens;
 
-  function read(passages: readonly Passage[], sources: AiSource[]) {
-    const result = schema.read(passages.map((passage) => passage.text).join(''), sources.length);
+  async function send(question: Omit<Question, 'maxOutputTokens'>, limit = tokensLeft) {
+    if (limit < 1) {
+      throw new AiError(access.provider, 'cut_off', 'no tokens left');
+    }
+    const written = WrittenSchema.safeParse(await provider.send(access, { ...question, maxOutputTokens: limit }, call));
+    if (!written.success) {
+      throw new AiError(access.provider, 'unfitting', 'not the form of an answer');
+    }
+    tokensLeft -= written.data.outputTokens;
+    return written.data;
+  }
+
+  function read(passages: readonly Passage[], codes: readonly number[]) {
+    const result = schema.read(passages.map((passage) => passage.text).join(''), codes);
     if ('mistake' in result) {
       throw new AiError(access.provider, 'unfitting', result.mistake);
     }
@@ -132,17 +158,17 @@ export async function askAi<T extends z.ZodType>(access: AiAccess, request: AiRe
     return { data: read(passages, []), sources: [], usage: { inputTokens, outputTokens } };
   }
 
-  const found = await send({
-    ...toQuestion([instructions, SEARCH_RULE(schema.json)], prompt, material),
-    search: true,
-  });
-  const { text, sources } = markSources(found.passages);
+  const found = await send(
+    { ...toQuestion([instructions, SEARCH_RULE(schema.json)], prompt, material), search: true },
+    Math.floor(maxOutputTokens / 2),
+  );
+  const { text, sources, codes } = markSources(found.passages);
   if (!text.trim()) {
     throw new AiError(access.provider, 'unfitting', 'no text');
   }
   const turned = await send({ ...toQuestion([EXTRACT_RULE], 'Here is the material.', [text]), schema: schema.json });
   return {
-    data: read(turned.passages, sources),
+    data: read(turned.passages, codes),
     sources,
     usage: {
       inputTokens: found.inputTokens + turned.inputTokens,
@@ -153,5 +179,5 @@ export async function askAi<T extends z.ZodType>(access: AiAccess, request: AiRe
 
 /** Fails with the reason when the provider does not take the key or does not have the model. It says nothing about credit. */
 export async function testAiKey(access: AiAccess, signal: AbortSignal): Promise<void> {
-  await PROVIDERS[access.provider].checkModel(access, createCall(access.provider, signal, TEST_LIMIT_MS, 0));
+  await PROVIDERS[access.provider].checkModel(access, createCall(access.provider, signal, TEST_LIMIT_MS, false));
 }

@@ -124,7 +124,8 @@ export function KeyConfigRow({ api, label, keyPage, status, onChange }: KeyConfi
           id={id}
           type="password"
           className="auth-input auth-input--mono"
-          autoComplete="off"
+          // "off" is ignored for passwords: the browser would fill in or save the key as one of this site.
+          autoComplete="new-password"
           aria-describedby={`${id}-status`}
           placeholder={status.configured ? 'Paste a new key to replace it' : ai ? 'API key' : undefined}
           value={key}

@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AiProviderId } from '@subtext/shared';
 import { HTTPException } from 'hono/http-exception';
+import { z } from 'zod';
 import { PROVIDER_NAMES } from '../../db/secrets.js';
 
 // What the three providers share: how one is called, and what went wrong in words the user can act on.
@@ -21,25 +22,29 @@ export interface Question {
 }
 
 /** A piece of the written answer. `at` is where in `text` the cited passage ends. */
-export interface Passage {
-  readonly text: string;
-  readonly citations: readonly { at: number; url: string; title: string }[];
-}
+const PassageSchema = z.object({
+  text: z.string(),
+  citations: z.array(z.object({ at: z.number(), url: z.string(), title: z.string() })),
+});
+export type Passage = z.infer<typeof PassageSchema>;
 
-export interface AiUsage {
-  readonly inputTokens: number;
+/** The types of the SDKs are only a promise of the provider, so this is checked. */
+export const WrittenSchema = z.object({
+  passages: z.array(PassageSchema),
+  inputTokens: z.number(),
   /** With what the model thought. */
-  readonly outputTokens: number;
-}
-
-export interface Written extends AiUsage {
-  readonly passages: readonly Passage[];
-}
+  outputTokens: z.number(),
+});
+export type Written = z.infer<typeof WrittenSchema>;
+export type AiUsage = Omit<Written, 'passages'>;
 
 export interface AiProvider {
   /** Fails when the key or the model does not work. Reads the model, which costs nothing. */
   checkModel(access: AiAccess, call: Call): Promise<void>;
+  /** Writes at most `maxOutputTokens`, also when it takes several requests. */
   send(access: AiAccess, question: Question, call: Call): Promise<Written>;
+  /** How many optional, nullable and union fields a schema can have for this model. Only where the provider names a limit. */
+  maxUnions?(model: string): number;
 }
 
 /** What the user pays for each time, so one question cannot run up a bill. Google has no such setting. */
@@ -60,6 +65,10 @@ const PROBLEMS = {
   rate_limited: [429, (name) => `${name} takes no more requests right now. Wait a minute and try again.`],
   away: [503, (name) => `${name} does not answer right now. Try again in a moment.`],
   timeout: [503, (name) => `${name} took too long to answer. Try again.`],
+  answer_lost: [
+    503,
+    (name) => `The answer of ${name} did not arrive, or not in time. ${name} may bill you for it all the same. Try again, or ask for less at once.`,
+  ],
   rejected: [409, (name) => `${name} did not accept the request. Try another model, or look at your account there.`],
   cut_off: [503, (name) => `The answer of ${name} got too long and was cut off. Ask for less at once.`],
   refused: [409, (name) => `${name} refused to answer this.`],
@@ -71,6 +80,7 @@ export type AiProblem = keyof typeof PROBLEMS;
 /**
  * Everything that fails here, except a stop by the caller. `message` is for the user, and a route can let it through.
  * `cause` is for the log: status and code of the provider, never its own text, which can quote the key or the question.
+ * With `answer_lost` the user may have to pay for nothing, so whoever tries again by itself spends their money twice.
  */
 export class AiError extends HTTPException {
   constructor(
@@ -83,7 +93,7 @@ export class AiError extends HTTPException {
     const [status, message] = PROBLEMS[problem];
     super(status, {
       message: message(PROVIDER_NAMES[provider]),
-      cause: new Error(`${PROVIDER_NAMES[provider]}: ${problem}, ${detail}`),
+      cause: Object.assign(new Error(`${PROVIDER_NAMES[provider]}: ${detail}`), { name: 'AiError', code: problem }),
     });
   }
 }
@@ -109,12 +119,12 @@ function retryAfter(headers: Headers, otherwise: number): number | undefined {
   return Number.isNaN(wait) ? otherwise : Math.max(0, wait);
 }
 
-async function explain(provider: AiProviderId, response: Response): Promise<AiError> {
+async function explain(provider: AiProviderId, response: Response, lost: (detail: string) => AiError): Promise<AiError> {
   const { status, headers } = response;
   const body = await response.text().catch(() => '');
   const code = /"(?:error_code|reason|code|type)":\s*"([a-zA-Z_]{1,60})"/.exec(body)?.[1];
-  const error = (problem: AiProblem, retryMs?: number) =>
-    new AiError(provider, problem, [`status ${status}`, code].filter(Boolean).join(' '), retryMs);
+  const detail = [`status ${status}`, code].filter(Boolean).join(' ');
+  const error = (problem: AiProblem, retryMs?: number) => new AiError(provider, problem, detail, retryMs);
 
   if (status === 401 || body.includes('API_KEY_INVALID')) return error('key_refused');
   if (status === 402 || NO_CREDIT.test(body)) return error('no_credit');
@@ -122,60 +132,81 @@ async function explain(provider: AiProviderId, response: Response): Promise<AiEr
   if (status === 403) return error('not_allowed');
   if (status === 404) return error('model_unknown');
   if (status === 429) return error('rate_limited', retryAfter(headers, 5_000));
+  // Something on the way stopped waiting, while the model may have written on.
+  if (status === 504 || status === 524) return lost(detail);
   if (status === 408 || status >= 500) return error('away', retryAfter(headers, 2_000));
   return error(status >= 400 ? 'rejected' : 'away');
 }
 
-/** Runs one request of an SDK. `request` makes its client with the `fetch` it gets and does not catch anything. */
-export type Call = <T>(request: (fetchImpl: typeof fetch) => Promise<T>) => Promise<T>;
+/**
+ * Runs one request of an SDK. `request` makes its client with the `fetch` it gets and does not catch anything.
+ * `read` takes the answer apart: an `AiError` from there goes through, everything else means that it has not the form it should.
+ */
+export type Call = <A, T>(request: (fetchImpl: typeof fetch) => Promise<A>, read: (answer: A) => T) => Promise<T>;
 
 const MAX_WAIT_MS = 60_000;
+/** The connection was never made, so nobody can have written and billed anything. */
+const NOT_SENT = /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT)$/;
 
 /**
  * Below the SDKs, so that all three behave the same: only the provider's own address is called, a redirect is not
  * followed (the key would go along), and time limit, retry and errors are ours. The SDKs' own retries are off.
+ * The time limit is for all requests of this `Call` together, and so is the one retry. `billed`: the user pays for the
+ * answers. Then only what surely gave none is tried again.
  */
-export function createCall(provider: AiProviderId, signal: AbortSignal, limitMs: number, retries: number): Call {
-  return async (request) => {
-    for (let left = retries; ; left--) {
+export function createCall(provider: AiProviderId, signal: AbortSignal, limitMs: number, billed: boolean): Call {
+  const limit = AbortSignal.timeout(limitMs);
+  let retries = billed ? 1 : 0;
+  const lost = (detail: string) =>
+    new AiError(provider, billed ? 'answer_lost' : limit.aborted ? 'timeout' : 'away', detail);
+
+  return async (request, read) => {
+    for (;;) {
       signal.throwIfAborted();
-      const limit = AbortSignal.timeout(limitMs);
       // The SDKs wrap what `fetch` throws, each in its own way.
       let failure: AiError | undefined;
       const guardedFetch: typeof fetch = async (input, init) => {
         const { origin } = new URL(input instanceof Request ? input.url : input);
         if (origin !== ORIGINS[provider]) {
-          throw new Error('Not the address of the provider');
+          throw (failure = new AiError(provider, 'away', 'not the address of the provider'));
         }
         const signals = [signal, limit, ...(init?.signal ? [init.signal] : [])];
         const response = await fetch(input, { ...init, redirect: 'manual', signal: AbortSignal.any(signals) }).catch(
           (error: { name?: string; cause?: { code?: string } }) => {
-            const detail = [error.name, error.cause?.code].filter(Boolean).join(' ');
-            throw (failure = new AiError(provider, 'away', detail, 2_000));
+            const code = error.cause?.code ?? '';
+            const detail = [error.name, code].filter(Boolean).join(' ');
+            throw (failure = NOT_SENT.test(code) ? new AiError(provider, 'away', detail, 2_000) : lost(detail));
           },
         );
         if (!response.ok) {
-          throw (failure = await explain(provider, response));
+          throw (failure = await explain(provider, response, lost));
         }
         return response;
       };
 
-      let problem: AiError;
+      let answer;
       try {
-        return await request(guardedFetch);
+        answer = await request(guardedFetch);
       } catch (error) {
         signal.throwIfAborted();
-        problem = limit.aborted
-          ? new AiError(provider, 'timeout', `after ${limitMs} ms`)
-          : (failure ??
-            // Without a failure the answer broke off on the way, or is no JSON.
-            (error instanceof AiError ? error : new AiError(provider, 'away', (error as Error).name, 2_000)));
+        // Without a failure the answer broke off on the way, or is no JSON.
+        const problem = failure ?? lost((error as Error).name);
+        const wait = problem.retryAfterMs;
+        if (retries === 0 || wait === undefined || wait > MAX_WAIT_MS) {
+          throw problem;
+        }
+        retries--;
+        await sleep(wait, undefined, { signal: AbortSignal.any([signal, limit]) }).catch(() => {
+          signal.throwIfAborted();
+          throw problem;
+        });
+        continue;
       }
-      const wait = problem.retryAfterMs;
-      if (left === 0 || wait === undefined || wait > MAX_WAIT_MS) {
-        throw problem;
+      try {
+        return read(answer);
+      } catch (error) {
+        throw error instanceof AiError ? error : new AiError(provider, 'unfitting', 'not the form of an answer');
       }
-      await sleep(wait, undefined, { signal }).catch(() => signal.throwIfAborted());
     }
   };
 }

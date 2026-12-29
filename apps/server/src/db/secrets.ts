@@ -1,5 +1,6 @@
 import {
   AiProviderIdSchema,
+  KEY_AS_MODEL,
   ProviderIdSchema,
   recommendedModel,
   type AiProviderId,
@@ -100,10 +101,35 @@ async function makeDefault(config: ServerConfig, userId: string, id: string): Pr
   );
 }
 
-/** After a key came or went: the first one becomes the default, and another takes over from a removed one. */
-async function settleDefault(config: ServerConfig, userId: string): Promise<KeyStatus[]> {
-  const rows = await allRows(config, userId);
-  const next = defaultRow(rows);
+/** Takes the flag of these rows, except of one that was changed since it was read: that can be the user's new choice. */
+async function clearFlags(config: ServerConfig, userId: string, rows: readonly SecretRow[]): Promise<void> {
+  const client = createScopedServiceClient(config, userId);
+  for (const { id, updated_at } of rows.filter((row) => row.is_active)) {
+    rowsOf(await client.updateAll('user_secrets', { is_active: false }).eq('id', id).eq('updated_at', updated_at).select());
+  }
+}
+
+/**
+ * For every write that is no choice of a default. Each write makes its row the newest, and with two flags the newest
+ * counts, so the default is worked out before and kept after. Only a choice made meanwhile wins over it.
+ * `write` gets the rows as they were.
+ */
+async function keepDefault(
+  config: ServerConfig,
+  userId: string,
+  write: (rows: readonly SecretRow[]) => Promise<unknown>,
+): Promise<KeyStatus[]> {
+  const before = await allRows(config, userId);
+  const kept = defaultRow(before);
+  // Left over from a choice that did not get to its end.
+  await clearFlags(config, userId, before.filter((row) => row !== kept));
+  await write(before);
+
+  const after = await allRows(config, userId);
+  const chosen = defaultRow(after.filter((row) => row.is_active && row.id !== kept?.id));
+  // The first key becomes the default, and another one takes over from a removed one.
+  const next = chosen ?? after.find((row) => row.id === kept?.id) ?? defaultRow(after);
+  await clearFlags(config, userId, after.filter((row) => row !== next));
   if (next && !next.is_active) {
     try {
       await makeDefault(config, userId, next.id);
@@ -112,8 +138,11 @@ async function settleDefault(config: ServerConfig, userId: string): Promise<KeyS
       if (!(error instanceof NotOwnedError)) throw error;
     }
   }
-  return toStatuses(config, userId, rows);
+  return listKeys(config, userId);
 }
+
+const statusOf = (statuses: readonly KeyStatus[], provider: ProviderId) =>
+  statuses.find((status) => status.provider === provider)!;
 
 /** Replaces the key that was there. Without `model` that one stays as it was. */
 export async function saveKey(
@@ -124,14 +153,11 @@ export async function saveKey(
   model?: string,
 ): Promise<KeyStatus> {
   const sealed = sealSecret(config.vaultMasterKey, { userId, provider }, key);
-  rowsOf(
-    await createScopedServiceClient(config, userId).upsert(
-      'user_secrets',
-      { provider, ...sealed, key_hint: key.slice(-4), ...(model ? { default_model: model } : {}) },
-      'provider',
-    ),
+  const row = { provider, ...sealed, key_hint: key.slice(-4), ...(model ? { default_model: model } : {}) };
+  const statuses = await keepDefault(config, userId, async () =>
+    rowsOf(await createScopedServiceClient(config, userId).upsert('user_secrets', row, 'provider')),
   );
-  return (await settleDefault(config, userId)).find((status) => status.provider === provider)!;
+  return statusOf(statuses, provider);
 }
 
 /** Changes the model, or makes this the provider that is asked. */
@@ -139,31 +165,37 @@ export async function updateAiKey(
   config: ServerConfig,
   userId: string,
   provider: AiProviderId,
-  change: UpdateAiKeyRequest,
+  { model }: UpdateAiKeyRequest,
 ): Promise<KeyStatus> {
-  const row = (await findRow(config, userId, provider)) ?? noKey(provider);
   try {
-    if (change.model) {
-      await createScopedServiceClient(config, userId).update('user_secrets', row.id, { default_model: change.model });
-    } else {
-      await makeDefault(config, userId, row.id);
+    if (!model) {
+      await makeDefault(config, userId, ((await findRow(config, userId, provider)) ?? noKey(provider)).id);
+      return statusOf(await listKeys(config, userId), provider);
     }
+    const statuses = await keepDefault(config, userId, async (rows) => {
+      const row = rows.find((candidate) => candidate.provider === provider) ?? noKey(provider);
+      if (model === openSecret(config.vaultMasterKey, { userId, provider }, row)) {
+        return fail(400, KEY_AS_MODEL);
+      }
+      return createScopedServiceClient(config, userId).update('user_secrets', row.id, { default_model: model });
+    });
+    return statusOf(statuses, provider);
   } catch (error) {
     if (error instanceof NotOwnedError) return noKey(provider);
     throw error;
   }
-  return (await listKeys(config, userId)).find((status) => status.provider === provider)!;
 }
 
 /** Fine when it is gone already. */
 export async function removeKey(config: ServerConfig, userId: string, provider: ProviderId): Promise<void> {
-  const row = await findRow(config, userId, provider);
-  try {
-    if (row) await createScopedServiceClient(config, userId).delete('user_secrets', row.id);
-  } catch (error) {
-    if (!(error instanceof NotOwnedError)) throw error;
-  }
-  await settleDefault(config, userId);
+  await keepDefault(config, userId, async (rows) => {
+    const row = rows.find((candidate) => candidate.provider === provider);
+    try {
+      if (row) await createScopedServiceClient(config, userId).delete('user_secrets', row.id);
+    } catch (error) {
+      if (!(error instanceof NotOwnedError)) throw error;
+    }
+  });
 }
 
 const open = (config: ServerConfig, userId: string, row: SecretRow): string =>

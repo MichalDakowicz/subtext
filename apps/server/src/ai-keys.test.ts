@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { type AiProviderId, type KeyStatus } from '@subtext/shared';
@@ -95,6 +96,49 @@ describe('the default provider', () => {
   });
 });
 
+describe('what is no choice of a default', () => {
+  it('does not bring back a default that was left over', async () => {
+    await save('google');
+    await save('openai');
+    for (const provider of ['google', 'openai']) {
+      await sleep(5);
+      await db.query('update public.user_secrets set is_active = true where provider = $1', [provider]);
+    }
+    expect((await defaults()).asked).toEqual(['openai', true]);
+    expect((await send(USER_ID, 'PATCH', `${KEYS}/google`, { model: 'gemini-3.5-flash-lite' })).json().key.isActive).toBe(false);
+    expect(await defaults()).toEqual(isDefault('openai'));
+  });
+
+  it.each(['before', 'after'])('does not take the default back when the switch begins %s the look at what there was', async (moment) => {
+    await save('google');
+    await save('openai');
+    // The switch to OpenAI stands still between its two statements, while the key of the old default is saved.
+    const real = globalThis.fetch;
+    let markFlagged = () => {};
+    let markSaved = () => {};
+    const flagged = new Promise<void>((resolve) => (markFlagged = resolve));
+    const saved = new Promise<void>((resolve) => (markSaved = resolve));
+    let choice: ReturnType<typeof choose> | undefined;
+    const begin = () => {
+      choice ??= choose('openai');
+      return flagged;
+    };
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('updated_at=lt.')) await saved;
+      if (init?.method === 'POST' && url.includes('user_secrets')) await begin();
+      const answer = await real(input, init);
+      if (init?.method === 'PATCH' && url.includes('id=eq.') && String(init.body).includes('true')) markFlagged();
+      return answer;
+    });
+    if (moment === 'before') await begin();
+    await save('google');
+    markSaved();
+    expect((await choice)!.status).toBe(200);
+    expect(await defaults()).toEqual(isDefault('openai'));
+  });
+});
+
 describe('the model', () => {
   it('stays when the key is replaced, and changes without the key', async () => {
     await save('anthropic', 'own-model-1.5');
@@ -112,6 +156,27 @@ describe('the model', () => {
     expect((await save('google', model)).status).toBe(400);
     expect((await send(USER_ID, 'PATCH', `${KEYS}/google`, { model })).status).toBe(400);
     expect((await readAiAccess(testConfig(), USER_ID)).model).toBe('own-model');
+  });
+});
+
+describe('a key in the field for the model', () => {
+  it.each(['AIza' + 'Sy-x_'.repeat(7), 'sk-' + 'ant-api03-x', 'q7'.repeat(16)])('is not stored, because it would be shown: %s', async (model) => {
+    await save('google', 'own-model');
+    for (const answer of [await save('google', model), await send(USER_ID, 'PATCH', `${KEYS}/google`, { model })]) {
+      expect(answer.status).toBe(400);
+      expect(answer.text).toContain('This is a key, not a model ID');
+      expect(answer.text).not.toContain(model);
+    }
+    expect((await list()).find((key) => key.provider === 'google')!.defaultModel).toBe('own-model');
+  });
+
+  it("is refused when it is the user's own key, whatever that looks like", async () => {
+    const key = 'some-new-form-of-key';
+    const put = (model?: string) => send(USER_ID, 'PUT', `${KEYS}/openai`, { key, model });
+    expect((await put(key)).status).toBe(400);
+    expect((await put()).status).toBe(200);
+    expect((await send(USER_ID, 'PATCH', `${KEYS}/openai`, { model: key })).status).toBe(400);
+    expect((await list()).find((status) => status.provider === 'openai')!.defaultModel).toBeNull();
   });
 });
 
@@ -140,12 +205,17 @@ describe('Test connection', () => {
     ['an unknown model', () => Response.json({ error: { code: 'model_not_found' } }, { status: 404 }), 409, 'does not have this model'],
     ['no credit', () => Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 }), 409, 'no credit left'],
     ['an outage', () => new Response('<html>', { status: 502 }), 503, 'does not answer'],
-  ])('says what is wrong in our words: %s', async (_case, answer, status, message) => {
+    ['a fault of ours', () => Response.json({ error: { code: 'bad_field', message: keyOf('openai') } }, { status: 400 }), 409, 'did not accept'],
+  ])('says what is wrong in our words, and logs it: %s', async (_case, answer, status, message) => {
     await save('openai');
     serveAi([answer()]);
     const res = await test('openai');
     expect(res.status).toBe(status);
     expect(res.text).toContain(message);
     expect(res.text).not.toContain(keyOf('openai'));
+    const [line] = vi.mocked(console.error).mock.calls.flat() as string[];
+    expect(JSON.parse(line!)).toMatchObject({ level: 'error', code: expect.stringMatching(/^[a-z_]+$/), message: expect.stringContaining('status') });
+    if (status === 409 && message === 'did not accept') expect(line).toContain('"code":"rejected"');
+    expect(line).not.toContain(keyOf('openai'));
   });
 });

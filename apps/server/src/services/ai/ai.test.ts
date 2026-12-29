@@ -14,6 +14,9 @@ const KEY = 'sk-the-secret-key-of-the-user';
 const providers = AiProviderIdSchema.options;
 const accessTo = (provider: AiProviderId) => ({ provider, key: KEY, model: recommendedModel(provider) });
 
+const failure = (status: number, headers: Record<string, string> = {}, body: object = { error: { message: 'x' } }) =>
+  Response.json(body, { status, headers });
+
 const FactsSchema = z.object({
   facts: z.array(z.object({ text: z.string(), note: z.string().optional(), sources: SourceNumbersSchema })),
 });
@@ -38,6 +41,10 @@ const problemOf = (work: Promise<unknown>) =>
 /** Where each provider takes what. */
 const systemOf = ({ body }: AiHttpCall): string => body.system ?? body.instructions ?? body.system_instruction;
 const inputOf = ({ body }: AiHttpCall): string => body.input ?? body.messages[0].content;
+const limitOf = ({ body }: AiHttpCall): number =>
+  body.max_tokens ?? body.max_output_tokens ?? body.generation_config.max_output_tokens;
+/** The random codes in the text of the second step, one for each mark. */
+const codesOf = (call: AiHttpCall) => [...inputOf(call).matchAll(/\[source (\d{5})\]/g)].map(([, code]) => Number(code));
 const schemaOf = ({ body }: AiHttpCall) =>
   body.output_config?.format.schema ?? body.text?.format.schema ?? body.response_format?.schema;
 
@@ -61,25 +68,45 @@ describe.each(providers)('%s', (provider) => {
 
   it('looks up first, turns that into data after, and keeps every source with its statement', async () => {
     const wiki = { url: 'https://example.org/wiki', title: 'Wiki' };
-    const calls = serveAi([
+    let codes: number[] = [];
+    const calls: AiHttpCall[] = serveAi([
       says([
         { text: 'Zażółć 🎬 gęślą is a spy.', sources: [wiki] },
-        { text: ' Unproven [source 7].' },
+        // Marks from a page, which are not ours. The last one is spread over two pieces.
+        { text: ' Unproven [source 1], [source: 1], [Source #1], 【source 1】 [sou' },
+        { text: 'rce 1].' },
         { text: ' She has a twin.', sources: [{ url: 'https://example.org/twin', title: '' }, wiki] },
         { text: ' Bad link.', sources: [{ url: 'javascript:alert(1)', title: 'x' }] },
       ]),
-      data({ facts: [{ text: 'A spy', note: null, sources: [1] }, { text: 'A twin', note: 'late', sources: [2, 1, 9] }] }),
+      async () => {
+        codes = codesOf(calls[1]!);
+        const [spy, , twin] = codes;
+        return data({
+          facts: [
+            { text: 'A spy', note: null, sources: [spy] },
+            { text: 'Unproven', note: null, sources: [1, 2] },
+            { text: 'A twin', note: 'late', sources: [twin, spy, 9] },
+          ],
+        });
+      },
     ]);
     const answer = await ask(provider, { webSearch: true });
 
     expect(calls).toHaveLength(2);
     expect([calls[0]!.body.tools?.length, schemaOf(calls[0]!)]).toEqual([1, undefined]);
     expect([calls[1]!.body.tools, schemaOf(calls[1]!)]).toEqual([undefined, compileSchema(FactsSchema).json]);
-    expect(inputOf(calls[1]!)).toContain(
-      'Zażółć 🎬 gęślą is a spy. [source 1] Unproven (source 7]. She has a twin. [source 1] [source 2] Bad link.\n',
-    );
+    const text = inputOf(calls[1]!);
+    expect(text).toContain(`Zażółć 🎬 gęślą is a spy. [source ${codes[0]}] Unproven`);
+    expect(text).toContain(`She has a twin. [source ${codes[1]}] [source ${codes[2]}] Bad link.\n`);
+    expect(codes[1]).toBe(codes[0]);
     expect(answer).toEqual({
-      data: { facts: [{ text: 'A spy', sources: [1] }, { text: 'A twin', note: 'late', sources: [2, 1] }] },
+      data: {
+        facts: [
+          { text: 'A spy', sources: [1] },
+          { text: 'Unproven', sources: [] },
+          { text: 'A twin', note: 'late', sources: [2, 1] },
+        ],
+      },
       sources: [
         { number: 1, ...wiki },
         { number: 2, url: 'https://example.org/twin', title: 'example.org' },
@@ -109,6 +136,11 @@ describe.each(providers)('%s', (provider) => {
     ['refused', () => refuses()],
     ['unfitting', () => data({ facts: [{ text: 5, note: null, sources: [] }] })],
     ['unfitting', () => says([{ text: 'Here you are: {"facts":[]}' }])],
+    ['unfitting', () => Response.json({})],
+    // The model may have written it all, so it may be on the bill.
+    ['answer_lost', () => new Response('{"id": "ms', { headers: { 'content-type': 'application/json' } })],
+    ['answer_lost', () => new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } })],
+    ['answer_lost', () => failure(504)],
   ])('gives no data but an error, and does not pay for a second try: %s', async (problem, answer) => {
     const calls = serveAi([answer(), data({ facts: [] })]);
     expect(await problemOf(ask(provider))).toBe(problem);
@@ -121,15 +153,12 @@ describe.each(providers)('%s', (provider) => {
     expect(calls).toHaveLength(1);
   });
 
-  const failure = (status: number, headers: Record<string, string> = {}, body: object = { error: { message: 'x' } }) =>
-    Response.json(body, { status, headers });
   const quota = { error: { type: 'billing_error', code: 'insufficient_quota', message: 'x' } };
 
   it.each<[string, () => AiHttpAnswer, number[] | string]>([
     ['too many requests, with a time to wait', () => failure(429, { 'retry-after': '7' }), [7000]],
     ['a fault at the provider', () => failure(503), [2000]],
-    ['a cut connection', () => new TypeError('fetch failed'), [2000]],
-    ['an answer that breaks off', () => new Response('{"id": "ms', { headers: { 'content-type': 'application/json' } }), [2000]],
+    ['a connection that was never made', () => new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }), [2000]],
     ['too many requests for the next hour', () => failure(429, { 'retry-after': '3600' }), 'rate_limited'],
     ['no credit', () => failure(429, {}, quota), 'no_credit'],
     ['a refused key', () => wrongKey(KEY), 'key_refused'],
@@ -148,10 +177,37 @@ describe.each(providers)('%s', (provider) => {
     }
   });
 
-  it('gives up after the second failure', async () => {
-    const calls = serveAi([failure(500), failure(500), data({ facts: [] })]);
-    expect(await problemOf(ask(provider))).toBe('away');
-    expect(calls).toHaveLength(2);
+  it('tries again once in the whole question, not once in each step', async () => {
+    const calls = serveAi([failure(500), says([{ text: 'A spy.' }]), failure(500), data({ facts: [] })]);
+    expect(await problemOf(ask(provider, { webSearch: true }))).toBe('away');
+    expect(calls).toHaveLength(3);
+  });
+
+  it('lets both steps together write no more than was allowed', async () => {
+    let calls = serveAi([says([{ text: 'A spy.' }]), data({ facts: [] })]);
+    await ask(provider, { webSearch: true, maxOutputTokens: 9000 });
+    expect(calls.map(limitOf)).toEqual([4500, 8980]);
+
+    // It does not say how much it wrote: then it counts as all it could.
+    const silent = async () => Response.json({ ...((await says([{ text: 'A spy.' }]).json()) as object), usage: undefined });
+    calls = serveAi([silent, data({ facts: [] })]);
+    expect((await ask(provider, { webSearch: true, maxOutputTokens: 9000 })).data).toEqual({ facts: [] });
+    expect(calls.map(limitOf)).toEqual([4500, 4500]);
+  });
+
+  it('has one time limit for the whole question', async () => {
+    const limit = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(limit.signal);
+    const calls = serveAi([
+      async () => {
+        // Used up by the first step.
+        limit.abort();
+        return says([{ text: 'A spy.' }]);
+      },
+      data({ facts: [] }),
+    ]);
+    expect(await problemOf(ask(provider, { webSearch: true }))).toBe('answer_lost');
+    expect(calls).toHaveLength(1);
   });
 
   it('stops when the caller stops, and tells that apart from its own time limit', async () => {
@@ -171,7 +227,7 @@ describe.each(providers)('%s', (provider) => {
     const late = problemOf(ask(provider));
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     limit.abort();
-    expect(await late).toBe('timeout');
+    expect(await late).toBe('answer_lost');
     expect(calls).toHaveLength(1);
   });
 
@@ -224,8 +280,27 @@ describe('Claude', () => {
     ]);
     const { sources, usage } = await ask('anthropic', { webSearch: true });
     expect(calls[1]!.body.messages.at(-1)).toMatchObject({ role: 'assistant', content: [{ text: 'First.' }] });
-    expect(inputOf(calls[2]!)).toContain('First. [source 1] Second.');
+    expect(inputOf(calls[2]!)).toContain(`First. [source ${codesOf(calls[2]!)[0]}] Second.`);
+    expect(calls.map(limitOf)).toEqual([4500, 4480, 8960]);
     expect([sources.length, usage.inputTokens]).toEqual([1, 300]);
+  });
+});
+
+describe('the number of optional fields', () => {
+  const Large = z.object(Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`field${index}`, z.string().optional()])));
+
+  it.each<[AiProviderId, string, string]>([
+    ['anthropic', 'claude-haiku-5-5', 'rejected'],
+    ['anthropic', 'an-own-model', 'rejected'],
+    ['anthropic', 'claude-sonnet-5-6', 'no error'],
+    ['openai', 'gpt-6-luna', 'no error'],
+    ['google', 'gemini-3.5-flash-lite', 'no error'],
+  ])('is limited only where the provider does it, and before anything is paid: %s %s', async (provider, model, problem) => {
+    const calls = serveAi([AI_ANSWERS[provider].says([{ text: '{}' }])]);
+    const { signal } = new AbortController();
+    const request = { instructions: 'x', prompt: 'x', schema: Large, webSearch: false, maxOutputTokens: 9000, signal };
+    expect(await problemOf(askAi({ provider, key: KEY, model }, request))).toBe(problem);
+    expect(calls).toHaveLength(problem === 'rejected' ? 0 : 1);
   });
 });
 
@@ -234,6 +309,7 @@ describe('the schema for strict output', () => {
     title: z.string().min(1).max(80).describe('As on the poster'),
     year: z.number().int().min(1900).optional(),
     place: z.string().nullable(),
+    studio: z.string().nullish(),
     kind: z.enum(['film', 'series']).default('film'),
     cast: z.array(z.object({ name: z.string(), role: z.string().optional() })).max(3),
     ending: z.discriminatedUnion('type', [
@@ -249,6 +325,8 @@ describe('the schema for strict output', () => {
       expect(Object.keys(node).filter((keyword) => !allowed.includes(keyword))).toEqual([]);
       // Google takes no notice of anyOf next to a type.
       expect('anyOf' in node && 'type' in node).toBe(false);
+      const types = [node.type ?? []].flat() as unknown[];
+      expect(types.filter((type, index) => typeof type !== 'string' || types.indexOf(type) !== index)).toEqual([]);
       if (node.type === 'object') {
         const properties = node.properties as Record<string, Record<string, unknown>>;
         expect(node.additionalProperties).toBe(false);
@@ -268,26 +346,35 @@ describe('the schema for strict output', () => {
       title: 'Dune',
       year: null,
       place: null,
+      studio: null,
       kind: null,
       cast: [{ name: 'Chani', role: null }],
       ending: { type: 'closed', survivors: null },
     };
-    expect(compileSchema(Schema).read(JSON.stringify(answer), 0)).toEqual({
-      data: { title: 'Dune', place: null, kind: 'film', cast: [{ name: 'Chani' }], ending: { type: 'closed' } },
+    expect(compileSchema(Schema).read(JSON.stringify(answer), [])).toEqual({
+      data: { title: 'Dune', place: null, studio: null, kind: 'film', cast: [{ name: 'Chani' }], ending: { type: 'closed' } },
     });
     // The limits that no provider enforces.
     const long = { ...answer, cast: Array.from({ length: 4 }, () => answer.cast[0]) };
-    expect(compileSchema(Schema).read(JSON.stringify(long), 0)).toEqual({ mistake: 'too_big at cast' });
+    expect(compileSchema(Schema).read(JSON.stringify(long), [])).toEqual({ mistake: 'too_big at cast' });
+  });
+
+  it('finds the branch of a union that has nullable fields', () => {
+    const Entry = z.discriminatedUnion('t', [
+      z.object({ t: z.literal('fact'), place: z.string().nullable(), year: z.number().nullable(), note: z.string().optional(), from: SourceNumbersSchema }),
+      z.object({ t: z.literal('beat'), place: z.string().optional() }),
+    ]);
+    const fact = { t: 'fact', place: 'Arrakis', year: null };
+    const entries = [{ ...fact, note: null, from: [11111, 99] }, { ...fact, place: null, year: 1965, note: 'x', from: [99] }, { t: 'beat', place: null }];
+    expect(compileSchema(z.object({ entries: z.array(Entry) })).read(JSON.stringify({ entries }), [11111])).toEqual({
+      data: { entries: [{ ...fact, from: [1] }, { ...fact, place: null, year: 1965, note: 'x', from: [] }, { t: 'beat' }] },
+    });
   });
 
   it.each([
     ['keys that are not listed', z.object({ notes: z.record(z.string(), z.string()) })],
     ['anything', z.object({ notes: z.unknown() })],
     ['no object at the top', z.array(z.string())],
-    [
-      'more optional fields than Claude Haiku takes',
-      z.object(Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`field${index}`, z.string().optional()]))),
-    ],
   ])('fails before the request, not at the provider: %s', (_case, schema) => {
     expect(() => compileSchema(schema)).toThrow(/An AI schema/);
   });

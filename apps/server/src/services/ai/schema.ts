@@ -5,7 +5,8 @@ import { z } from 'zod';
 // goes into the description, and Zod checks it afterwards.
 
 type Node = Record<string, unknown> & {
-  type?: string;
+  type?: string | string[];
+  enum?: unknown[];
   properties?: Record<string, Node>;
   required?: string[];
   items?: Node;
@@ -13,8 +14,6 @@ type Node = Record<string, unknown> & {
   oneOf?: Node[];
 };
 
-/** Claude 5.5 and older refuse a schema with more, and Haiku 5.5 is on our list. An optional field counts too. */
-const MAX_UNIONS = 16;
 const UNSUPPORTED = ['$ref', 'allOf', 'not', 'prefixItems', 'patternProperties', 'propertyNames'];
 
 /**
@@ -27,15 +26,24 @@ export const SourceNumbersSchema = z.array(z.number().int()).meta({
 });
 
 const isNull = (node: Node) => node.type === 'null';
+/** Zod writes simple unions as a list: `["string", "null"]`. */
+const typesOf = (node: Node) => [node.type ?? []].flat();
+
+function takesNull(node: Node): boolean {
+  return typesOf(node).includes('null') || (node.anyOf ?? []).some(takesNull);
+}
 
 function nullable(node: Node): Node {
+  if (takesNull(node)) {
+    return node;
+  }
   if (node.anyOf) {
-    return node.anyOf.some(isNull) ? node : { ...node, anyOf: [...node.anyOf, { type: 'null' }] };
+    return { ...node, anyOf: [...node.anyOf, { type: 'null' }] };
   }
   // The short form is the only one that is documented for all three, but it does not go with an enum or a structure.
   return node.enum || node.properties || node.items
     ? { anyOf: [node, { type: 'null' }] }
-    : { ...node, type: [node.type, 'null'] as unknown as string };
+    : { ...node, type: [...typesOf(node), 'null'] };
 }
 
 function strict(node: Node): Node {
@@ -89,12 +97,15 @@ function fits(value: unknown, node: Node): boolean {
   const branches = node.anyOf ?? node.oneOf;
   if (branches) return branches.some((branch) => fits(value, branch));
   if (node.const !== undefined) return value === node.const;
-  if (value === null) return isNull(node);
-  if (node.type === 'array') return Array.isArray(value);
-  if (node.type !== 'object') return typeof value === (node.type === 'integer' ? 'number' : node.type);
+  if (node.enum) return node.enum.includes(value);
+  const types = typesOf(node);
+  if (value === null) return types.includes('null');
+  if (Array.isArray(value)) return types.includes('array');
+  if (typeof value === 'number') return types.includes('number') || types.includes('integer');
+  if (!isRecord(value)) return types.includes(typeof value);
   const properties = node.properties ?? {};
   return (
-    isRecord(value) &&
+    types.includes('object') &&
     Object.keys(value).every((name) => name in properties) &&
     Object.entries(properties).every(
       ([name, property]) => fits(value[name], property) || (value[name] === null && !node.required?.includes(name)),
@@ -102,17 +113,17 @@ function fits(value: unknown, node: Node): boolean {
   );
 }
 
-/** Takes out what only the strict form put in: null for a field that was left out, and numbers of sources that do not exist. */
-function restore(value: unknown, node: Node, sources: number): unknown {
+/** Takes out what only the strict form put in: null for a field that was left out. And turns codes of sources into their numbers. */
+function restore(value: unknown, node: Node, codes: readonly number[]): unknown {
   const branches = node.anyOf ?? node.oneOf;
   if (branches) {
     const branch = branches.find((candidate) => fits(value, candidate));
-    return branch ? restore(value, branch, sources) : value;
+    return branch ? restore(value, branch, codes) : value;
   }
   if (Array.isArray(value) && node.items) {
     return node.sourceNumbers
-      ? value.filter((number) => Number.isInteger(number) && number >= 1 && number <= sources)
-      : value.map((item) => restore(item, node.items!, sources));
+      ? value.flatMap((code) => (codes.includes(code) ? codes.indexOf(code) + 1 : []))
+      : value.map((item) => restore(item, node.items!, codes));
   }
   if (isRecord(value) && node.properties) {
     return Object.fromEntries(
@@ -120,7 +131,7 @@ function restore(value: unknown, node: Node, sources: number): unknown {
         const property = node.properties![name];
         if (!property) return [[name, field]];
         const leftOut = field === null && !node.required?.includes(name) && !fits(null, property);
-        return leftOut ? [] : [[name, restore(field, property, sources)]];
+        return leftOut ? [] : [[name, restore(field, property, codes)]];
       }),
     );
   }
@@ -135,21 +146,19 @@ export function compileSchema<T extends z.ZodType>(schema: T) {
   if (json.type !== 'object') {
     throw new Error('An AI schema has to be an object at the top');
   }
-  const unions = JSON.stringify(json).match(/"anyOf":|"type":\[/g)?.length ?? 0;
-  if (unions > MAX_UNIONS) {
-    throw new Error(`An AI schema can have ${MAX_UNIONS} optional, nullable and union fields, this one has ${unions}`);
-  }
   return {
     json,
-    /** Only the checked data, or where the first mistake is. `sources`: how many there are. */
-    read(text: string, sources: number): { data: z.output<T> } | { mistake: string } {
+    /** How many optional, nullable and union fields it has. Some models have a limit. */
+    unions: JSON.stringify(json).match(/"anyOf":|"type":\[/g)?.length ?? 0,
+    /** Only the checked data, or where the first mistake is. `codes`: what stands in the text for source 1, 2 and so on. */
+    read(text: string, codes: readonly number[]): { data: z.output<T> } | { mistake: string } {
       let value: unknown;
       try {
         value = JSON.parse(text);
       } catch {
         return { mistake: 'no JSON' };
       }
-      const parsed = schema.safeParse(restore(value, node, sources));
+      const parsed = schema.safeParse(restore(value, node, codes));
       if (parsed.success) {
         return { data: parsed.data };
       }
