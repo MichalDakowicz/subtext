@@ -1,4 +1,5 @@
-import { episodeTag, subLine, type CanvasEntity } from './graph';
+import { useEpisodeTag } from '../../lib/episode-tag';
+import { subLine, type CanvasEntity } from './graph';
 import { Portrait } from './Portrait';
 
 export function Confidence({ interpretation }: { interpretation: boolean }) {
@@ -12,6 +13,7 @@ export function Confidence({ interpretation }: { interpretation: boolean }) {
 
 /** Portrait, name, sub line and debut tag: the face of a node on the canvas and in the phone list. */
 export function NodeSummary({ entity, interpretation }: { entity: CanvasEntity; interpretation: boolean }) {
+  const tag = useEpisodeTag();
   return (
     <span className="canvas-summary">
       <Portrait entity={entity} />
@@ -19,7 +21,7 @@ export function NodeSummary({ entity, interpretation }: { entity: CanvasEntity; 
         <span className="canvas-name">{entity.name}</span>
         <span className="canvas-sub">{subLine(entity)}</span>
         <span className="canvas-meta">
-          <span className="mono">{episodeTag(entity.debutSeason, entity.debutEpisode)}</span>
+          <span className="mono">{tag(entity.debutTitleId, entity.debutSeason, entity.debutEpisode)}</span>
           <Confidence interpretation={interpretation} />
         </span>
       </span>

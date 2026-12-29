@@ -85,10 +85,6 @@ export function isInterpretation(facts: readonly CanvasFact[], entityId: string)
   return own.length > 0 && own.every((fact) => fact.confidence === 'interpretation');
 }
 
-export function episodeTag(season: number, episode: number): string {
-  return `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
-}
-
 export function subLine(entity: CanvasEntity): string {
   return (entity.kind === 'character' ? entity.actorName : null) ?? entity.subtitle ?? '';
 }

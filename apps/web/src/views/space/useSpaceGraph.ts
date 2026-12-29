@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GraphResponse, SetProgressRequest, SpaceDetail, SpaceMode } from '@subtext/shared';
+import type {
+  BriefingResponse,
+  GraphResponse,
+  SetProgressRequest,
+  SpaceDetail,
+  SpaceMode,
+  TimelineResponse,
+} from '@subtext/shared';
 import { ApiRequestError } from '../../api/client';
 import { useApi } from '../../api/useApi';
 import type { Point } from '../../components/canvas/layout';
@@ -12,7 +19,12 @@ const SAVE_AFTER_MS = 700;
 interface SpaceData {
   space: SpaceDetail;
   graph: GraphResponse;
+  /** Loaded once a view asks for them, and from then on with everything else. */
+  timeline?: TimelineResponse;
+  briefing?: BriefingResponse;
 }
+
+export type Extra = 'timeline' | 'briefing';
 
 interface Position {
   x: number | null;
@@ -32,7 +44,7 @@ function placed(graph: GraphResponse, positions: ReadonlyMap<string, Position>):
 
 const gone = (cause: unknown) => cause instanceof ApiRequestError && cause.status === 404;
 
-/** The one place that loads a space and its gated graph, saves what the canvas changes and follows the rest. */
+/** The one place that loads a space and what is visible in it, saves what the canvas changes and follows the rest. */
 export function useSpaceGraph(spaceId: string) {
   const api = useApi();
   const [data, setData] = useState<SpaceData | null>(null);
@@ -48,6 +60,8 @@ export function useSpaceGraph(spaceId: string) {
   const writes = useRef(0);
   const queue = useRef(Promise.resolve());
   const version = useRef<string | null>(null);
+  const wanted = useRef(new Set<Extra>());
+  const fetching = useRef(new Set<Extra>());
   /** Positions on their way to the server, and where those nodes were before. */
   const unsaved = useRef(new Map<string, Position>());
   const before = useRef(new Map<string, Position>());
@@ -55,15 +69,30 @@ export function useSpaceGraph(spaceId: string) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saving = useRef(Promise.resolve());
 
+  const fetchExtras = useCallback(
+    async (kinds: readonly Extra[]): Promise<Pick<SpaceData, Extra>> => {
+      const [timeline, briefing] = await Promise.all([
+        kinds.includes('timeline') ? api.getTimeline(spaceId) : undefined,
+        kinds.includes('briefing') ? api.getBriefing(spaceId) : undefined,
+      ]);
+      return { ...(timeline && { timeline }), ...(briefing && { briefing }) };
+    },
+    [api, spaceId],
+  );
+
   const load = useCallback(async () => {
     const mine = ++request.current;
     try {
       // First the version: a change that comes in between makes the next event differ, and is loaded then.
       const { updatedAt } = await api.getVersion(spaceId);
-      const [{ space }, graph] = await Promise.all([api.getSpace(spaceId), api.getGraph(spaceId)]);
+      const [{ space }, graph, extras] = await Promise.all([
+        api.getSpace(spaceId),
+        api.getGraph(spaceId),
+        fetchExtras([...wanted.current]),
+      ]);
       if (mine !== request.current || writes.current > 0) return;
       version.current = updatedAt;
-      setData({ space, graph: placed(graph, unsaved.current) });
+      setData({ space, graph: placed(graph, unsaved.current), ...extras });
       setChoices({});
       setStale(false);
       setError(null);
@@ -71,7 +100,7 @@ export function useSpaceGraph(spaceId: string) {
       if (mine !== request.current || writes.current > 0) return;
       setError({ message: errorMessage(cause), gone: gone(cause) });
     }
-  }, [api, spaceId]);
+  }, [api, spaceId, fetchExtras]);
 
   useEffect(() => {
     void load();
@@ -163,6 +192,24 @@ export function useSpaceGraph(spaceId: string) {
     void savePositions();
   }
 
+  /** A view needs more than the graph. What is already there is not asked for again. */
+  function need(kinds: readonly Extra[]) {
+    kinds.forEach((kind) => wanted.current.add(kind));
+    if (!data || error || writes.current > 0) return;
+    const missing = kinds.filter((kind) => !data[kind] && !fetching.current.has(kind));
+    if (missing.length === 0) return;
+    missing.forEach((kind) => fetching.current.add(kind));
+    const mine = request.current;
+    // A newer load asks for everything wanted itself.
+    const current = () => mine === request.current && writes.current === 0;
+    fetchExtras(missing)
+      .then(
+        (extras) => current() && setData((now) => now && { ...now, ...extras }),
+        (cause: unknown) => current() && setError({ message: errorMessage(cause), gone: gone(cause) }),
+      )
+      .finally(() => missing.forEach((kind) => fetching.current.delete(kind)));
+  }
+
   /** Writes go out one after the other, so the server ends where the user did. Then one load shows the result. */
   function write(send: () => Promise<unknown>) {
     request.current += 1;
@@ -204,5 +251,5 @@ export function useSpaceGraph(spaceId: string) {
     void load();
   }
 
-  return { api, data, error, saveError, choices, stale, retry, move, resetLayout, setProgress, setMode, titlesChanged };
+  return { api, data, error, saveError, choices, stale, need, retry, move, resetLayout, setProgress, setMode, titlesChanged };
 }

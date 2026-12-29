@@ -22,7 +22,7 @@ const at = (season: number, episode: number): Marker => ({ status: 'in_progress'
 const episodeCount = (title: SpaceTitle, season: number) => title.episodeCounts[String(season)] ?? 0;
 
 /** The same rule as the server: the highest season that is named or counted. 0 when unknown. Specials do not count. */
-function lastSeason(title: SpaceTitle): number {
+export function lastSeason(title: SpaceTitle): number {
   const counted = Object.entries(title.episodeCounts).filter(([, count]) => count > 0);
   return Math.max(title.totalSeasons, ...counted.map(([season]) => Number(season)));
 }

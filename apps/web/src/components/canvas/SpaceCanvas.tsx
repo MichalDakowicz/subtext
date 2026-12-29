@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SpaceMode } from '@subtext/shared';
+import { useEpisodeTag } from '../../lib/episode-tag';
 import { useIsPhone } from '../../lib/useIsPhone';
 import { GraphCanvas } from './GraphCanvas';
 import {
   canvasEntities,
-  episodeTag,
   isInterpretation,
   pairRelations,
   subLine,
@@ -28,13 +28,16 @@ export interface SpaceCanvasProps {
   onWhy?: (id: string) => void;
   /** Prepare dims what is only an interpretation; Debrief, the default, shows it fully. */
   mode?: SpaceMode;
+  /** The node to open with: selected and in view. */
+  openAt?: string | null;
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
+  const tag = useEpisodeTag();
   const root = useRef<HTMLDivElement>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openAt);
   const [takeFocus, setTakeFocus] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -64,6 +67,13 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     // After the render, when the list behind the sheet is no longer inert.
     if (id) requestAnimationFrame(() => cardOf(id)?.focus({ preventScroll: true }));
   }
+
+  // Phone: the list scrolls to it. The desktop canvas centres it itself.
+  useEffect(() => {
+    if (openAt) cardOf(openAt)?.scrollIntoView({ block: 'center' });
+    // Once, for what the page was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const closeRef = useRef(close);
   useEffect(() => {
@@ -116,6 +126,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           onSelect={select}
           onMove={onMove}
           focusRequest={focusRequest}
+          openAt={openAt}
           dimInterpretations={mode === 'prepare'}
         />
         {drawer}
@@ -141,7 +152,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
               <span>
                 {[
                   subLine(selected),
-                  episodeTag(selected.debutSeason, selected.debutEpisode),
+                  tag(selected.debutTitleId, selected.debutSeason, selected.debutEpisode),
                   isInterpretation(facts, selected.id) ? 'Interpretation' : 'Confirmed',
                 ]
                   .filter(Boolean)

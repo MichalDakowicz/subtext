@@ -6,6 +6,7 @@ import {
   type SpaceTitle,
   type TmdbTitle,
 } from '@subtext/shared';
+import { episodeTag } from '../../lib/episode-tag';
 
 export const NOT_PICKED = 'Pick a result or type it by hand.';
 
@@ -114,6 +115,5 @@ export function progressLabel(title: SpaceTitle, progress: ProgressCoord | undef
   if (!progress || progress.status === 'not_started') return 'Not started';
   if (progress.status === 'watched') return 'Watched';
   if (title.mediaType === 'movie') return 'In progress';
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `S${two(progress.season)} E${two(progress.episode)}`;
+  return episodeTag(false, progress.season, progress.episode);
 }
