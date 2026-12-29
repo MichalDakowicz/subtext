@@ -2,7 +2,7 @@
 
 ## Stack
 - `react@19.3.1` + `vite@8.4.6` + `typescript@7.1.2` (strict): fast typed SPA matching user defaults.
-- `@xyflow/react@13.1.0` + `d3-force@3.0.1`: 2D interactive graph canvas with 4-lane column anchoring and force-assisted vertical non-overlap spacing.
+- `@xyflow/react@13.1.0`: 2D interactive graph canvas. Placement and lines are own code (`components/canvas/layout.ts`, `routing.ts`): linked cards near each other, episode by episode, so that a step forward never moves a card that is there. `d3-force` was tried and moved them.
 - `hono@5.0.6` + `@hono/node-server@2.2.0` (Node 22 LTS): lightweight TypeScript HTTP server serving the built React SPA, `/api/*`, `/mcp`, `/api/health`, and `/version.json` in one Docker container.
 - `@supabase/supabase-js@2.121.0` + dedicated self-hosted Supabase Postgres + Auth: user accounts, JWT auth, and row-level security.
 - `zod@4.6.7`: shared runtime validation across API, MCP tool inputs, and AI structured outputs.
