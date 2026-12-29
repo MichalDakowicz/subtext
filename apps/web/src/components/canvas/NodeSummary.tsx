@@ -1,3 +1,4 @@
+import type { Confidence as Backing } from '@subtext/shared';
 import { useEpisodeTag } from '../../lib/episode-tag';
 import { subLine, type CanvasEntity } from './graph';
 import { Portrait } from './Portrait';
@@ -12,7 +13,7 @@ export function Confidence({ interpretation }: { interpretation: boolean }) {
 }
 
 /** Portrait, name, sub line and debut tag: the face of a node on the canvas and in the phone list. */
-export function NodeSummary({ entity, interpretation }: { entity: CanvasEntity; interpretation: boolean }) {
+export function NodeSummary({ entity, backing }: { entity: CanvasEntity; backing: Backing | null }) {
   const tag = useEpisodeTag();
   return (
     <span className="canvas-summary">
@@ -22,7 +23,7 @@ export function NodeSummary({ entity, interpretation }: { entity: CanvasEntity; 
         <span className="canvas-sub">{subLine(entity)}</span>
         <span className="canvas-meta">
           <span className="mono">{tag(entity.debutTitleId, entity.debutSeason, entity.debutEpisode)}</span>
-          <Confidence interpretation={interpretation} />
+          {backing ? <Confidence interpretation={backing === 'interpretation'} /> : null}
         </span>
       </span>
     </span>

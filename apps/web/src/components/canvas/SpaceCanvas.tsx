@@ -6,7 +6,8 @@ import type { EditTarget } from './edit-target';
 import { GraphCanvas } from './GraphCanvas';
 import {
   canvasEntities,
-  isInterpretation,
+  confidenceOf,
+  matchesConfidence,
   pairRelations,
   subLine,
   type CanvasEdge,
@@ -59,7 +60,9 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     setSheetOpen(false);
   }
   const drawerOpen = selected !== null && (!isPhone || sheetOpen);
-  const rootClass = `canvas-root${mode === 'prepare' ? ' canvas-root--prepare' : ''}`;
+  // Asking for the interpretations brings them forward.
+  const rootClass = `canvas-root${mode === 'prepare' && confidence !== 'interpretation' ? ' canvas-root--prepare' : ''}`;
+  const backing = selected ? confidenceOf(facts, selected.id) : null;
 
   function select(id: string | null, fromKeyboard = false) {
     setSelectedId(id);
@@ -138,7 +141,6 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           focusRequest={focusRequest}
           openAt={openAt}
           marker={marker}
-          dimInterpretations={mode === 'prepare'}
           confidence={confidence}
           allLabels={allLabels}
         />
@@ -151,11 +153,8 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     <div className={`${rootClass} canvas-root--phone`} ref={root}>
       <div className="canvas-phone-main" inert={drawerOpen}>
         <NodeList
-          entities={
-            confidence
-              ? entities.filter((entity) => isInterpretation(facts, entity.id) === (confidence === 'interpretation'))
-              : entities
-          }
+          entities={entities}
+          keep={confidence ? (id) => matchesConfidence(facts, relations, id, confidence) : undefined}
           facts={facts}
           relations={relations}
           selectedId={selected?.id ?? null}
@@ -170,7 +169,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
                 {[
                   subLine(selected),
                   tag(selected.debutTitleId, selected.debutSeason, selected.debutEpisode),
-                  isInterpretation(facts, selected.id) ? 'Interpretation' : 'Confirmed',
+                  backing && (backing === 'interpretation' ? 'Interpretation' : 'Confirmed'),
                 ]
                   .filter(Boolean)
                   .join(' · ')}

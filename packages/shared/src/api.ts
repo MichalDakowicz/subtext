@@ -143,7 +143,8 @@ export type VisibleFact = z.infer<typeof VisibleFactSchema>;
  * `subtitle` and `department` are null then, because they hold what is known at the debut, and cannot be edited.
  */
 export const VisibleEntitySchema = EntitySchema.omit({ ...INTERNAL, createdAt: true, updatedAt: true }).extend({
-  confidence: ConfidenceSchema,
+  /** `null` without a visible fact: nothing backs it. */
+  confidence: ConfidenceSchema.nullable(),
   facts: z.array(VisibleFactSchema),
 });
 export type VisibleEntity = z.infer<typeof VisibleEntitySchema>;

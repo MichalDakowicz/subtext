@@ -4,7 +4,7 @@ import { useEpisodeTag } from '../../lib/episode-tag';
 import { CloseIcon } from '../Icons';
 import {
   describeEdge,
-  isInterpretation,
+  confidenceOf,
   otherEnd,
   relationsOf,
   type CanvasEdge,
@@ -109,6 +109,7 @@ export function InspectorDrawer({
     if (takeFocus) title.current?.focus({ preventScroll: true });
   }, [entity.id, takeFocus]);
 
+  const backing = confidenceOf(facts, entity.id);
   const own = facts.filter((fact) => fact.entityId === entity.id).sort(byEpisode);
   const cues = own.filter((fact) => fact.layer === 'visual_cue');
   const onScreen = own.filter((fact) => fact.layer === 'on_screen');
@@ -121,9 +122,11 @@ export function InspectorDrawer({
       <div className="canvas-inspector-scroll" ref={scroller}>
         <div className="canvas-inspector-top">
           <span className="canvas-badge">{KIND_LABELS[entity.kind]}</span>
-          <span className="canvas-badge">
-            <Confidence interpretation={isInterpretation(facts, entity.id)} />
-          </span>
+          {backing ? (
+            <span className="canvas-badge">
+              <Confidence interpretation={backing === 'interpretation'} />
+            </span>
+          ) : null}
           <button type="button" className="canvas-close" aria-label="Close details" onClick={onClose}>
             <CloseIcon />
           </button>

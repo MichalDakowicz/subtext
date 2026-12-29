@@ -6,7 +6,8 @@ import { NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
 import { GraphEdge, type RoutedEdge } from './GraphEdge';
 import { GraphNodeCard, type CardNode } from './GraphNodeCard';
 import {
-  isInterpretation,
+  confidenceOf,
+  matchesConfidence,
   otherEnd,
   pairRelations,
   relationsOf,
@@ -39,8 +40,6 @@ export interface GraphCanvasProps {
   openAt?: string | null;
   /** How far the user has watched. When it changes, the canvas goes to the cards that came with it. */
   marker?: string;
-  /** Prepare mode: an interpretive link steps back like an interpretive card. */
-  dimInterpretations?: boolean;
   /** Cards and lines marked otherwise step back; nothing moves. */
   confidence?: 'confirmed' | 'interpretation' | null;
   /** Every line with its label, not only the active card's. */
@@ -59,7 +58,6 @@ export function GraphCanvas({
   focusRequest = 0,
   openAt = null,
   marker = '',
-  dimInterpretations = false,
   confidence = null,
   allLabels = true,
 }: GraphCanvasProps) {
@@ -108,13 +106,13 @@ export function GraphCanvas({
   );
 
   const byId = useMemo(
-    () => new Map(entities.map((entity) => [entity.id, { entity, interpretation: isInterpretation(facts, entity.id) }])),
+    () => new Map(entities.map((entity) => [entity.id, { entity, backing: confidenceOf(facts, entity.id) }])),
     [entities, facts],
   );
   // The order of the layout is the tab order: the best connected card, then what is linked to it.
   const nodes: CardNode[] = [...positions].map(([id, position]) => {
-    const { entity, interpretation } = byId.get(id)!;
-    const off = confidence !== null && interpretation !== (confidence === 'interpretation');
+    const { entity, backing } = byId.get(id)!;
+    const off = confidence !== null && !matchesConfidence(facts, relations, id, confidence);
     return {
       id,
       type: 'card',
@@ -125,7 +123,7 @@ export function GraphCanvas({
       measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
       data: {
         entity,
-        interpretation,
+        backing,
         selected: id === selectedId,
         dimmed: lit !== null ? !lit.has(id) : off,
         onSelect,
@@ -139,7 +137,6 @@ export function GraphCanvas({
 
   const flowEdges: RoutedEdge[] = relations.map(({ edge }) => {
     const isLit = edge.fromEntityId === active || edge.toEntityId === active;
-    const interpretation = edge.confidence === 'interpretation';
     return {
       id: edge.id,
       type: 'routed',
@@ -149,13 +146,10 @@ export function GraphCanvas({
       data: {
         route: routes.get(edge.id)!,
         label: edge.label,
-        interpretation,
+        interpretation: edge.confidence === 'interpretation',
         labelled: isLit || (allLabels && routes.get(edge.id)!.free),
         lit: isLit,
-        dimmed:
-          active !== null
-            ? !isLit
-            : (confidence !== null && edge.confidence !== confidence) || (dimInterpretations && interpretation),
+        dimmed: active !== null ? !isLit : confidence !== null && edge.confidence !== confidence,
       },
     };
   });

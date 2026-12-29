@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canvasEntities, describeEdge, isInterpretation, LANES, relationsOf, type CanvasEntity, type CanvasFact, type CanvasLane, type Relation } from './graph';
+import { canvasEntities, confidenceOf, describeEdge, LANES, relationsOf, type CanvasEntity, type CanvasFact, type CanvasLane, type Relation } from './graph';
 import { NodeSummary } from './NodeSummary';
 import './canvas.css';
 
@@ -9,10 +9,12 @@ export interface NodeListProps {
   relations: readonly Relation[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Which cards are listed. Their lines still name the ones that are not. */
+  keep?: (id: string) => boolean;
 }
 
 /** The phone form of the canvas: lane filter pills over one stacked list. */
-export function NodeList({ entities, facts, relations, selectedId, onSelect }: NodeListProps) {
+export function NodeList({ entities, facts, relations, selectedId, onSelect, keep = () => true }: NodeListProps) {
   const [filter, setFilter] = useState<CanvasLane | 'all'>('all');
   const shown = canvasEntities(entities);
   const names = new Map(shown.map((entity) => [entity.id, entity.name]));
@@ -27,7 +29,7 @@ export function NodeList({ entities, facts, relations, selectedId, onSelect }: N
         ))}
       </div>
       {LANES.filter((lane) => filter === 'all' || filter === lane.id).map((lane) => {
-        const items = shown.filter((entity) => entity.lane === lane.id);
+        const items = shown.filter((entity) => entity.lane === lane.id && keep(entity.id));
         return (
           <section key={lane.id} aria-label={lane.label}>
             <h2 className="canvas-list-lane">
@@ -35,17 +37,17 @@ export function NodeList({ entities, facts, relations, selectedId, onSelect }: N
               <span className="mono">{items.length}</span>
             </h2>
             {items.map((entity) => {
-              const interpretation = isInterpretation(facts, entity.id);
+              const backing = confidenceOf(facts, entity.id);
               return (
                 <button
                   key={entity.id}
                   type="button"
                   data-node-id={entity.id}
-                  className={`canvas-card${interpretation ? ' canvas-card--interpretation' : ''}${selectedId === entity.id ? ' canvas-card--selected' : ''}`}
+                  className={`canvas-card${backing === 'interpretation' ? ' canvas-card--interpretation' : ''}${selectedId === entity.id ? ' canvas-card--selected' : ''}`}
                   aria-pressed={selectedId === entity.id}
                   onClick={() => onSelect(entity.id)}
                 >
-                  <NodeSummary entity={entity} interpretation={interpretation} />
+                  <NodeSummary entity={entity} backing={backing} />
                   <span className="canvas-chips">
                     {relationsOf(relations, entity.id).map(({ edge }) => {
                       const { text, sentence } = describeEdge(edge, entity.id, names);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeEdge, pairRelations } from './graph';
+import { confidenceOf, describeEdge, matchesConfidence, pairRelations } from './graph';
 import { insideCard, NODE_HEIGHT, NODE_WIDTH, overlaps, type Point } from './geometry';
 import { arrange, withMoved } from './layout';
 import { LABEL_HEIGHT, routeEdges } from './routing';
@@ -54,6 +54,16 @@ describe('describeEdge', () => {
     expect(describeEdge(edge, 'a', names).text).toBe('watches → Sable');
     expect(describeEdge(edge, 'b', names).text).toBe('Ines → watches');
     expect(describeEdge(edge, 'b', names).sentence).toBe('Ines watches Sable');
+  });
+});
+
+describe('confidence of a card', () => {
+  it('is none without a fact, and a filter keeps that card only as an end of a matching line', () => {
+    const relations = pairRelations(people, [sampleEdge('e', 'a', 'b', 'knows')]);
+    expect(confidenceOf([], 'a')).toBeNull();
+    expect(matchesConfidence([], relations, 'a', 'confirmed')).toBe(true);
+    expect(matchesConfidence([], relations, 'a', 'interpretation')).toBe(false);
+    expect(matchesConfidence([], [], 'a', 'confirmed')).toBe(false);
   });
 });
 

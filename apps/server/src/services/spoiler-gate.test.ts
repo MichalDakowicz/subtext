@@ -338,8 +338,8 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
       for (const entity of [...graph.entities, ...briefing.glossary]) {
         expect(visible.reached(entity.debutTitleId, entity.debutSeason, entity.debutEpisode), where).toBe(true);
         const own = visible.facts.filter((fact) => fact.entity_id === entity.id);
-        const onlyGuesses = own.length > 0 && own.every((fact) => fact.confidence === 'interpretation');
-        expect(entity.confidence, where).toBe(onlyGuesses ? 'interpretation' : 'confirmed');
+        const onlyGuesses = own.every((fact) => fact.confidence === 'interpretation');
+        expect(entity.confidence, where).toBe(own.length === 0 ? null : onlyGuesses ? 'interpretation' : 'confirmed');
         seen.borrowedDebut += visible.debuted.has(entity.id) ? 0 : 1;
       }
       for (const beat of visible.beats) {
