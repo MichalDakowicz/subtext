@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlow, useReactFlow, ViewportPortal } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
-import type { Edge, Entity, EntityFact } from '@subtext/shared';
 import { CanvasHint } from './CanvasHint';
 import { GraphEdge, type RoutedEdge } from './GraphEdge';
 import { GraphNodeCard, type CardNode } from './GraphNodeCard';
-import { canvasEntities, isInterpretation, LANES, otherEnd, pairRelations, type TitleOrder } from './graph';
+import {
+  canvasEntities,
+  isInterpretation,
+  LANES,
+  otherEnd,
+  pairRelations,
+  type CanvasEdge,
+  type CanvasEntity,
+  type CanvasFact,
+  type TitleOrder,
+} from './graph';
 import { LANE_STEP, layoutGraph, NODE_HEIGHT, NODE_WIDTH, type Point } from './layout';
 import { routeEdge, separateLabels } from './routing';
 import { cardCentre, HEADER_HEIGHT, INSPECTOR_SPACE, motionDuration, openingViewport } from './viewport';
@@ -15,9 +24,9 @@ const nodeTypes = { card: GraphNodeCard };
 const edgeTypes = { routed: GraphEdge };
 
 export interface GraphCanvasProps {
-  entities: readonly Entity[];
-  facts: readonly EntityFact[];
-  edges: readonly Edge[];
+  entities: readonly CanvasEntity[];
+  facts: readonly CanvasFact[];
+  edges: readonly CanvasEdge[];
   titleOrder?: TitleOrder;
   selectedId: string | null;
   onSelect: (id: string | null, fromKeyboard?: boolean) => void;
@@ -25,6 +34,8 @@ export interface GraphCanvasProps {
   onMove?: (id: string, position: Point) => void;
   /** Bumped by the caller to bring the selected card to the middle. */
   focusRequest?: number;
+  /** Prepare mode: an interpretive link steps back like an interpretive card. */
+  dimInterpretations?: boolean;
 }
 
 /** Must be rendered inside a `ReactFlowProvider`, so zoom controls can live in the top bar. */
@@ -37,6 +48,7 @@ export function GraphCanvas({
   onSelect,
   onMove,
   focusRequest = 0,
+  dimInterpretations = false,
 }: GraphCanvasProps) {
   const flow = useReactFlow<CardNode, RoutedEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -119,7 +131,7 @@ export function GraphCanvas({
         label: edge.label,
         pill: pills.get(edge.id) ?? null,
         lit: isLit,
-        dimmed: active !== null && !isLit,
+        dimmed: active !== null ? !isLit : dimInterpretations && edge.confidence === 'interpretation',
       },
     };
   });

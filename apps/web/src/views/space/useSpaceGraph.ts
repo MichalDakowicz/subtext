@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { GraphResponse, SetProgressRequest, SpaceDetail, SpaceMode } from '@subtext/shared';
+import { ApiRequestError } from '../../api/client';
+import { useApi } from '../../api/useApi';
+import type { Point } from '../../components/canvas/layout';
+import { errorMessage } from '../../lib/useAction';
+import { watchSpace } from './live';
+
+/** Drags are collected this long, so that a few of them make one call. */
+const SAVE_AFTER_MS = 700;
+
+interface SpaceData {
+  space: SpaceDetail;
+  graph: GraphResponse;
+}
+
+interface Position {
+  x: number | null;
+  y: number | null;
+}
+
+function placed(graph: GraphResponse, positions: ReadonlyMap<string, Position>): GraphResponse {
+  if (positions.size === 0) return graph;
+  return {
+    ...graph,
+    entities: graph.entities.map((entity) => {
+      const to = positions.get(entity.id);
+      return to ? { ...entity, positionX: to.x, positionY: to.y } : entity;
+    }),
+  };
+}
+
+const gone = (cause: unknown) => cause instanceof ApiRequestError && cause.status === 404;
+
+/** The one place that loads a space and its gated graph, saves what the canvas changes and follows the rest. */
+export function useSpaceGraph(spaceId: string) {
+  const api = useApi();
+  const [data, setData] = useState<SpaceData | null>(null);
+  const [error, setError] = useState<{ message: string; gone: boolean } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  /** Markers the user chose that the graph on hand was not made for yet. */
+  const [choices, setChoices] = useState<Record<string, SetProgressRequest>>({});
+  /** The graph on hand may show what the next one must not: it is not to be seen. */
+  const [stale, setStale] = useState(false);
+
+  /** Only the answer to the newest request counts. */
+  const request = useRef(0);
+  const writes = useRef(0);
+  const queue = useRef(Promise.resolve());
+  const version = useRef<string | null>(null);
+  /** Positions on their way to the server, and where those nodes were before. */
+  const unsaved = useRef(new Map<string, Position>());
+  const before = useRef(new Map<string, Position>());
+  const collected = useRef(new Map<string, Position>());
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saving = useRef(Promise.resolve());
+
+  const load = useCallback(async () => {
+    const mine = ++request.current;
+    try {
+      // First the version: a change that comes in between makes the next event differ, and is loaded then.
+      const { updatedAt } = await api.getVersion(spaceId);
+      const [{ space }, graph] = await Promise.all([api.getSpace(spaceId), api.getGraph(spaceId)]);
+      if (mine !== request.current || writes.current > 0) return;
+      version.current = updatedAt;
+      setData({ space, graph: placed(graph, unsaved.current) });
+      setChoices({});
+      setStale(false);
+      setError(null);
+    } catch (cause) {
+      if (mine !== request.current || writes.current > 0) return;
+      setError({ message: errorMessage(cause), gone: gone(cause) });
+    }
+  }, [api, spaceId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const ready = data !== null;
+  useEffect(() => {
+    if (!ready) return;
+    return watchSpace({
+      open: (signal) => api.events(spaceId, signal),
+      poll: () =>
+        api.getVersion(spaceId).then(
+          (response) => response.updatedAt,
+          (cause: unknown) => {
+            if (gone(cause)) void load();
+            throw cause;
+          },
+        ),
+      onVersion: (updatedAt) => {
+        // While this tab is saving, its own load after the save covers the event.
+        if (writes.current === 0 && updatedAt !== version.current) void load();
+      },
+    });
+  }, [api, spaceId, load, ready]);
+
+  const savePositions = useCallback(() => {
+    clearTimeout(timer.current);
+    const batch = [...collected.current];
+    if (batch.length === 0) return saving.current;
+    collected.current.clear();
+    const positions = batch.map(([entityId, { x, y }]) =>
+      x === null || y === null ? { entityId, x: null, y: null } : { entityId, x, y },
+    );
+    saving.current = saving.current.then(async () => {
+      let failed: unknown;
+      try {
+        for (let i = 0; i < positions.length; i += 1000) {
+          await api.savePositions(spaceId, { positions: positions.slice(i, i + 1000) });
+        }
+      } catch (cause) {
+        failed = cause;
+      }
+      const back = new Map<string, Position>();
+      for (const [id, position] of batch) {
+        // Moved again in the meantime: that move has its own save.
+        if (unsaved.current.get(id) !== position) continue;
+        unsaved.current.delete(id);
+        if (failed) back.set(id, before.current.get(id)!);
+        before.current.delete(id);
+      }
+      if (!failed) return;
+      setData((current) => current && { ...current, graph: placed(current.graph, back) });
+      setSaveError(`The position was not saved. ${errorMessage(failed)}`);
+      void load();
+    });
+    return saving.current;
+  }, [api, spaceId, load]);
+
+  // Leaving the page or hiding the tab does not lose the last drag.
+  useEffect(() => {
+    const flush = () => void savePositions();
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      flush();
+    };
+  }, [savePositions]);
+
+  function place(moves: readonly (readonly [string, Position])[]) {
+    for (const [id, position] of moves) {
+      const entity = data?.graph.entities.find((item) => item.id === id);
+      if (entity && !before.current.has(id)) before.current.set(id, { x: entity.positionX, y: entity.positionY });
+      unsaved.current.set(id, position);
+      collected.current.set(id, position);
+    }
+    setSaveError(null);
+    setData((current) => current && { ...current, graph: placed(current.graph, unsaved.current) });
+    clearTimeout(timer.current);
+  }
+
+  function move(id: string, { x, y }: Point) {
+    place([[id, { x, y }]]);
+    timer.current = setTimeout(() => void savePositions(), SAVE_AFTER_MS);
+  }
+
+  function resetLayout() {
+    const moved = data?.graph.entities.filter((entity) => entity.positionX !== null) ?? [];
+    place(moved.map((entity) => [entity.id, { x: null, y: null }] as const));
+    void savePositions();
+  }
+
+  /** Writes go out one after the other, so the server ends where the user did. Then one load shows the result. */
+  function write(send: () => Promise<unknown>) {
+    request.current += 1;
+    writes.current += 1;
+    setSaveError(null);
+    queue.current = queue.current
+      .then(savePositions)
+      .then(send)
+      .then(
+        () => {},
+        (cause: unknown) => setSaveError(errorMessage(cause)),
+      )
+      .then(() => {
+        writes.current -= 1;
+        if (writes.current === 0) return load();
+      });
+  }
+
+  function setProgress(titleId: string, marker: SetProgressRequest) {
+    setChoices((current) => ({ ...current, [titleId]: marker }));
+    setStale(true);
+    write(() => api.setProgress(spaceId, titleId, marker));
+  }
+
+  function setMode(mode: SpaceMode) {
+    setData((current) => current && { ...current, space: { ...current.space, mode } });
+    write(() => api.updateSpace(spaceId, { mode }));
+  }
+
+  /** Titles were edited: the server may have moved a marker. */
+  function titlesChanged(space: SpaceDetail) {
+    setData((current) => current && { ...current, space });
+    setStale(true);
+    void load();
+  }
+
+  function retry() {
+    setError(null);
+    void load();
+  }
+
+  return { api, data, error, saveError, choices, stale, retry, move, resetLayout, setProgress, setMode, titlesChanged };
+}

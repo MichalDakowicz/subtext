@@ -1,5 +1,5 @@
-import type { Entity } from '@subtext/shared';
 import { SpacesIcon, SubtextLayersIcon, TimelineIcon } from '../Icons';
+import type { CanvasEntity } from './graph';
 
 const LANE_ICONS = {
   factions_places: SpacesIcon,
@@ -8,7 +8,7 @@ const LANE_ICONS = {
 };
 
 /** Actor photo for characters (initials without one), lane icon for everything else. */
-export function Portrait({ entity, large = false }: { entity: Entity; large?: boolean }) {
+export function Portrait({ entity, large = false }: { entity: CanvasEntity; large?: boolean }) {
   const className = `canvas-portrait${large ? ' canvas-portrait--large' : ''}`;
   if (entity.kind === 'character' && entity.actorProfilePath) {
     return (

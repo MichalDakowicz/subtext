@@ -1,0 +1,272 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GraphResponse, SetProgressRequest, SpaceTitle } from '@subtext/shared';
+import { createApi } from '../../api/client';
+import { RouterProvider } from '../../lib/router';
+import SpaceView from '../SpaceView';
+import { watchSpace } from './live';
+import { stepMarker } from './progress';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const fake = vi.hoisted(() => ({ api: undefined as unknown }));
+vi.mock('../../api/useApi', () => ({ useApi: () => fake.api }));
+
+const title = (over: Partial<SpaceTitle> = {}): SpaceTitle => ({
+  id: 'show',
+  spaceId: 's1',
+  userId: 'u1',
+  tmdbId: null,
+  tvmazeId: null,
+  wikipediaSlug: null,
+  mediaType: 'tv',
+  title: 'Show',
+  releaseYear: null,
+  watchOrder: 0,
+  totalSeasons: 2,
+  episodeCounts: { 1: 3, 2: 2 },
+  ...over,
+});
+
+const at = (season: number, episode: number): SetProgressRequest => ({ status: 'in_progress', season, episode });
+
+describe('stepMarker', () => {
+  it('walks a series over its season end and stops at the last known episode', () => {
+    const forward: SetProgressRequest[] = [{ status: 'not_started' }];
+    for (let next = stepMarker(title(), forward[0]!, 1); next; next = stepMarker(title(), next, 1)) forward.push(next);
+    expect(forward.slice(1)).toEqual([at(1, 1), at(1, 2), at(1, 3), at(2, 1), at(2, 2), { status: 'watched' }]);
+    expect(stepMarker(title(), at(2, 1), -1)).toEqual(at(1, 3));
+    expect(stepMarker(title(), { status: 'watched' }, -1)).toEqual(at(2, 2));
+  });
+
+  it('never goes back to a later point when a season has no count', () => {
+    const uncounted = title({ episodeCounts: {} });
+    expect(stepMarker(uncounted, at(2, 1), -1)).toEqual(at(1, 1));
+    expect(stepMarker(uncounted, { status: 'watched' }, -1)).toEqual(at(2, 1));
+  });
+
+  it('gives a film no episodes between not started and watched', () => {
+    const film = title({ mediaType: 'movie', totalSeasons: 0, episodeCounts: {} });
+    expect(stepMarker(film, { status: 'not_started' }, 1)).toEqual({ status: 'watched' });
+    expect(stepMarker(film, { status: 'watched' }, -1)).toEqual({ status: 'not_started' });
+    expect(stepMarker(film, { status: 'watched' }, 1)).toBeNull();
+  });
+});
+
+const encoder = new TextEncoder();
+const event = (updatedAt: string) => encoder.encode(`data: ${JSON.stringify({ type: 'space_updated', updatedAt })}\n\n`);
+
+function openStream() {
+  let send!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      send = controller;
+    },
+  });
+  return { response: new Response(body), send };
+}
+
+describe('watchSpace', () => {
+  let hidden = false;
+  beforeEach(() => {
+    hidden = false;
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const show = (value: boolean) => {
+    hidden = value;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  it('retries with growing pauses, polls meanwhile, and stops polling once the stream is back', async () => {
+    const open = vi.fn<() => Promise<Response>>().mockRejectedValue(new Error('offline'));
+    const poll = vi.fn(async () => 'v2');
+    const onVersion = vi.fn();
+    const stop = watchSpace({ open, poll, onVersion });
+
+    await vi.advanceTimersByTimeAsync(7_000);
+    // At 0, 1, 3 and 7 seconds.
+    expect(open).toHaveBeenCalledTimes(4);
+    expect(onVersion).toHaveBeenCalledWith('v2');
+
+    const stream = openStream();
+    open.mockResolvedValueOnce(stream.response);
+    await vi.advanceTimersByTimeAsync(8_000);
+    stream.send.enqueue(event('v3'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onVersion).toHaveBeenLastCalledWith('v3');
+    const polls = poll.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(poll).toHaveBeenCalledTimes(polls);
+    stop();
+  });
+
+  it('does nothing in a hidden tab, and gives up a stream that went silent', async () => {
+    const open = vi.fn(async () => openStream().response);
+    const poll = vi.fn(async () => 'v');
+    const stop = watchSpace({ open, poll, onVersion: () => {} });
+    await vi.advanceTimersByTimeAsync(0);
+
+    show(true);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(poll).not.toHaveBeenCalled();
+
+    show(false);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(open).toHaveBeenCalledTimes(3);
+    stop();
+  });
+});
+
+describe('the space page', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  /** What the server has. */
+  let version = 1;
+  let marker = 1;
+  let names: string[] = ['Ines', 'Sable'];
+  let stream: ReturnType<typeof openStream>;
+  /** Set to hold the next graph answer back. */
+  let hold: Promise<void> | null = null;
+  const puts: { episode: number; answer: () => void }[] = [];
+
+  const progress = () => [{ titleId: 'show', status: 'in_progress', season: 1, episode: marker }];
+  const graph = (): GraphResponse =>
+    ({
+      progress: progress(),
+      locked: [{ titleId: 'show', count: 3 }],
+      entities: names.map((name) => ({
+        id: name,
+        kind: 'character',
+        lane: 'characters',
+        name,
+        subtitle: null,
+        actorName: null,
+        tmdbPersonId: null,
+        actorProfilePath: null,
+        department: null,
+        debutTitleId: 'show',
+        debutSeason: 1,
+        debutEpisode: 1,
+        positionX: null,
+        positionY: null,
+        isManual: false,
+        confidence: 'confirmed',
+        facts: [],
+      })),
+      edges: [],
+    }) as GraphResponse;
+
+  async function fetchImpl(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+    const path = String(input);
+    if (path.endsWith('/events')) return (stream = openStream()).response;
+    if (path.endsWith('/version')) return Response.json({ updatedAt: `v${version}` });
+    if (path.endsWith('/graph')) {
+      const answer = Response.json(graph());
+      const wait = hold;
+      hold = null;
+      await wait;
+      return answer;
+    }
+    if (path.endsWith('/progress')) {
+      const { episode } = JSON.parse(String(init.body)) as { episode: number };
+      await new Promise<void>((answer) => puts.push({ episode, answer }));
+      marker = episode;
+      version += 1;
+      return Response.json({ progress: progress()[0] });
+    }
+    return Response.json({
+      space: {
+        id: 's1',
+        userId: 'u1',
+        name: 'Harbour',
+        mode: 'prepare',
+        createdAt: '',
+        updatedAt: '',
+        titles: [title({ episodeCounts: { 1: 9 } })],
+        progress: progress(),
+      },
+    });
+  }
+
+  beforeEach(async () => {
+    [version, marker, names, hold] = [1, 1, ['Ines', 'Sable'], null];
+    puts.length = 0;
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    fake.api = createApi({ getToken: () => 't', onUnauthorized: () => {}, fetchImpl });
+    container = document.body.appendChild(document.createElement('div'));
+    root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <RouterProvider>
+          <SpaceView spaceId="s1" />
+        </RouterProvider>,
+      ),
+    );
+    await settle();
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  const click = (element: Element) => act(async () => (element as HTMLElement).click());
+  const card = (name: string) => container.querySelector(`[data-node-id="${name}"]`);
+  const forward = () => container.querySelector('[aria-label="One step forward"]')!;
+  const chosen = () => container.querySelector<HTMLSelectElement>('[aria-label="Watched in Show"]')!.value;
+  async function change(next: () => void) {
+    next();
+    version += 1;
+    stream.send.enqueue(event(`v${version}`));
+    await settle();
+  }
+
+  it('keeps the newest marker when older answers come late', async () => {
+    let release!: () => void;
+    hold = new Promise((resolve) => (release = resolve));
+    // A refresh for episode 1 is on its way while the user steps twice.
+    await change(() => {});
+    await click(forward());
+    await click(forward());
+    // One write at a time, so the server cannot end on the older one.
+    expect(puts.map((put) => put.episode)).toEqual([2]);
+    expect(chosen()).toBe('1:3');
+    await act(async () => puts[0]!.answer());
+    await settle();
+    await act(async () => puts[1]!.answer());
+    await settle();
+    await act(async () => release());
+    await settle();
+    expect(chosen()).toBe('1:3');
+  });
+
+  it('keeps the old graph out of sight until the one for the new marker is there', async () => {
+    await click(forward());
+    expect(container.querySelector('.space-graph')!.hasAttribute('inert')).toBe(true);
+    await act(async () => puts[0]!.answer());
+    await settle();
+    expect(container.querySelector('.space-graph')!.hasAttribute('inert')).toBe(false);
+  });
+
+  it('keeps the open card through a refresh and closes it for good once it is hidden', async () => {
+    const inspect = () => container.querySelector('.canvas-inspect-bar');
+    await click(card('Sable')!);
+    await change(() => (names = ['Ines', 'Sable', 'Pim']));
+    expect(card('Pim')).not.toBeNull();
+    expect(inspect()?.textContent).toContain('Sable');
+
+    await change(() => (names = ['Ines']));
+    expect(inspect()).toBeNull();
+    await change(() => (names = ['Ines', 'Sable']));
+    expect(inspect()).toBeNull();
+  });
+});

@@ -1,0 +1,192 @@
+.space-graph {
+  height: 100%;
+}
+
+/* Opacity, not visibility: React Flow sets its own nodes visible. */
+.space-graph--stale {
+  opacity: 0;
+}
+
+.space-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  pointer-events: none;
+}
+
+/* A fixed height, so the canvas does not jump when a line appears. */
+.space-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  max-width: 100%;
+}
+
+.space-status p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.space-status .auth-banner {
+  margin: 0;
+}
+
+.progress-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.progress-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-1);
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+}
+
+.progress-select {
+  height: 30px;
+  padding: 0 var(--space-2);
+  background-color: var(--surface-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+
+.progress-select--title {
+  max-width: 180px;
+  text-overflow: ellipsis;
+}
+
+.progress-step {
+  border-radius: var(--radius-pill);
+}
+
+.progress-step svg {
+  transform: rotate(90deg);
+}
+
+.progress-step--next svg {
+  transform: rotate(-90deg);
+}
+
+.space-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 240px;
+  height: 32px;
+  padding: 0 var(--space-3);
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  font-weight: var(--font-medium);
+}
+
+.space-switcher span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-switcher svg {
+  flex-shrink: 0;
+}
+
+.space-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 260px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-1);
+  background-color: var(--surface-1);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+}
+
+.space-menu p {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-secondary);
+}
+
+.space-menu button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-sm);
+}
+
+.space-menu button:hover {
+  background-color: var(--surface-2);
+}
+
+.space-menu button[aria-current] {
+  background-color: var(--surface-3);
+}
+
+.space-menu .space-menu-manage {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border-default);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+/* The switcher, the pill and the buttons do not fit one line on a narrow window. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .space-top .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .space-top .topbar-center {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+@media (max-width: 767px) {
+  .progress-bar,
+  .progress-pill {
+    width: 100%;
+  }
+
+  .progress-select {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    font-size: var(--text-md);
+  }
+
+  .space-switcher,
+  .space-menu button {
+    min-height: 44px;
+  }
+
+  .space-status {
+    min-height: 0;
+  }
+
+  .space-status:not(:empty) {
+    padding-bottom: var(--space-1);
+  }
+}

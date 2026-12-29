@@ -1,7 +1,17 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { Edge, Entity, EntityFact, EntityKind } from '@subtext/shared';
+import type { EntityKind } from '@subtext/shared';
 import { CloseIcon } from '../Icons';
-import { describeEdge, episodeTag, isInterpretation, otherEnd, relationsOf, type Relation } from './graph';
+import {
+  describeEdge,
+  episodeTag,
+  isInterpretation,
+  otherEnd,
+  relationsOf,
+  type CanvasEdge,
+  type CanvasEntity,
+  type CanvasFact,
+  type Relation,
+} from './graph';
 import { Confidence } from './NodeSummary';
 import { Portrait } from './Portrait';
 import './canvas.css';
@@ -17,27 +27,28 @@ const KIND_LABELS: Record<EntityKind, string> = {
 };
 
 export interface InspectorDrawerProps {
-  entity: Entity;
-  entities: readonly Entity[];
-  facts: readonly EntityFact[];
+  entity: CanvasEntity;
+  entities: readonly CanvasEntity[];
+  facts: readonly CanvasFact[];
   relations: readonly Relation[];
   onSelect: (id: string) => void;
   onClose: () => void;
   onFocus: (id: string) => void;
-  onWhy: (id: string) => void;
+  /** Without it there is no "Why does this matter?": it comes with Ask. */
+  onWhy?: (id: string) => void;
   /** Move keyboard focus into the drawer when it opens or changes entity. */
   takeFocus?: boolean;
 }
 
-const tag = (item: Edge | EntityFact) => episodeTag(item.sourceSeason, item.sourceEpisode);
+const tag = (item: CanvasEdge | CanvasFact) => episodeTag(item.sourceSeason, item.sourceEpisode);
 
-function byEpisode(a: EntityFact, b: EntityFact): number {
+function byEpisode(a: CanvasFact, b: CanvasFact): number {
   return a.sourceSeason - b.sourceSeason || a.sourceEpisode - b.sourceEpisode;
 }
 
-function FactText({ fact, children }: { fact: EntityFact; children?: ReactNode }) {
+function FactText({ fact, children }: { fact: CanvasFact; children?: ReactNode }) {
   return (
-    <div className="canvas-fact">
+    <div className={`canvas-fact${fact.confidence === 'interpretation' ? ' canvas-fact--interpretation' : ''}`}>
       <p>{fact.content}</p>
       <span className="canvas-cite mono">
         {tag(fact)}
@@ -169,9 +180,11 @@ export function InspectorDrawer({
         <button type="button" className="canvas-btn" onClick={() => onFocus(entity.id)}>
           Focus on canvas
         </button>
-        <button type="button" className="canvas-btn canvas-btn--primary" onClick={() => onWhy(entity.id)}>
-          Why does this matter?
-        </button>
+        {onWhy ? (
+          <button type="button" className="canvas-btn canvas-btn--primary" onClick={() => onWhy(entity.id)}>
+            Why does this matter?
+          </button>
+        ) : null}
       </div>
     </aside>
   );

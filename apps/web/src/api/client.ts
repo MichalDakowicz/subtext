@@ -2,10 +2,14 @@ import {
   AddTitleResponseSchema,
   ApiErrorSchema,
   DeletedResponseSchema,
+  GraphResponseSchema,
   KeyResponseSchema,
   ListKeysResponseSchema,
   ListSpacesResponseSchema,
+  ProgressResponseSchema,
+  SavedResponseSchema,
   SpaceResponseSchema,
+  SpaceVersionResponseSchema,
   TestKeyResponseSchema,
   TitleResponseSchema,
   TmdbSearchResponseSchema,
@@ -15,6 +19,8 @@ import {
   type NewTitle,
   type ProviderId,
   type SaveKeyRequest,
+  type SetPositionsRequest,
+  type SetProgressRequest,
   type UpdateSpaceRequest,
   type UpdateTitleRequest,
 } from '@subtext/shared';
@@ -103,6 +109,18 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
       call(TmdbSearchResponseSchema, 'GET', `/api/tmdb/search?query=${encodeURIComponent(query)}`),
     getTmdbTitle: (mediaType: MediaType, tmdbId: number) =>
       call(TmdbTitleResponseSchema, 'GET', `/api/tmdb/titles/${mediaType}/${tmdbId}`),
+    getGraph: (spaceId: string) => call(GraphResponseSchema, 'GET', `${space(spaceId)}/graph`),
+    getVersion: (spaceId: string) => call(SpaceVersionResponseSchema, 'GET', `${space(spaceId)}/version`),
+    setProgress: (spaceId: string, titleId: string, body: SetProgressRequest) =>
+      call(ProgressResponseSchema, 'PUT', `${title(spaceId, titleId)}/progress`, body),
+    savePositions: (spaceId: string, body: SetPositionsRequest) =>
+      call(SavedResponseSchema, 'PUT', `${space(spaceId)}/positions`, body),
+    /** The open answer of the event stream. Not `call`: it stays open, and it carries the token no EventSource could. */
+    events: (spaceId: string, signal: AbortSignal) =>
+      (fetchImpl ?? fetch)(`${space(spaceId)}/events`, {
+        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${getToken() ?? ''}` },
+        signal,
+      }),
     deleteAccount: () => call(DeletedResponseSchema, 'DELETE', '/api/auth/account', { confirmation: 'DELETE' }),
   };
 }

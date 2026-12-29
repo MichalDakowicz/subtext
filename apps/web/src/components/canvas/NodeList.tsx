@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import type { Entity, EntityFact } from '@subtext/shared';
-import { canvasEntities, describeEdge, isInterpretation, LANES, relationsOf, type CanvasLane, type Relation } from './graph';
+import { canvasEntities, describeEdge, isInterpretation, LANES, relationsOf, type CanvasEntity, type CanvasFact, type CanvasLane, type Relation } from './graph';
 import { NodeSummary } from './NodeSummary';
 import './canvas.css';
 
 export interface NodeListProps {
-  entities: readonly Entity[];
-  facts: readonly EntityFact[];
+  entities: readonly CanvasEntity[];
+  facts: readonly CanvasFact[];
   relations: readonly Relation[];
   selectedId: string | null;
   onSelect: (id: string) => void;

@@ -1,4 +1,9 @@
-import type { Edge, Entity, EntityFact, EntityLane } from '@subtext/shared';
+import type { EntityLane, VisibleEdge, VisibleEntity, VisibleFact } from '@subtext/shared';
+
+/** What the canvas needs of the records: what the server sends, and the sample data fits it too. */
+export type CanvasEntity = Omit<VisibleEntity, 'confidence' | 'facts'>;
+export type CanvasEdge = VisibleEdge;
+export type CanvasFact = VisibleFact;
 
 export type CanvasLane = Exclude<EntityLane, 'glossary'>;
 
@@ -14,25 +19,27 @@ export type TitleOrder = Readonly<Record<string, number>>;
 
 export interface Relation {
   /** The newest edge of the pair: the one the canvas draws. */
-  edge: Edge;
+  edge: CanvasEdge;
   /** Older edges of the same pair, newest first. */
-  history: Edge[];
+  history: CanvasEdge[];
 }
 
-export function canvasEntities(entities: readonly Entity[]): Entity[] {
+export function canvasEntities<T extends CanvasEntity>(entities: readonly T[]): T[] {
   return entities.filter((entity) => entity.lane !== 'glossary');
 }
 
 /** One relation per unordered pair of entities on the canvas. */
 export function pairRelations(
-  entities: readonly Entity[],
-  edges: readonly Edge[],
+  entities: readonly CanvasEntity[],
+  edges: readonly CanvasEdge[],
   titleOrder: TitleOrder = {},
 ): Relation[] {
   const ids = new Set(canvasEntities(entities).map((entity) => entity.id));
+  const isSpecial = (edge: CanvasEdge) => Number(edge.sourceSeason === 0 && edge.sourceEpisode > 0);
   const newestFirst = [...edges].sort(
     (a, b) =>
       (titleOrder[b.sourceTitleId] ?? 0) - (titleOrder[a.sourceTitleId] ?? 0) ||
+      isSpecial(b) - isSpecial(a) ||
       b.sourceSeason - a.sourceSeason ||
       b.sourceEpisode - a.sourceEpisode ||
       a.id.localeCompare(b.id),
@@ -49,7 +56,7 @@ export function pairRelations(
   return [...pairs.values()];
 }
 
-export function otherEnd(edge: Edge, id: string): string {
+export function otherEnd(edge: CanvasEdge, id: string): string {
   return edge.fromEntityId === id ? edge.toEntityId : edge.fromEntityId;
 }
 
@@ -57,7 +64,7 @@ export function otherEnd(edge: Edge, id: string): string {
  * How an edge reads from one of its ends: `label → other` when this end does it, `other → label`
  * when it is done to it. `sentence` is the full form for screen readers.
  */
-export function describeEdge(edge: Edge, selfId: string, names: ReadonlyMap<string, string>) {
+export function describeEdge(edge: CanvasEdge, selfId: string, names: ReadonlyMap<string, string>) {
   const outgoing = edge.fromEntityId === selfId;
   const other = names.get(otherEnd(edge, selfId)) ?? '';
   return {
@@ -73,7 +80,7 @@ export function relationsOf(relations: readonly Relation[], id: string): Relatio
 }
 
 /** A node is an interpretation only when nothing about it is confirmed. */
-export function isInterpretation(facts: readonly EntityFact[], entityId: string): boolean {
+export function isInterpretation(facts: readonly CanvasFact[], entityId: string): boolean {
   const own = facts.filter((fact) => fact.entityId === entityId);
   return own.length > 0 && own.every((fact) => fact.confidence === 'interpretation');
 }
@@ -82,6 +89,6 @@ export function episodeTag(season: number, episode: number): string {
   return `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
 }
 
-export function subLine(entity: Entity): string {
+export function subLine(entity: CanvasEntity): string {
   return (entity.kind === 'character' ? entity.actorName : null) ?? entity.subtitle ?? '';
 }

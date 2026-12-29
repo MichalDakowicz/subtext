@@ -71,6 +71,12 @@
   opacity: 0.5;
 }
 
+/* Prepare: interpretations step back until they are asked for. */
+.canvas-root--prepare .canvas-card--interpretation:not(.canvas-card--selected) > *,
+.canvas-root--prepare .canvas-fact--interpretation {
+  opacity: 0.5;
+}
+
 .canvas-summary {
   display: flex;
   gap: var(--space-3);
