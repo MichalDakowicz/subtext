@@ -1,6 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AuthConfigSchema, RegistrationModeSchema, type AuthConfig } from '@subtext/shared';
 
+export const UNREACHABLE = 'Could not reach Subtext. Check your connection and try again.';
+
+/** Supabase's own words only where they are meant for the person typing; never a network or server internal. */
+export function authErrorMessage(error: { name: string; message: string; status?: number }): string {
+  if (error.name === 'AuthRetryableFetchError') {
+    return UNREACHABLE;
+  }
+  const isForPeople =
+    error.name === 'AuthWeakPasswordError' || (error.name === 'AuthApiError' && (error.status ?? 500) < 500);
+  return isForPeople ? error.message : 'Something went wrong. Try again.';
+}
+
 export interface AuthEnvFallback {
   supabaseUrl?: string;
   supabaseAnonKey?: string;
@@ -160,10 +172,7 @@ export async function postRegisterAccount(
 
     return { ok: false, error: message };
   } catch {
-    return {
-      ok: false,
-      error: 'Could not reach the server to create your account. Check your connection and try again.',
-    };
+    return { ok: false, error: UNREACHABLE };
   }
 }
 

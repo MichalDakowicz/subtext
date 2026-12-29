@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import type { AuthConfig } from '@subtext/shared';
 import {
+  authErrorMessage,
   createSupabaseAuthClient,
   isSmtpUnavailableError,
   loadAuthConfig,
@@ -14,6 +15,19 @@ import {
   type AuthContextValue,
   type PasswordResetResult,
 } from './auth-context';
+
+/**
+ * With an expired token supabase-js refreshes before it signs out, which offline takes half a minute and keeps
+ * the account on the device meanwhile. Removing the session first skips that.
+ */
+function forgetExpiringSession(client: SupabaseClient) {
+  const { storageKey } = client.auth as unknown as { storageKey?: string };
+  const stored = storageKey ? window.localStorage.getItem(storageKey) : null;
+  // 90s: the margin in which supabase-js already counts a token as expired.
+  if (stored && (JSON.parse(stored) as { expires_at?: number }).expires_at! * 1000 < Date.now() + 90_000) {
+    window.localStorage.removeItem(storageKey!);
+  }
+}
 
 export interface AuthProviderProps {
   children: ReactNode;
@@ -133,7 +147,7 @@ export function AuthProvider({
     });
 
     if (authError) {
-      return { ok: false, error: authError.message };
+      return { ok: false, error: authErrorMessage(authError) };
     }
 
     setSession(data.session);
@@ -176,7 +190,7 @@ export function AuthProvider({
             'Email delivery is disabled on this self-hosted instance. Ask your instance admin to reset your password in Supabase Auth.',
         };
       }
-      return { ok: false, error: resetError.message };
+      return { ok: false, error: authErrorMessage(resetError) };
     }
 
     return {
@@ -189,7 +203,9 @@ export function AuthProvider({
   const signOut = useCallback(async () => {
     const client = clientRef.current;
     if (client) {
-      await client.auth.signOut();
+      forgetExpiringSession(client);
+      // `local`: this device only, and the stored session goes before the server is asked.
+      await client.auth.signOut({ scope: 'local' });
     }
     setSession(null);
     setUser(null);
@@ -208,13 +224,7 @@ export function AuthProvider({
     if (!updateError) {
       return { ok: true };
     }
-    return {
-      ok: false,
-      error:
-        updateError.name === 'AuthRetryableFetchError'
-          ? 'Could not reach the sign-in server. Check your connection and try again.'
-          : updateError.message,
-    };
+    return { ok: false, error: authErrorMessage(updateError) };
   }, []);
 
   const value = useMemo<AuthContextValue>(

@@ -10,9 +10,9 @@ import {
   type UpdateSpaceRequest,
   type UpdateTitleRequest,
 } from '@subtext/shared';
+import { UNREACHABLE } from '../lib/auth-config';
 
 const TIMEOUT_MS = 20_000;
-const UNREACHABLE = 'Could not reach the server. Check your connection and try again.';
 
 export class ApiRequestError extends Error {
   constructor(

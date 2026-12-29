@@ -214,7 +214,7 @@ describe('LoginView (S1)', () => {
     const mockSupabase = createMockSupabase();
     mockSupabase.signInWithPassword.mockResolvedValueOnce({
       data: { session: null, user: null },
-      error: { message: 'Invalid login credentials' },
+      error: { name: 'AuthApiError', status: 400, message: 'Invalid login credentials' },
     });
 
     await renderLogin(fetchMock, mockSupabase);
