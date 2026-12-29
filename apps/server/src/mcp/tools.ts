@@ -203,7 +203,7 @@ Notes past the user's progress are stored and stay hidden until the user gets th
     {
       title: 'Remove notes',
       description:
-        'Removes notes that are wrong or double, by the keys of read_graph. To correct a note, send it again with add_notes instead. Only what you can read can be removed. What the user wrote by hand stays, and so does an entity or beat that something by the user points to: both are listed under "kept_as_user_wrote". "hidden_notes_lost_a_link": a note past the user\'s progress pointed to what is gone now.',
+        'Removes notes that are wrong or double, by the keys of read_graph. To correct a note, send it again with add_notes instead. Only what you can read can be removed. What the user wrote by hand stays, and so does an entity or beat that something by the user points to: both are listed under "kept_as_user_wrote". "some_kept_for_hidden_notes": something by the user past their progress points to one of them, so that one stays too. "hidden_notes_lost_a_link": a note past the user\'s progress pointed to what is gone now.',
       inputSchema: RemoveNotesSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -214,6 +214,7 @@ Notes past the user's progress are stored and stay hidden until the user gets th
           removed: plan.removed,
           not_there: plan.notThere.length > 0 ? plan.notThere : undefined,
           kept_as_user_wrote: plan.kept.length > 0 ? plan.kept : undefined,
+          some_kept_for_hidden_notes: plan.keptForHidden || undefined,
           hidden_notes_lost_a_link: plan.hiddenLostLink || undefined,
         };
       }),

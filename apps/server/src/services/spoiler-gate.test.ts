@@ -519,7 +519,7 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
 // calls go to two spaces: one with everything, and a twin that never had what is hidden. A client must not see a difference.
 it('answers every tool as if nothing hidden were there, but for the number of hidden notes', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const seen = { hiddenKeyWritten: 0, hiddenKeyByHand: 0, refused: 0, hidden: 0, removed: 0, notThere: 0, kept: 0, otherTitle: 0, linkedByHand: 0, outOfSight: 0 };
+  const seen = { hiddenKeyWritten: 0, hiddenKeyByHand: 0, refused: 0, hidden: 0, removed: 0, notThere: 0, kept: 0, otherTitle: 0, linkedByHand: 0, outOfSight: 0, onlyLater: 0, onlyLaterSaved: 0 };
 
   for (let seed = 1; seed <= 25; seed++) {
     const random = randomFrom(1000 + seed);
@@ -634,6 +634,11 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
       return parts[0]!;
     };
 
+    /** All that the user sees, without the counts of what is hidden. */
+    const views = async () =>
+      Promise.all(['graph', 'timeline', 'briefing', 'cast'].map(async (view) =>
+        (await send(full.userId, 'GET', `/api/spaces/${full.id}/${view}`)).text.replace(/"locked\w*":\[[^\]]*\]/g, '')));
+
     await ask('list_spaces');
     const [space] = await ask('get_space');
     for (const [index, title] of space.json().titles.entries()) {
@@ -688,14 +693,18 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
     };
     const keyIn = (list: readonly object[], other: string) => random.pick([...list.map(keyOf), other]);
     const card = (key: string) => ({
-      key, kind: 'character', name: 'Sent', ...placeOfCard(key),
+      key, kind: random.pick(['character', 'motif']), name: `Sent ${random.int(99)}`, ...placeOfCard(key),
       ...random.pick([{}, { subtitle: 'Sent too' }, { subtitle: null, actor: 'Sent actor' }]),
     });
-    for (let step = 0; step < 14; step++) {
+    const isLater = ({ title, known_from }: { title: string; known_from: string }) => {
+      const [season, episode] = known_from === 'before' ? [0, 0] : known_from === 'film' ? [1, 1] : known_from.slice(1).toLowerCase().split('e').map(Number);
+      return !reached(full.titles[Number(title.at(-1))]!, season!, episode!);
+    };
+    for (let step = 0; step < 18; step++) {
       const [from, to] = [random.pick(cardKeys), random.pick(cardKeys)];
       const withCards = random.int(2) > 0;
       const guess = { confidence: 'interpretation', ...random.pick([{}, { source_url: 'https://example.com/sent' }]) };
-      const call = {
+      const any = {
         entities: withCards ? [...new Set([from, to])].map(card) : [],
         facts: [{ ...noteIn(rows.facts, 'some-fact'), about: from, layer: 'subtext', content: 'Sent', ...guess }],
         edges: random.int(1) ? [{ ...noteIn(rows.edges, 'some-edge'), from, to, label: 'sent', ...guess }] : [],
@@ -705,7 +714,21 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
         }] : [],
         briefings: random.int(3) ? [] : [{ mode: random.pick(['prepare', 'debrief']), summary: 'Sent', ...place(), ...random.pick([{}, { who_to_watch: [from] }]) }],
       };
+      // Now and then only what is past the marker. That changes nothing the user sees now, saved or refused.
+      const isOnlyLater = random.int(2) === 0;
+      const call = isOnlyLater
+        ? { entities: any.entities.filter(isLater), facts: any.facts.filter(isLater), edges: any.edges.filter(isLater), beats: any.beats.filter(isLater), briefings: any.briefings.filter(isLater) }
+        : any;
+      if (Object.values(call).flat().length === 0) {
+        continue;
+      }
+      const viewsBefore = isOnlyLater ? await views() : [];
       const [answer] = await ask('add_notes', call);
+      if (isOnlyLater) {
+        expect(await views(), `${where}, ${JSON.stringify(call)}`).toEqual(viewsBefore);
+        seen.onlyLater++;
+        seen.onlyLaterSaved += answer.isError ? 0 : 1;
+      }
       if (answer.isError) {
         seen.refused++;
         seen.outOfSight += answer.text.includes('the user wrote something on this card') ? 1 : 0;

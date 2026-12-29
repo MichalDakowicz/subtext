@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isVisibleAtProgress, type SpaceDetail } from '@subtext/shared';
 import { HTTPException } from 'hono/http-exception';
 import { LANE_OF, type Before, type Change } from '../db/content.js';
@@ -11,8 +11,10 @@ import type { AddNotes, RemoveNotes } from './schemas.js';
 // - As a reference (`about`, `from`, `because_of`): refused in the same words, unless the note itself is in the call.
 // - The same key again: the hidden record takes what was sent. What was left out does not come back out of it.
 //   But a card stays where it is when it was sent for a later place: what it says there would be too early here.
-// - Hidden and by hand, or of another title: it stays as it is and gets a key of its own. What was sent becomes a new note.
+// - Hidden and by hand, or of another title: it stays as it is and gets a key of its own. What was sent becomes a new note,
+//   or goes into the one that got such a key before.
 // - To remove: "not there" for both.
+// And what is sent for a later place never changes what can be seen now. Only a card could do that: its key names no episode.
 
 type List = 'entities' | 'facts' | 'edges' | 'beats' | 'briefings';
 type Fields = Readonly<Record<string, unknown>>;
@@ -48,6 +50,10 @@ function isEqual(a: unknown, b: unknown): boolean {
     ? a.length === b.length && a.every((value) => b.includes(value))
     : a === b;
 }
+
+/** Where a note waits when its key went to another title. The same each time, so that it is found again. */
+const parkedKey = (key: string, titleId: string) =>
+  `note-${createHash('sha256').update(`${titleId} ${key}`).digest('hex').slice(0, 8)}-${key.split('-').at(-1)}`;
 
 const tagOf = ({ titleId, season, episode }: Place): Tag => [titleId, season, episode];
 
@@ -154,7 +160,17 @@ export function planAdd(before: Before, notes: AddNotes): Added {
   const ids: string[] = [];
   const kept: string[] = [];
 
-  /** Puts one note into the record with its key, or into a new one. Gives back the id. */
+  /** The record a note goes into. The key says the episode, so another place is another title, with a record of its own. */
+  function find(list: 'facts' | 'edges' | 'beats', key: string, place: Place): Row | undefined {
+    const holder = stored[list].get(key);
+    if (holder && (shown.has(holder.id) || isSamePlace(placeOf(list, holder), place))) {
+      return holder;
+    }
+    const parked = stored[list].get(parkedKey(key, place.titleId));
+    return parked && isSamePlace(placeOf(list, parked), place) ? parked : holder;
+  }
+
+  /** Puts one note into its record, or into a new one. Gives back the id. */
   function save(
     list: List,
     name: string,
@@ -168,29 +184,31 @@ export function planAdd(before: Before, notes: AddNotes): Added {
     const table = TABLE_OF[list];
     const isShown = row !== undefined && shown.has(row.id);
     const comesOut = !isShown && (reached(place) || more.surfaces === true);
-    let target = row;
-    if (target?.isManual) {
-      if (isShown) {
-        kept.push(`${list}: ${name}`);
-        return target.id;
-      }
-      if (!more.key) {
-        ids.push(target.id);
-        return target.id;
-      }
-      changes.push({ table, action: 'update', id: target.id, values: { dedupKey: `manual:${target.id}` } });
-      target = undefined;
+    if (row?.isManual && isShown) {
+      kept.push(`${list}: ${name}`);
+      return row.id;
     }
-    // The key says the episode, so another place is another title. A card may move, see below.
-    if (target && more.key && list !== 'entities' && !isSamePlace(placeOf(list, target), place)) {
-      if (isShown) {
+    if (row?.isManual && !more.key) {
+      ids.push(row.id);
+      return row.id;
+    }
+    let target = row;
+    if (more.key && list !== 'briefings') {
+      const isElsewhere = (other: Row) => list !== 'entities' && !isSamePlace(placeOf(list, other), place);
+      if (row && isShown && isElsewhere(row)) {
         throw new ItemProblem(
-          `this key belongs to a note of "${titleName(space, placeOf(list, target).titleId)}". Take another key, or remove that note first`,
+          `this key belongs to a note of "${titleName(space, placeOf(list, row).titleId)}". Take another key, or remove that note first`,
         );
       }
-      const dedupKey = `note-${target.id.slice(0, 8)}-${more.key.split('-').at(-1)}`;
-      changes.push({ table, action: 'update', id: target.id, values: { dedupKey } });
-      target = undefined;
+      for (const old of new Set([stored[list].get(more.key), row])) {
+        if (old && (old.isManual || isElsewhere(old))) {
+          const parked = parkedKey(more.key, placeOf(list, old).titleId);
+          // A model can have sent a parked key back as its own.
+          const dedupKey = old.isManual || stored[list].has(parked) ? `manual:${old.id}` : parked;
+          changes.push({ table, action: 'update', id: old.id, values: { dedupKey } });
+          target = old === row ? undefined : target;
+        }
+      }
     }
 
     const fields = { ...placeFields(list, place), ...required };
@@ -214,6 +232,9 @@ export function planAdd(before: Before, notes: AddNotes): Added {
       next[field] = value === undefined && keepsLeftOut ? target[field] : (value ?? empty);
     }
     const changed = Object.entries(next).filter(([field, value]) => !isEqual(value, target[field]));
+    if (more.key && before.keys.get(target.id) !== more.key) {
+      changed.push(['dedupKey', more.key]);
+    }
     if (changed.length > 0) {
       changes.push({ table, action: 'update', id: target.id, values: Object.fromEntries(changed) });
     }
@@ -276,8 +297,17 @@ export function planAdd(before: Before, notes: AddNotes): Added {
     const debut = row && placeOf('entities', row);
     const isShown = row !== undefined && shown.has(row.id);
     const surfaces = sent.facts.some((fact) => fact.about === key && reached(fact.place));
+    // Its texts have no episode, so they would show at once. The same without them: a silent "saved" would hide that it did not move.
+    if (isShown && !row.isManual && !reached(place)) {
+      problems.attempt(`entities "${key}"`, () => {
+        throw new ItemProblem(
+          'the user can see this card already, so nothing you send for a later point can change it. Leave it out of the call: facts and edges can use its key, and what is new at that point belongs in one of them, with that known_from. If the whole card is shown too early, remove it first',
+        );
+      });
+      continue;
+    }
     const isLater = debut && !row.isManual && !reached(debut) && !reached(place) && compare(tagOf(place), tagOf(debut)) > 0;
-    if (isLater && !isShown && !surfaces) {
+    if (isLater && !surfaces) {
       entityIds.set(key, row.id);
       ids.push(row.id);
       continue;
@@ -308,7 +338,7 @@ export function planAdd(before: Before, notes: AddNotes): Added {
   for (const { key, place, about, layer, content: text, confidence, source_url, source_label, timestamp } of sent.facts) {
     problems.attempt(`facts "${key}"`, () =>
       save(
-        'facts', key, stored.facts.get(key), place,
+        'facts', key, find('facts', key, place), place,
         { entityId: refer('entities', entityIds, about), layer, content: text, confidence },
         { sourceUrl: [source_url, null], sourceLabel: [source_label, null], sourceTimestamp: [timestamp, null] },
         { key },
@@ -323,7 +353,7 @@ export function planAdd(before: Before, notes: AddNotes): Added {
       }
       const ends = { fromEntityId: refer('entities', entityIds, from), toEntityId: refer('entities', entityIds, to) };
       save(
-        'edges', key, stored.edges.get(key), place,
+        'edges', key, find('edges', key, place), place,
         { ...ends, label, confidence },
         { explanation: [explanation, null], sourceUrl: [source_url, null] },
         { key },
@@ -345,7 +375,7 @@ export function planAdd(before: Before, notes: AddNotes): Added {
   const beatIds = new Map<string, string>();
   for (const { key, place, name, summary, subtext, involves, because_of, story_position, confidence, source_url } of sent.beats) {
     problems.attempt(`beats "${key}"`, () => {
-      const row = stored.beats.get(key);
+      const row = find('beats', key, place);
       const linked = involves?.map((entity) => refer('entities', entityIds, entity));
       const id = save(
         'beats', key, row, place,
@@ -421,6 +451,8 @@ export interface Removed {
   readonly changes: Change[];
   readonly removed: number;
   readonly kept: readonly string[];
+  /** Something hidden and by hand points to one that was asked for, so that one stayed. Which one is not said. */
+  readonly keptForHidden: boolean;
   readonly notThere: readonly string[];
   /** Something hidden pointed to what is gone now. */
   readonly hiddenLostLink: boolean;
@@ -431,19 +463,21 @@ export function planRemove(before: Before, request: RemoveNotes): Removed {
   const { shown, stored } = lookup(before);
   const reached = reachedIn(content.space);
   const compare = storyOrder(content.space);
-  // Also what is hidden and by hand: it is not lost, and not mentioned.
-  const used = usedByHand(content);
+  const [used, usedByHidden] = [usedByHand(visible), usedByHand(content)];
   const problems = collectProblems();
   const changes: Change[] = [];
   const kept: string[] = [];
   const notThere: string[] = [];
   let removed = 0;
+  let keptForHidden = false;
 
   function remove(list: List, name: string, row: Row | undefined, work: (row: Row) => boolean = () => false): void {
     if (!row || !shown.has(row.id)) {
       notThere.push(`${list}: ${name}`);
     } else if (row.isManual || used.has(row.id)) {
       kept.push(`${list}: ${name}`);
+    } else if (usedByHidden.has(row.id)) {
+      keptForHidden = true;
     } else if (!work(row)) {
       changes.push({ table: TABLE_OF[list], action: 'delete', id: row.id });
       removed++;
@@ -507,7 +541,7 @@ export function planRemove(before: Before, request: RemoveNotes): Removed {
   const hiddenLostLink =
     content.beats.some((beat) => !shown.has(beat.id) && [beat.causeBeatId, ...beat.linkedEntityIds].some((id) => gone.has(id))) ||
     content.briefings.some((briefing) => !shown.has(briefing.id) && briefing.spotlightEntityIds.some((id) => gone.has(id)));
-  return { changes, removed, kept, notThere, hiddenLostLink };
+  return { changes, removed, kept, keptForHidden, notThere, hiddenLostLink };
 }
 
 /** Large enough for most spaces in two or three pages, small enough for the answer limits of the clients. */

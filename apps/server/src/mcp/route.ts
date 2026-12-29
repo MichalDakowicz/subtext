@@ -32,10 +32,14 @@ function requireKnownHost(config: ServerConfig): MiddlewareHandler {
 }
 
 function requireAccessToken(config: ServerConfig): MiddlewareHandler<McpEnv> {
+  // Only for the wrong ones: others behind the same address keep working.
+  const countWrong = rateLimit<McpEnv>(WRONG_TOKENS_PER_MINUTE, 60_000);
   return async (c, next) => {
     const secret = /^Bearer ([^\s]+)$/i.exec(c.req.header('Authorization') ?? '')?.[1];
     const owner = secret ? await findTokenOwner(config, secret) : null;
     if (!owner) {
+      // Throws when there were too many.
+      await countWrong(c, async () => {});
       // RFC 6750: without a token no error code, only how to come in.
       c.header('WWW-Authenticate', `Bearer realm="Subtext"${secret ? ', error="invalid_token"' : ''}`);
       return fail(401, 'This needs an access token from the Settings page of Subtext, as "Authorization: Bearer stx_..."');
@@ -61,7 +65,6 @@ export function mcpRoutes(config: ServerConfig) {
   const routes = new Hono<McpEnv>();
   routes.use(
     requireKnownHost(config),
-    rateLimit<McpEnv>(WRONG_TOKENS_PER_MINUTE, 60_000, undefined, (c) => c.res.status !== 401),
     requireAccessToken(config),
     rateLimit<McpEnv>(REQUESTS_PER_MINUTE, 60_000, (c) => c.var.owner.tokenId),
     bodyLimit({

@@ -25,14 +25,12 @@ function clientAddress(c: Context): string {
 
 /**
  * At most `limit` requests per client in each window of `windowMs`. `clientOf` says who counts as one client.
- * A request that `isFree` when it was answered does not count.
  * shortcut: counts live in this process and start over with it, move them to Postgres when there is a second server.
  */
 export function rateLimit<E extends Env>(
   limit: number,
   windowMs: number,
   clientOf: (c: Context<E>) => string = clientAddress,
-  isFree: (c: Context<E>) => boolean = () => false,
 ): MiddlewareHandler<E> {
   const counts = new Map<string, number>();
   let windowEnds = 0;
@@ -50,8 +48,5 @@ export function rateLimit<E extends Env>(
       return fail(429, 'Too many attempts. Wait a few minutes and try again.');
     }
     await next();
-    if (isFree(c)) {
-      counts.set(client, Math.max(0, (counts.get(client) ?? 0) - 1));
-    }
   };
 }

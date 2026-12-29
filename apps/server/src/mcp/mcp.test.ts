@@ -168,18 +168,19 @@ describe('access tokens', () => {
     expect((await ask(bearer(theirs), app)).status).toBe(200);
   });
 
-  it('stops a flood of wrong tokens, which the right ones before it do not add to', async () => {
+  it('stops a flood of wrong tokens, and nobody else behind the same address', async () => {
     const app = createApp(testConfig({ PUBLIC_HOST: 'app.example.com' }));
     const from = (address: string, secret: string) => ask({ ...bearer(secret), 'CF-Connecting-IP': address }, app);
-    for (let count = 0; count < 70; count++) {
-      expect((await from('192.0.2.1', mine)).status).toBe(200);
-    }
+    // At once: none of them is answered before the others come in.
+    const right = await Promise.all(Array.from({ length: 80 }, () => from('192.0.2.1', mine)));
+    expect(right.filter(({ status }) => status !== 200)).toEqual([]);
     const answers = [];
     for (let count = 0; count < 61; count++) {
       answers.push((await from('192.0.2.1', `stx_${'a'.repeat(43)}`)).status);
     }
     expect([answers[59], answers[60]]).toEqual([401, 429]);
-    expect((await from('192.0.2.2', mine)).status).toBe(200);
+    expect((await from('192.0.2.1', mine)).status).toBe(200);
+    expect((await from('192.0.2.2', `stx_${'a'.repeat(43)}`)).status).toBe(401);
   });
 
   it('refuses a list of calls, which would count as one for the limit', async () => {
@@ -208,6 +209,9 @@ describe('tools', () => {
     expect(client.getInstructions()).toContain('list_spaces');
     const { tools } = await client.listTools();
     expect(Object.keys(REQUESTS).sort()).toEqual(tools.map(({ name }) => name).sort());
+    // Two chats that both send "anna" make one card of two persons. Only this text keeps them from it.
+    const { entities: cards } = tools.find(({ name }) => name === 'add_notes')!.inputSchema.properties as Record<string, { items: { properties: { key: { description: string } } } }>;
+    expect(cards!.items.properties.key.description).toContain('a different person or thing with the same name needs another key');
 
     const { space_id, series } = await createSpace();
     const call = async (name: string, args: object = {}) => {
@@ -376,7 +380,7 @@ describe('tools', () => {
     expect((await tool('add_notes', { space_id, facts: [{ ...other.facts[0], key: 'rain-again-s1e2', about: key }] })).isError).toBe(false);
   });
 
-  it('keeps a card and a beat that something of the user points to, also when that is hidden', async () => {
+  it('keeps a card and a beat that something of the user points to, and names it only when that can be seen', async () => {
     const { space_id, series } = await createSpace();
     await tool('add_notes', { space_id, ...batch(), beats: [...batch().beats, { ...batch().beats[0]!, key: 'third-s1e2', because_of: 'second-s1e2' }] });
     const id = async (table: string, key: string) => (await rowOf<{ id: string }>(table, key)).id;
@@ -394,7 +398,7 @@ describe('tools', () => {
 
     const before = await everything(space_id);
     const answer = await tool('remove_notes', { space_id, entities: ['ada', 'ward'], beats: ['first-s1e1', 'second-s1e2'] });
-    expect(answer.json()).toEqual({ removed: 0, kept_as_user_wrote: ['beats: first-s1e1', 'beats: second-s1e2', 'entities: ada', 'entities: ward'] });
+    expect(answer.json()).toEqual({ removed: 0, kept_as_user_wrote: ['beats: first-s1e1', 'entities: ada'], some_kept_for_hidden_notes: true });
     expect(await everything(space_id)).toEqual(before);
 
     // The same for a briefing and an edge.
@@ -403,7 +407,7 @@ describe('tools', () => {
     await db.query('delete from public.space_briefings');
     await own('space_briefings', { ...episode(1), mode: 'debrief', summary: 'Mine', spotlight_entity_ids: [ada] });
     await own('edges', { from_entity_id: ward, to_entity_id: await id('entities', 'ghost'), label: 'mine', source_title_id: series, source_season: 1, source_episode: 9 });
-    expect((await tool('remove_notes', { space_id, entities: ['ada', 'ward'] })).json()).toEqual({ removed: 0, kept_as_user_wrote: ['entities: ada', 'entities: ward'] });
+    expect((await tool('remove_notes', { space_id, entities: ['ada', 'ward'] })).json()).toEqual({ removed: 0, kept_as_user_wrote: ['entities: ada'], some_kept_for_hidden_notes: true });
 
     // A hidden note of a model loses its link: said, but not which one.
     await tool('add_notes', { space_id, ...noBriefing, beats: [{ ...batch().beats[0]!, key: 'later-s1e9', known_from: 'S1E9', because_of: 'third-s1e2' }, { ...batch().beats[0]!, key: 'third-s1e2', because_of: null }] });
@@ -413,19 +417,44 @@ describe('tools', () => {
 
   it('does not put a card out of sight that the user wrote something on', async () => {
     const { space_id } = await createSpace();
-    await tool('add_notes', { space_id, ...batch(), facts: [], beats: [] });
-    const [ada, ward] = [await rowOf('entities', 'ada'), await rowOf('entities', 'ward')];
-    const place = { sourceTitleId: ada.debut_title_id, sourceSeason: 1, sourceEpisode: 1 };
-    await send(USER_ID, 'POST', `/api/spaces/${space_id}/edges`, { fromEntityId: ada.id, toEntityId: ward.id, label: 'mine', confidence: 'confirmed', ...place });
+    // One note on it is all that shows this card.
+    const seen = { key: 'ghost-seen-s1e2', about: 'ghost', layer: 'visual_cue', content: 'A coat', ...at('S1E2'), ...sure };
+    await tool('add_notes', { space_id, ...batch(), facts: [seen] });
+    const [ghost, ward] = [await rowOf('entities', 'ghost'), await rowOf('entities', 'ward')];
+    const place = { sourceTitleId: ghost.debut_title_id, sourceSeason: 1, sourceEpisode: 1 };
+    await send(USER_ID, 'POST', `/api/spaces/${space_id}/edges`, { fromEntityId: ghost.id, toEntityId: ward.id, label: 'mine', confidence: 'confirmed', ...place });
     const before = await everything(space_id);
-    const move = { ...batch().entities[0]!, known_from: 'S1E9' };
-    const refused = await tool('add_notes', { space_id, entities: [move] });
-    expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('entities "ada": the user wrote something on this card')]);
+    const refused = await tool('add_notes', { space_id, facts: [{ ...seen, about: 'ada' }] });
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('entities "ghost": the user wrote something on this card')]);
+    expect((await tool('remove_notes', { space_id, facts: ['ghost-seen-s1e2'] })).json()).toEqual({ removed: 0, kept_as_user_wrote: ['facts: ghost-seen-s1e2'] });
     expect(await everything(space_id)).toEqual(before);
+  });
 
-    // With a note the user has reached the card stays in sight. Then that note is what holds it there.
-    expect((await tool('add_notes', { space_id, entities: [move], facts: [batch().facts[0]] })).isError).toBe(false);
-    expect((await tool('remove_notes', { space_id, facts: ['ada-lamp-s1e2'] })).json()).toEqual({ removed: 0, kept_as_user_wrote: ['facts: ada-lamp-s1e2'] });
+  it('does not show today what was sent about a card for a later episode', async () => {
+    const { space_id } = await createSpace();
+    const film = at('film', 'Night Shift: The Film');
+    // The second one is only known from a note: its own debut is in a film the user has not seen.
+    await tool('add_notes', {
+      space_id,
+      entities: [{ key: 'selvig', kind: 'character', name: 'Mrs. Selvig', subtitle: 'The neighbour', ...at('S1E1') }, { key: 'guest', kind: 'character', name: 'Guest', ...film }],
+      facts: ['selvig', 'guest'].map((about) => ({ key: `${about}-door-s1e1`, about, layer: 'on_screen', content: 'At the door', ...at('S1E1'), ...sure })),
+    });
+    const before = await everything(space_id);
+    const later = { key: 'selvig-boss-s1e9', about: 'selvig', layer: 'on_screen', content: 'She is Harmony Cobel', ...at('S1E9'), ...sure };
+    for (const card of [
+      { key: 'selvig', kind: 'character', name: 'Harmony Cobel, the boss in disguise', ...at('S1E9') },
+      { key: 'selvig', kind: 'character', name: 'Mrs. Selvig', ...at('S1E9') }, // Would only lose its subtitle.
+      { key: 'guest', kind: 'faction', name: 'The killer', ...film },
+      { key: 'guest', kind: 'character', name: 'Guest', subtitle: 'The killer', ...film },
+    ]) {
+      const refused = await tool('add_notes', { space_id, entities: [card], facts: [later] });
+      expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining(`entities "${card.key}": the user can see this card already`)]);
+      // Not where it really belongs: that would tell that there is more.
+      expect(refused.text).not.toMatch(/film|S1E/i);
+    }
+    expect(await everything(space_id)).toEqual(before);
+    // The way that the refusal names works.
+    expect((await tool('add_notes', { space_id, facts: [later] })).json()).toEqual({ saved: 1, user_can_see: 0, stored_hidden_until_watched: 1 });
   });
 
   it('does not lose a hidden note to another chat', async () => {
@@ -438,6 +467,11 @@ describe('tools', () => {
       expect((await tool('add_notes', { space_id, entities: [hero], facts: [fact(title, content)] })).text).toBe('{"saved":2,"user_can_see":1,"stored_hidden_until_watched":1}');
     }
     expect(await contents()).toEqual(['A door', 'A window, open']);
+    // And back again, as two chats do that take turns.
+    for (const [title, content] of [['One', 'A door'], ['Two', 'A window'], ['One', 'A door, closed'], ['Two', 'A window, open']] as const) {
+      expect((await tool('add_notes', { space_id, entities: [hero], facts: [fact(title, content)] })).text).toBe('{"saved":2,"user_can_see":1,"stored_hidden_until_watched":1}');
+    }
+    expect(await contents()).toEqual(['A door, closed', 'A window, open']);
 
     // Where the note can be read, the model hears about it.
     const { space } = (await send(USER_ID, 'GET', `/api/spaces/${space_id}`)).json() as { space: SpaceDetail };
@@ -446,7 +480,7 @@ describe('tools', () => {
     }
     const refused = await tool('add_notes', { space_id, facts: [fact('One', 'A roof')] });
     expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('this key belongs to a note of "Two"')]);
-    expect(await contents()).toEqual(['A door', 'A window, open']);
+    expect(await contents()).toEqual(['A door, closed', 'A window, open']);
     // And the first one got a key that a tool takes.
     const [first] = (await tool('read_graph', { space_id })).json().facts;
     expect((await tool('add_notes', { space_id, facts: [{ ...first, content: 'A red door' }] })).isError).toBe(false);

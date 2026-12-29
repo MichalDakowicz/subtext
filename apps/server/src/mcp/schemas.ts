@@ -18,6 +18,10 @@ const NewKeySchema = z
   .max(80)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'use lower case letters a-z, digits and single hyphens, for example "mark-scout"')
   .describe('Your own readable name for this note, for example "mark-scout". Sending the same key again updates the note.');
+/** Names no episode, so nothing but the name tells two persons apart. */
+const CardKeySchema = NewKeySchema.describe(
+  'Your own readable name for this card, for example "mark-scout". Sending the same key again updates the card, also from another chat. So a different person or thing with the same name needs another key: add the surname or the title, "anna-karenina" or "anna-night-shift".',
+);
 /** For what belongs to one episode. Two chats then only meet at a key when they write about the same one. */
 const EpisodeKeySchema = NewKeySchema.describe(
   'Your own readable name for this note, with known_from as its end: "ada-lamp-s1e3", "ada-premise-before", "ada-mask-film". Sending the same key again updates the note. With several titles in the space, put the title in as well.',
@@ -59,7 +63,7 @@ const checked = <T extends { key: string; known_from: string; confidence: string
   });
 
 const EntityNoteSchema = z.strictObject({
-  key: NewKeySchema,
+  key: CardKeySchema,
   kind: EntityKindSchema.describe(
     '"faction": a group, company or family. "turning_point": an event that changes things. "subtext": an idea under the surface. "motif": an image, object, colour or phrase that returns. "glossary": a term a viewer has to know.',
   ),
