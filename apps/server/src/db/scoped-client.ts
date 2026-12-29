@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ServerConfig } from '../config.js';
-import { createServiceClient } from './clients.js';
+import { createServiceClient, databaseError } from './clients.js';
 
 export type UserTable =
   | 'spaces'
@@ -32,9 +32,9 @@ export function createScopedServiceClient(config: ServerConfig, userId: string) 
   const client = createServiceClient(config);
 
   // Owner and id are checked in the statement itself: a separate look before it could be outdated by the time it runs.
-  function owned<T>(result: { data: T[] | null; error: unknown }, table: UserTable): T {
+  function owned<T>(result: { data: T[] | null; error: unknown; status: number }, table: UserTable): T {
     if (result.error) {
-      throw result.error;
+      throw databaseError(result);
     }
     const row = result.data?.[0];
     if (!row) {
@@ -54,6 +54,12 @@ export function createScopedServiceClient(config: ServerConfig, userId: string) 
     insert(table: UserTable, rows: Row | Row[]) {
       const own = [rows].flat().map((row) => ({ ...row, user_id: userId }));
       return client.from(table).insert(own).select();
+    },
+
+    /** Inserts, or changes the user's own row with the same `column`. Needs a unique key on (user_id, column). */
+    upsert(table: UserTable, row: Row, column: string) {
+      const own = { ...row, user_id: userId };
+      return client.from(table).upsert(own, { onConflict: `user_id,${column}` }).select();
     },
 
     async update(table: UserTable, id: string, changes: Row): Promise<Row> {

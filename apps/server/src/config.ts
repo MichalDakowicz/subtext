@@ -14,6 +14,7 @@ const EnvSchema = z.object({
   SUPABASE_PUBLIC_URL: optionalUrl,
   SUPABASE_ANON_KEY: z.string().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
+  VAULT_MASTER_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
   REGISTRATION_MODE: RegistrationModeSchema.default('invite'),
   INVITE_CODE: z.string().default(''),
   // The same path from src/ and from dist/.
@@ -29,12 +30,14 @@ export interface ServerConfig {
   readonly supabasePublicUrl: string;
   readonly supabaseAnonKey: string;
   readonly supabaseServiceRoleKey: string;
+  /** 32 bytes. Encrypts the keys users store. */
+  readonly vaultMasterKey: Buffer;
   readonly registrationMode: z.infer<typeof RegistrationModeSchema>;
   readonly inviteCode: string;
   readonly webDistDir: string;
 }
 
-/** Throws on a malformed value or a guessable invite code, so that the deploy stops and the version before stays live. */
+/** Throws on a malformed value, a missing master key or a guessable invite code, so that the deploy stops and the version before stays live. */
 export function loadConfig(env: Readonly<Record<string, string | undefined>> = process.env): ServerConfig {
   const filled = Object.fromEntries(
     Object.keys(EnvSchema.shape).map((name) => [name, env[name]?.trim() || undefined]),
@@ -58,6 +61,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>> = p
     supabasePublicUrl: values.SUPABASE_PUBLIC_URL || values.SUPABASE_URL,
     supabaseAnonKey: values.SUPABASE_ANON_KEY,
     supabaseServiceRoleKey: values.SUPABASE_SERVICE_ROLE_KEY,
+    vaultMasterKey: Buffer.from(values.VAULT_MASTER_KEY, 'hex'),
     registrationMode: values.REGISTRATION_MODE,
     inviteCode: values.INVITE_CODE,
     webDistDir: values.WEB_DIST_DIR,

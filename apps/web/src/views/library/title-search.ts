@@ -1,0 +1,51 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Api } from '../../api/client';
+import { errorMessage } from '../../lib/useAction';
+import type { TitleDraft } from './titles';
+
+/** Whether titles can be searched on TMDB, or why not. `settings`: the way out is on the Settings page. */
+export type TitleSearch = 'loading' | 'ready' | { off: string; settings: boolean };
+
+/** Whether this title shows the search now. Its fields are hidden then and must not be saved. */
+export const isSearching = (draft: TitleDraft, search: TitleSearch) => search === 'ready' && (draft.searching ?? true);
+
+export function useTitleSearch(api: Api): TitleSearch {
+  const [search, setSearch] = useState<TitleSearch>('loading');
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    const turn = ++latest.current;
+    let next: TitleSearch;
+    try {
+      const { keys } = await api.listKeys();
+      const key = keys.find(({ provider }) => provider === 'tmdb');
+      if (key?.configured) next = 'ready';
+      else if (key?.unreadable) next = { off: 'Enter your TMDB key again to search for titles', settings: true };
+      else next = { off: 'Add a TMDB key to search for titles', settings: true };
+    } catch (error) {
+      next = { off: `Title search is not available. ${errorMessage(error)}`, settings: false };
+    }
+    if (turn === latest.current) setSearch(next);
+  }, [api]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // The key is entered in another tab or window. Whoever comes back finds the search without closing the dialog.
+  const ready = search === 'ready';
+  useEffect(() => {
+    if (ready) return;
+    const reload = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', reload);
+    window.addEventListener('focus', reload);
+    return () => {
+      document.removeEventListener('visibilitychange', reload);
+      window.removeEventListener('focus', reload);
+    };
+  }, [load, ready]);
+
+  return search;
+}

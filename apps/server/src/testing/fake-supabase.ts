@@ -13,6 +13,7 @@ export function testConfig(env: Record<string, string> = {}): ServerConfig {
     SUPABASE_PUBLIC_URL: 'https://public.supabase.test',
     SUPABASE_ANON_KEY: 'anon-key',
     SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+    VAULT_MASTER_KEY: 'ab'.repeat(32),
     INVITE_CODE: 'let-me-in-please',
     WEB_DIST_DIR: '/does-not-exist',
     ...env,
@@ -25,6 +26,7 @@ export interface SupabaseCall {
   readonly query: URLSearchParams;
   readonly authorization: string | null;
   readonly body: unknown;
+  readonly init: RequestInit;
 }
 
 type Answer = { status?: number; body?: unknown } | Error;
@@ -49,6 +51,7 @@ export function fakeSupabase(answers: Record<string, Answer> = {}): SupabaseCall
       query: url.searchParams,
       authorization,
       body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+      init,
     });
     const answer = answers[route] ?? new Error(`no answer prepared for ${route}`);
     if (answer instanceof Error) {

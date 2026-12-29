@@ -5,11 +5,14 @@ import { Banner } from '../../components/Banner';
 import { ChevronDownIcon, PlusIcon } from '../../components/Icons';
 import { Modal } from '../../components/Modal';
 import { useAction } from '../../lib/useAction';
+import { TitleEntry, TitleSearchNote } from './TitleEntry';
 import { TitleFields } from './TitleFields';
-import { draftFrom, moveTitle, parseDraft, sortByWatchOrder, typeLabel, type TitleDraft } from './titles';
+import { isSearching, type TitleSearch } from './title-search';
+import { draftFrom, moveTitle, NOT_PICKED, parseDraft, sortByWatchOrder, typeLabel, type TitleDraft } from './titles';
 
 export interface ManageTitlesModalProps {
   api: Api;
+  search: TitleSearch;
   space: SpaceSummary;
   onClose: () => void;
   /** Called after every change the server has taken. */
@@ -22,7 +25,7 @@ type Panel =
   | { kind: 'edit'; title: SpaceTitle }
   | { kind: 'remove'; title: SpaceTitle };
 
-export function ManageTitlesModal({ api, space, onClose, onChange }: ManageTitlesModalProps) {
+export function ManageTitlesModal({ api, search, space, onClose, onChange }: ManageTitlesModalProps) {
   const [panel, setPanel] = useState<Panel>({ kind: 'list' });
   const [draft, setDraft] = useState<TitleDraft>(draftFrom);
   const { busy, error, setError, run } = useAction();
@@ -61,6 +64,7 @@ export function ManageTitlesModal({ api, space, onClose, onChange }: ManageTitle
   function save(event: FormEvent) {
     event.preventDefault();
     const previous = panel.kind === 'edit' ? panel.title : undefined;
+    if (!previous && isSearching(draft, search)) return setError(NOT_PICKED);
     const parsed = parseDraft(draft, previous);
     if ('error' in parsed) return setError(parsed.error);
     void run(async () => {
@@ -187,12 +191,23 @@ export function ManageTitlesModal({ api, space, onClose, onChange }: ManageTitle
           </div>
         ) : (
           <form className="form" onSubmit={save} noValidate>
-            <TitleFields
-              draft={draft}
-              onChange={setDraft}
-              autoFocus
-              previous={panel.kind === 'edit' ? panel.title : undefined}
-            />
+            {panel.kind === 'edit' ? (
+              <TitleFields draft={draft} onChange={setDraft} autoFocus previous={panel.title} />
+            ) : (
+              <>
+                <TitleEntry
+                  api={api}
+                  search={search}
+                  draft={draft}
+                  onChange={(next) => {
+                    setError(null);
+                    setDraft(next);
+                  }}
+                  autoFocus
+                />
+                <TitleSearchNote search={search} />
+              </>
+            )}
             {error ? <Banner message={error} /> : null}
             <div className="form-actions">
               {back}

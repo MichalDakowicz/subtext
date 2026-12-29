@@ -37,3 +37,12 @@ export function createUserClient(config: ServerConfig, accessToken: string): Sup
 export function createServiceClient(config: ServerConfig): SupabaseClient {
   return connect(config, config.supabaseServiceRoleKey);
 }
+
+/**
+ * What to throw for a failed query. The client answers with a plain object, and Hono would log nothing of that.
+ * `details` is left out on purpose: it can hold the whole row.
+ */
+export function databaseError({ error, status }: { error: unknown; status: number }): Error {
+  const { message, code } = error as { message?: string; code?: string };
+  return Object.assign(new Error(`database status ${status}: ${message}`), { code });
+}

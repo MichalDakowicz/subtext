@@ -296,6 +296,78 @@
   min-width: 0;
 }
 
+/* Both take the gap between the fields from the dialog. */
+.title-entry,
+.title-search {
+  display: contents;
+}
+
+.title-search [role='status']:empty {
+  display: none;
+}
+
+/* Chrome draws it blue. */
+.title-search input::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
+.title-search-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.title-search-link {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.title-search-link:hover {
+  color: var(--text-primary);
+}
+
+.title-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+}
+
+.title-results li:not(:first-child) {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.title-results button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 48px;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.title-results button:hover {
+  background-color: var(--surface-3);
+}
+
+.title-results button:focus-visible {
+  outline-offset: -2px;
+}
+
+.title-result-name {
+  font-size: var(--text-base);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
 .title-block {
   display: flex;
   flex-direction: column;
@@ -409,6 +481,12 @@
 
   .space-card-popover button {
     min-height: 44px;
+  }
+
+  /* A finger-sized target that takes no more room. */
+  .title-entry .auth-link-btn {
+    min-height: 44px;
+    margin-block: -12px;
   }
 
   .manage-list li {
