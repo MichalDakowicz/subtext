@@ -70,7 +70,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const [filter, setFilter] = useState<SubtextFilter>('all');
   const scroll = useRef(new Map<string, number>());
   const [confidence, setConfidence] = useState<Confidence | null>(null);
-  const [allLabels, setAllLabels] = useState(false);
+  const [allLabels, setAllLabels] = useState(true);
   /** As it was when the form opened: a refresh behind it changes nothing in it. */
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const addNote = useRef<HTMLButtonElement>(null);
@@ -352,6 +352,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                 onEdit={setEditing}
                 confidence={confidence}
                 allLabels={allLabels}
+                marker={JSON.stringify(shown.graph.progress)}
               />
             </div>
             {stale && !error ? (

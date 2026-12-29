@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ReactFlow, useReactFlow, ViewportPortal } from '@xyflow/react';
+import { ReactFlow, useReactFlow, useViewportStore } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import { CanvasHint } from './CanvasHint';
+import { NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
 import { GraphEdge, type RoutedEdge } from './GraphEdge';
 import { GraphNodeCard, type CardNode } from './GraphNodeCard';
 import {
-  canvasEntities,
   isInterpretation,
-  LANES,
   otherEnd,
   pairRelations,
+  relationsOf,
   type CanvasEdge,
   type CanvasEntity,
   type CanvasFact,
   type TitleOrder,
 } from './graph';
-import { LANE_STEP, layoutGraph, NODE_HEIGHT, NODE_WIDTH, type Point } from './layout';
-import { routeEdge, separateLabels } from './routing';
-import { cardCentre, HEADER_HEIGHT, INSPECTOR_SPACE, motionDuration, openingViewport } from './viewport';
+import { arrange, withMoved } from './layout';
+import { OverviewMap } from './OverviewMap';
+import { routeEdges } from './routing';
+import { densestPart, FAR_ZOOM, frame, INSPECTOR_SPACE, isInView, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
 import './canvas.css';
 
 const nodeTypes = { card: GraphNodeCard };
@@ -32,10 +33,12 @@ export interface GraphCanvasProps {
   onSelect: (id: string | null, fromKeyboard?: boolean) => void;
   /** A card was dragged; the caller saves the position. */
   onMove?: (id: string, position: Point) => void;
-  /** Bumped by the caller to bring the selected card to the middle. */
+  /** Bumped by the caller to bring the selected card into view with what it is linked to. */
   focusRequest?: number;
-  /** The node the canvas opens on, instead of the overview. */
+  /** The node the canvas opens on, instead of the best connected one. */
   openAt?: string | null;
+  /** How far the user has watched. When it changes, the canvas goes to the cards that came with it. */
+  marker?: string;
   /** Prepare mode: an interpretive link steps back like an interpretive card. */
   dimInterpretations?: boolean;
   /** Cards and lines marked otherwise step back; nothing moves. */
@@ -55,84 +58,88 @@ export function GraphCanvas({
   onMove,
   focusRequest = 0,
   openAt = null,
+  marker = '',
   dimInterpretations = false,
   confidence = null,
-  allLabels = false,
+  allLabels = true,
 }: GraphCanvasProps) {
   const flow = useReactFlow<CardNode, RoutedEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const shown = useMemo(() => canvasEntities(entities), [entities]);
   const relations = useMemo(() => pairRelations(entities, edges, titleOrder), [entities, edges, titleOrder]);
-  const layout = useMemo(() => layoutGraph(entities, relations), [entities, relations]);
+  // The picture on screen is the start of the next one: what is there stays where it is.
+  const [picture, setPicture] = useState(() => ({ entities, relations, placed: arrange(entities, relations, titleOrder) }));
+  let { placed } = picture;
+  if (picture.entities !== entities || picture.relations !== relations) {
+    placed = arrange(entities, relations, titleOrder, picture.placed);
+    setPicture({ entities, relations, placed });
+  }
 
-  // Drags on top of the layout they were made on; new data starts from its own layout again.
-  const [drag, setDrag] = useState<{ base: Map<string, Point>; moved: Map<string, Point> } | null>(null);
-  const positions = useMemo(
-    () => (drag?.base === layout ? new Map([...layout, ...drag.moved]) : layout),
-    [layout, drag],
+  const saved = useMemo(
+    () =>
+      new Map(
+        entities.flatMap(({ id, positionX, positionY }) =>
+          positionX === null || positionY === null ? [] : [[id, { x: positionX, y: positionY }] as const],
+        ),
+      ),
+    [entities],
   );
+  const settled = useMemo(() => withMoved(placed, saved), [placed, saved]);
+  const settledRoutes = useMemo(() => routeEdges(relations, settled), [relations, settled]);
+
+  // A drag on top of the data it was made on. Until it ends only the cards that move get new lines.
+  const [drag, setDrag] = useState<{ base: typeof entities; id: string; to: Point } | null>(null);
+  const { positions, routes } = useMemo(() => {
+    if (drag?.base !== entities) return { positions: settled, routes: settledRoutes };
+    const rest = withMoved(placed, saved, false);
+    const moving = withMoved(placed, new Map([...saved, [drag.id, drag.to]]), false);
+    const moves = (id: string) => moving.get(id)!.x !== rest.get(id)!.x || moving.get(id)!.y !== rest.get(id)!.y;
+    const at = new Map([...settled].map(([id, point]) => [id, moves(id) ? moving.get(id)! : point]));
+    const touched = relations.filter(({ edge }) => [edge.fromEntityId, edge.toEntityId].some((id) => at.get(id) !== settled.get(id)));
+    return { positions: at, routes: new Map([...settledRoutes, ...routeEdges(touched, at)]) };
+  }, [drag, entities, placed, saved, settled, settledRoutes, relations]);
 
   const activeId = hoveredId ?? selectedId;
   const active = activeId !== null && positions.has(activeId) ? activeId : null;
-  const lit = useMemo(() => {
-    if (active === null) return null;
-    const ids = new Set([active]);
-    for (const { edge } of relations) {
-      if (edge.fromEntityId === active || edge.toEntityId === active) ids.add(otherEnd(edge, active));
-    }
-    return ids;
-  }, [active, relations]);
+  const lit = useMemo(
+    () => (active === null ? null : new Set([active, ...relationsOf(relations, active).map(({ edge }) => otherEnd(edge, active))])),
+    [active, relations],
+  );
 
-  const nodes: CardNode[] = [...shown]
-    // Tab order follows the picture: lane by lane, top to bottom.
-    .sort((a, b) => positions.get(a.id)!.x - positions.get(b.id)!.x || positions.get(a.id)!.y - positions.get(b.id)!.y)
-    .map((entity) => {
-      const interpretation = isInterpretation(facts, entity.id);
-      const off = confidence !== null && interpretation !== (confidence === 'interpretation');
-      return {
-        id: entity.id,
-        type: 'card',
-        position: positions.get(entity.id)!,
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-        // Fixed size: without it React Flow refuses to drag controlled nodes it has not measured itself.
-        measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
-        data: {
-          entity,
-          interpretation,
-          selected: entity.id === selectedId,
-          dimmed: lit !== null ? !lit.has(entity.id) : off,
-          onSelect,
-          onFocusChange: (id) => {
-            setHoveredId(id);
-            if (id !== null) reveal(id);
-          },
+  const byId = useMemo(
+    () => new Map(entities.map((entity) => [entity.id, { entity, interpretation: isInterpretation(facts, entity.id) }])),
+    [entities, facts],
+  );
+  // The order of the layout is the tab order: the best connected card, then what is linked to it.
+  const nodes: CardNode[] = [...positions].map(([id, position]) => {
+    const { entity, interpretation } = byId.get(id)!;
+    const off = confidence !== null && interpretation !== (confidence === 'interpretation');
+    return {
+      id,
+      type: 'card',
+      position,
+      width: NODE_WIDTH,
+      height: NODE_HEIGHT,
+      // Fixed size: without it React Flow refuses to drag controlled nodes it has not measured itself.
+      measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
+      data: {
+        entity,
+        interpretation,
+        selected: id === selectedId,
+        dimmed: lit !== null ? !lit.has(id) : off,
+        onSelect,
+        onFocusChange: (focused) => {
+          setHoveredId(focused);
+          if (focused !== null) reveal(focused);
         },
-      };
-    });
+      },
+    };
+  });
 
-  const routes = useMemo(() => {
-    const cards = [...positions.values()];
-    return relations.map(({ edge }) => ({
-      edge,
-      route: routeEdge(positions.get(edge.fromEntityId)!, positions.get(edge.toEntityId)!, cards),
-    }));
-  }, [relations, positions]);
-
-  // Only the active node's edges are labelled, each beside the card at the far end.
-  const pills = useMemo(() => {
-    const wanted = new Map<string, Point>();
-    for (const { edge, route } of routes) {
-      if (edge.fromEntityId === active) wanted.set(edge.id, route.labels[1]);
-      else if (edge.toEntityId === active || allLabels) wanted.set(edge.id, route.labels[0]);
-    }
-    return separateLabels(wanted);
-  }, [routes, active, allLabels]);
-
-  const flowEdges: RoutedEdge[] = routes.map(({ edge, route }) => {
+  const flowEdges: RoutedEdge[] = relations.map(({ edge }) => {
     const isLit = edge.fromEntityId === active || edge.toEntityId === active;
+    const interpretation = edge.confidence === 'interpretation';
     return {
       id: edge.id,
       type: 'routed',
@@ -140,64 +147,100 @@ export function GraphCanvas({
       target: edge.toEntityId,
       zIndex: isLit ? 1 : 0,
       data: {
-        path: route.path,
+        route: routes.get(edge.id)!,
         label: edge.label,
-        pill: pills.get(edge.id) ?? null,
+        interpretation,
+        labelled: isLit || (allLabels && routes.get(edge.id)!.free),
         lit: isLit,
         dimmed:
           active !== null
             ? !isLit
-            : (confidence !== null && edge.confidence !== confidence) ||
-              (dimInterpretations && edge.confidence === 'interpretation'),
+            : (confidence !== null && edge.confidence !== confidence) || (dimInterpretations && interpretation),
       },
     };
   });
 
+  function linkedTo(id: string): Point[] {
+    return relationsOf(relations, id).map(({ edge }) => positions.get(otherEnd(edge, id))!);
+  }
+
+  /** The part of the canvas the inspector leaves free. */
+  function roomBeside(inspector: boolean): Size | null {
+    const box = wrapper.current?.getBoundingClientRect();
+    return box ? { width: box.width - (inspector ? INSPECTOR_SPACE : 0), height: box.height } : null;
+  }
+
+  function opening(room: Size) {
+    const all = [...positions];
+    const [main, at] = all.reduce((best, card) => (linkedTo(card[0]).length > linkedTo(best[0]).length ? card : best));
+    return openingViewport(room, at, linkedTo(main), [...positions.values()]);
+  }
+
   /** Pans just enough to bring a card out from under the frame or the inspector. */
   function reveal(id: string) {
     const point = positions.get(id);
-    const box = wrapper.current?.getBoundingClientRect();
-    if (!point || !box) return;
+    const room = roomBeside(selectedId !== null);
+    if (!point || !room) return;
     const { x, y, zoom } = flow.getViewport();
     const margin = 16;
-    const shift = (start: number, size: number, room: number) =>
-      start < margin ? margin - start : start + size > room - margin ? room - margin - size - start : 0;
-    const dx = shift(point.x * zoom + x, NODE_WIDTH * zoom, box.width - (selectedId ? INSPECTOR_SPACE : 0));
-    const dy = shift(point.y * zoom + y, NODE_HEIGHT * zoom, box.height);
+    const shift = (start: number, size: number, space: number) =>
+      start < margin ? margin - start : start + size > space - margin ? space - margin - size - start : 0;
+    const dx = shift(point.x * zoom + x, NODE_WIDTH * zoom, room.width);
+    const dy = shift(point.y * zoom + y, NODE_HEIGHT * zoom, room.height);
     if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: motionDuration() });
   }
 
-  const revealRef = useRef(reveal);
+  function focus() {
+    const point = selectedId === null ? undefined : positions.get(selectedId);
+    const room = roomBeside(true);
+    if (point && room) void flow.setViewport(frame(room, point, linkedTo(selectedId!)), { duration: motionDuration() });
+  }
+
+  /** After a step: to the cards that came, unless they can be seen already, and never to an empty place. */
+  function follow(before: ReadonlySet<string>) {
+    const room = roomBeside(selectedId !== null);
+    if (!room) return;
+    const view = flow.getViewport();
+    const seen = (card: Point) => isInView(view, room, card);
+    const fresh = [...positions].filter(([id]) => !before.has(id));
+    if (fresh.length > 0 && !fresh.every(([, card]) => seen(card))) {
+      const part = densestPart(room, fresh.map(([, card]) => card));
+      const linked = fresh.filter(([, card]) => part.includes(card)).flatMap(([id]) => linkedTo(id));
+      const both = frame(room, part[0]!, [...part, ...linked], undefined, 0);
+      void flow.setViewport(both.zoom > 0 ? both : frame(room, part[0]!, part), { duration: motionDuration() });
+    } else if (![...positions.values()].some(seen)) {
+      void flow.setViewport(opening(room), { duration: motionDuration() });
+    }
+  }
+
+  const act = useRef({ reveal, focus, follow });
   useEffect(() => {
-    revealRef.current = reveal;
+    act.current = { reveal, focus, follow };
   });
   useEffect(() => {
-    if (selectedId !== null) revealRef.current(selectedId);
+    if (selectedId !== null) act.current.reveal(selectedId);
   }, [selectedId]);
-
-  const positionsRef = useRef(positions);
   useEffect(() => {
-    positionsRef.current = positions;
-  }, [positions]);
-  useEffect(() => {
-    const point = selectedId === null ? undefined : positionsRef.current.get(selectedId);
-    if (!focusRequest || !point) return;
-    const centre = cardCentre(point);
-    void flow.setCenter(centre.x + INSPECTOR_SPACE / 2, centre.y, { zoom: 1, duration: motionDuration() });
-    // Runs only when asked, not on every selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (focusRequest) act.current.focus();
   }, [focusRequest]);
 
-  const headerY = Math.min(0, ...[...positions.values()].map((p) => p.y)) - HEADER_HEIGHT;
+  const last = useRef({ marker, ids: new Set(positions.keys()) });
+  useEffect(() => {
+    const { current } = last;
+    last.current = { marker, ids: new Set(placed.keys()) };
+    if (current.marker !== marker) act.current.follow(current.ids);
+  }, [marker, placed]);
+
+  const far = useViewportStore((state) => state.transform[2] < FAR_ZOOM);
 
   return (
-    <div className="canvas-graph" ref={wrapper}>
+    <div className={`canvas-graph${far ? ' canvas-graph--far' : ''}`} ref={wrapper}>
       <ReactFlow<CardNode, RoutedEdge>
         nodes={nodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        minZoom={0.2}
+        minZoom={MIN_ZOOM}
         maxZoom={1.5}
         panOnScroll
         nodeDragThreshold={4}
@@ -207,32 +250,17 @@ export function GraphCanvas({
         elementsSelectable={false}
         disableKeyboardA11y
         onInit={(instance) => {
-          const box = wrapper.current?.getBoundingClientRect();
           const point = openAt ? positions.get(openAt) : undefined;
-          if (point) {
-            const centre = cardCentre(point);
-            void instance.setCenter(centre.x + INSPECTOR_SPACE / 2, centre.y, { zoom: 1 });
-          } else if (box) void instance.setViewport(openingViewport(box.width, box.height, positions.values()));
+          const room = roomBeside(point !== undefined);
+          if (room) void instance.setViewport(point ? frame(room, point, linkedTo(openAt!)) : opening(room));
         }}
         onPaneClick={() => onSelect(null)}
         onNodeMouseEnter={(_, node) => setHoveredId(node.id)}
         onNodeMouseLeave={() => setHoveredId(null)}
-        onNodeDrag={(_, node) =>
-          setDrag((previous) => ({
-            base: layout,
-            moved: new Map(previous?.base === layout ? previous.moved : []).set(node.id, node.position),
-          }))
-        }
+        onNodeDrag={(_, node) => setDrag({ base: entities, id: node.id, to: node.position })}
         onNodeDragStop={(_, node) => onMove?.(node.id, node.position)}
       >
-        <ViewportPortal>
-          {LANES.map((lane, index) => (
-            <div key={lane.id} className="canvas-lane" style={{ left: index * LANE_STEP, top: headerY, width: NODE_WIDTH }}>
-              <span>{lane.label}</span>
-              <span className="mono">{shown.filter((entity) => entity.lane === lane.id).length}</span>
-            </div>
-          ))}
-        </ViewportPortal>
+        <OverviewMap cards={positions} />
       </ReactFlow>
       {selectedId === null && hoveredId === null ? <CanvasHint cards={positions} /> : null}
     </div>

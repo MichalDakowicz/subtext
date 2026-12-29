@@ -9,7 +9,7 @@ const LANE_ICONS = {
 
 /** Actor photo for characters (initials without one), lane icon for everything else. */
 export function Portrait({ entity, large = false }: { entity: CanvasEntity; large?: boolean }) {
-  const className = `canvas-portrait${large ? ' canvas-portrait--large' : ''}`;
+  const className = `canvas-portrait canvas-portrait--${entity.lane}${large ? ' canvas-portrait--large' : ''}`;
   if (entity.kind === 'character' && entity.actorProfilePath) {
     return (
       <img

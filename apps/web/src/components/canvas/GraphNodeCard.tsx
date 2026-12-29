@@ -18,6 +18,7 @@ export function GraphNodeCard({ data }: NodeProps<CardNode>) {
   const { entity, interpretation, selected, dimmed } = data;
   const className = [
     'canvas-card',
+    `canvas-card--${entity.lane}`,
     interpretation ? 'canvas-card--interpretation' : '',
     selected ? 'canvas-card--selected' : '',
     dimmed ? 'canvas-card--dimmed' : '',
