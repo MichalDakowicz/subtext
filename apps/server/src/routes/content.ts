@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  DeleteBeatRequestSchema,
   DeleteEntityRequestSchema,
   NewBeatSchema,
   NewEdgeSchema,
@@ -23,6 +24,7 @@ import {
   type GraphResponse,
   type ProgressResponse,
   type SavedResponse,
+  type SpaceDetail,
   type SpaceVersionResponse,
   type TimelineResponse,
   type VisibleEdge,
@@ -102,24 +104,25 @@ const toCast = ({ progress, locked, entities }: VisibleSpace): CastResponse => (
 
 type Fields = Readonly<Record<string, unknown>>;
 
-/**
- * Some fields of a visible record can hold something hidden, and are shown differently from how they are stored.
- * Sent back as shown, they stay as stored. Changed, they would destroy what is hidden, so that needs a yes.
- */
-function keepHidden(changes: Fields, stored: Fields, shown: Fields, groups: string[][], confirmed = false): Fields {
-  const kept = { ...changes };
-  for (const fields of groups) {
-    const isHidden = fields.some((field) => stored[field] !== shown[field]);
-    if (!isHidden || changes[fields[0]!] === undefined) {
-      continue;
-    }
-    if (fields.every((field) => changes[field] === shown[field])) {
-      fields.forEach((field) => delete kept[field]);
-    } else if (!confirmed) {
-      throw new ConfirmHiddenError();
-    }
+const DEBUT = ['debutTitleId', 'debutSeason', 'debutEpisode'] as const;
+const SOURCE = ['sourceTitleId', 'sourceSeason', 'sourceEpisode'] as const;
+const EPISODE = ['titleId', 'season', 'episode'] as const;
+type Place = typeof DEBUT | typeof SOURCE | typeof EPISODE;
+
+const isSamePlace = (a: Fields, b: Fields, place: Place) => place.every((field) => a[field] === b[field]);
+
+/** Does the edit put the record somewhere else? Then it has to be a place that exists. An old one is not checked again. */
+function movesTo(space: SpaceDetail, changes: Fields, shown: Fields, place: Place): boolean {
+  const [title, season, episode] = place;
+  if (changes[title] === undefined || isSamePlace(changes, shown, place)) {
+    return false;
   }
-  return kept;
+  checkTag(space, changes[title] as string, changes[season] as number, changes[episode] as number);
+  return true;
+}
+
+function without(fields: Fields, names: readonly string[]): Fields {
+  return Object.fromEntries(Object.entries(fields).filter(([name]) => !names.includes(name)));
 }
 
 const insert = (table: Change['table'], id: string, values: Fields): Change => ({
@@ -145,9 +148,10 @@ function sessionEnd(accessToken: string): number {
 export function contentRoutes(config: ServerConfig) {
   const routes = new Hono<AuthEnv>();
   const dbOf = (c: Context<AuthEnv>) => createUserClient(config, c.var.user.accessToken);
-  const load = (c: Context<AuthEnv>) => loadVisibleSpace(dbOf(c), idParam(c, 'id'));
+  const load = (c: Context<AuthEnv>) =>
+    loadVisibleSpace(dbOf(c), { userId: c.var.user.userId, spaceId: idParam(c, 'id') });
   const change = (c: Context<AuthEnv>, spaceId: string, plan: (before: Before) => Change[]) =>
-    changeSpace(dbOf(c), spaceId, plan);
+    changeSpace(dbOf(c), { userId: c.var.user.userId, spaceId }, plan);
 
   // An answer from before the marker went back must not come out of a cache.
   routes.use('/:id/*', async (c, next) => {
@@ -225,13 +229,24 @@ export function contentRoutes(config: ServerConfig) {
     const { confirmHidden, ...fields } = await readBody(c, UpdateEntityRequestSchema);
     const after = await change(c, spaceId, ({ content, visible }) => {
       const shown = findVisible(visible.entities, id);
-      if (fields.debutTitleId !== undefined) {
-        checkTag(content.space, fields.debutTitleId, fields.debutSeason!, fields.debutEpisode!);
-      }
       const stored = content.entities.find((entity) => entity.id === id)!;
-      const groups = [['debutTitleId', 'debutSeason', 'debutEpisode'], ['subtitle'], ['department']];
-      const kept = keepHidden(fields, stored, shown, groups, confirmHidden);
-      return update('entities', id, fields.kind ? { ...kept, lane: LANE_OF[fields.kind] } : kept);
+      const isMoved = movesTo(content.space, fields, shown, DEBUT);
+      const changes: Fields = fields.kind ? { ...fields, lane: LANE_OF[fields.kind] } : fields;
+      if (isSamePlace(stored, shown, DEBUT)) {
+        return update('entities', id, changes);
+      }
+      // The real debut is still ahead, and the stored subtitle and department belong to it.
+      if (isMoved) {
+        if (!confirmHidden) {
+          throw new ConfirmHiddenError();
+        }
+        return update('entities', id, { subtitle: null, department: null, ...changes });
+      }
+      if (fields.subtitle || fields.department) {
+        return fail(400, 'Subtitle and department cannot be changed at your current progress. Add a fact instead.');
+      }
+      // Sent back as shown: they stay as stored.
+      return update('entities', id, without(changes, [...DEBUT, 'subtitle', 'department']));
     });
     return c.json<EntityResponse>({ entity: withId(after.entities, id) });
   });
@@ -244,9 +259,7 @@ export function contentRoutes(config: ServerConfig) {
       const stored = content.entities.find((entity) => entity.id === id)!;
       const isShown = new Set([...visible.facts, ...visible.edges].map((row) => row.id));
       const hiddenGoesToo =
-        stored.debutTitleId !== shown.debutTitleId ||
-        stored.debutSeason !== shown.debutSeason ||
-        stored.debutEpisode !== shown.debutEpisode ||
+        !isSamePlace(stored, shown, DEBUT) ||
         content.facts.some((fact) => fact.entityId === id && !isShown.has(fact.id)) ||
         content.edges.some((edge) => [edge.fromEntityId, edge.toEntityId].includes(id) && !isShown.has(edge.id));
       if (hiddenGoesToo && !confirmHidden) {
@@ -273,10 +286,7 @@ export function contentRoutes(config: ServerConfig) {
     const [spaceId, id] = [idParam(c, 'id'), idParam(c, 'factId')];
     const fields = await readBody(c, UpdateFactRequestSchema);
     const after = await change(c, spaceId, ({ content, visible }) => {
-      findVisible(visible.facts, id);
-      if (fields.sourceTitleId !== undefined) {
-        checkTag(content.space, fields.sourceTitleId, fields.sourceSeason!, fields.sourceEpisode!);
-      }
+      movesTo(content.space, fields, findVisible(visible.facts, id), SOURCE);
       return update('entity_facts', id, fields);
     });
     return c.json<FactResponse>({ fact: withId(after.facts, id) });
@@ -307,10 +317,7 @@ export function contentRoutes(config: ServerConfig) {
     const [spaceId, id] = [idParam(c, 'id'), idParam(c, 'edgeId')];
     const fields = await readBody(c, UpdateEdgeRequestSchema);
     const after = await change(c, spaceId, ({ content, visible }) => {
-      findVisible(visible.edges, id);
-      if (fields.sourceTitleId !== undefined) {
-        checkTag(content.space, fields.sourceTitleId, fields.sourceSeason!, fields.sourceEpisode!);
-      }
+      movesTo(content.space, fields, findVisible(visible.edges, id), SOURCE);
       return update('edges', id, fields);
     });
     return c.json<EdgeResponse>({ edge: withId(after.edges, id) });
@@ -346,31 +353,40 @@ export function contentRoutes(config: ServerConfig) {
     const { confirmHidden, ...fields } = await readBody(c, UpdateBeatRequestSchema);
     const after = await change(c, spaceId, ({ content, visible }) => {
       const shown = findVisible(visible.beats, id);
-      if (fields.titleId !== undefined) {
-        checkTag(content.space, fields.titleId, fields.season!, fields.episode!);
-      }
+      movesTo(content.space, fields, shown, EPISODE);
       fields.linkedEntityIds?.forEach((entityId) => findVisible(visible.entities, entityId));
       if (fields.causeBeatId) {
         findVisible(visible.beats, fields.causeBeatId);
       }
       const stored = content.beats.find((beat) => beat.id === id)!;
-      const kept = keepHidden(fields, stored, shown, [['causeBeatId']], confirmHidden);
+      const hidesCause = stored.causeBeatId !== shown.causeBeatId;
+      if (hidesCause && fields.causeBeatId && !confirmHidden) {
+        throw new ConfirmHiddenError();
+      }
+      // A hidden cause is shown as null. Sent back like that, it stays.
+      const changes = hidesCause && !fields.causeBeatId ? without(fields, ['causeBeatId']) : fields;
       if (!fields.linkedEntityIds) {
-        return update('timeline_beats', id, kept);
+        return update('timeline_beats', id, changes);
       }
       const hidden = stored.linkedEntityIds.filter(
         (entityId) => !withId(visible.entities, entityId) && withId(content.entities, entityId),
       );
-      return update('timeline_beats', id, { ...kept, linkedEntityIds: [...fields.linkedEntityIds, ...hidden] });
+      return update('timeline_beats', id, { ...changes, linkedEntityIds: [...fields.linkedEntityIds, ...hidden] });
     });
     return c.json<BeatResponse>({ beat: withId(after.beats, id) });
   });
 
   routes.delete('/:id/beats/:beatId', async (c) => {
     const [spaceId, id] = [idParam(c, 'id'), idParam(c, 'beatId')];
-    await change(c, spaceId, ({ visible }) => [
-      { table: 'timeline_beats', action: 'delete', id: findVisible(visible.beats, id).id },
-    ]);
+    const { confirmHidden } = await readBody(c, DeleteBeatRequestSchema);
+    await change(c, spaceId, ({ content, visible }) => {
+      findVisible(visible.beats, id);
+      const isHiddenCause = content.beats.some((beat) => beat.causeBeatId === id && !withId(visible.beats, beat.id));
+      if (isHiddenCause && !confirmHidden) {
+        throw new ConfirmHiddenError();
+      }
+      return [{ table: 'timeline_beats', action: 'delete', id }];
+    });
     return c.json<DeletedResponse>({ deleted: true });
   });
 

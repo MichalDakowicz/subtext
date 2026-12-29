@@ -94,6 +94,11 @@ export function isFactVisible(
     return false;
   }
 
+  // A special: nobody knows when it is seen, so it waits until the whole series is.
+  if (tag.sourceSeason === 0 && tag.sourceEpisode > 0 && progress.status !== 'watched') {
+    return false;
+  }
+
   const limit = progressToNumericCoord(progress);
   return compareNumericCoords([tag.sourceSeason, tag.sourceEpisode], limit) <= 0;
 }

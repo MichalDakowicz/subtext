@@ -4,10 +4,12 @@ import { fail } from '../http.js';
 import { gateSpace, type SpaceContent, type VisibleSpace } from '../services/spoiler-gate.js';
 import { toSpace, unwrap, type SpaceRow } from './spaces.js';
 
-// Every function takes the client of the signed-in user (createUserClient), like db/spaces.ts.
+// Takes the client of the signed-in user (createUserClient), like db/spaces.ts, or the service role for a verified user.
 
 // A write is planned again when something beside this server's own queue changed the space in between.
 const MAX_ATTEMPTS = 5;
+// Writes of one user in one space, the running one included.
+const MAX_WAITING = 50;
 
 interface EntityRow {
   id: string;
@@ -170,17 +172,25 @@ const toContent = (row: ContentRow): SpaceContent => ({
   })),
 });
 
-async function loadRow(db: SupabaseClient, spaceId: string): Promise<ContentRow> {
-  const row = unwrap<ContentRow | null>(await db.rpc('space_content', { p_space_id: spaceId }));
+/** Whose space it is. The id of the user only counts for the service role, everybody else is who they signed in as. */
+export interface SpaceRef {
+  readonly userId: string;
+  readonly spaceId: string;
+}
+
+async function loadRow(db: SupabaseClient, { userId, spaceId }: SpaceRef): Promise<ContentRow> {
+  const row = unwrap<ContentRow | null>(
+    await db.rpc('space_content', { p_space_id: spaceId, p_user_id: userId }),
+  );
   return row ?? fail(404, 'Space not found');
 }
 
-export async function loadVisibleSpace(db: SupabaseClient, spaceId: string): Promise<VisibleSpace> {
-  return gateSpace(toContent(await loadRow(db, spaceId)));
+export async function loadVisibleSpace(db: SupabaseClient, space: SpaceRef): Promise<VisibleSpace> {
+  return gateSpace(toContent(await loadRow(db, space)));
 }
 
 export interface Change {
-  readonly table: 'viewing_progress' | 'entities' | 'entity_facts' | 'edges' | 'timeline_beats';
+  readonly table: 'viewing_progress' | 'entities' | 'entity_facts' | 'edges' | 'timeline_beats' | 'space_briefings';
   readonly action: 'insert' | 'update' | 'delete';
   readonly id: string;
   /** Fields of the shared contracts. The columns have the same names in snake case. */
@@ -202,19 +212,30 @@ const toColumns = (values: Change['values'] = {}) =>
     ]),
   );
 
-const queues = new Map<string, Promise<unknown>>();
+const queues = new Map<string, { last: Promise<unknown>; waiting: number }>();
 
-/** One write after the other in each space, or many at once would keep outrunning each other until some give up. */
-function inTurn<T>(spaceId: string, work: () => Promise<T>): Promise<T> {
-  const turn = (queues.get(spaceId) ?? Promise.resolve()).then(work, work);
-  const done = () => {
-    if (queues.get(spaceId) === turn) {
-      queues.delete(spaceId);
+/**
+ * One write after the other in each space, or many at once would keep outrunning each other until some give up.
+ * By user as well: somebody who only knows the id of a space must not be able to hold up its owner.
+ */
+async function inTurn<T>({ userId, spaceId }: SpaceRef, work: () => Promise<T>): Promise<T> {
+  const key = `${userId} ${spaceId}`;
+  const queue = queues.get(key) ?? { last: Promise.resolve(), waiting: 0 };
+  if (queue.waiting >= MAX_WAITING) {
+    return fail(503, 'Too many changes at once. Try again in a moment.');
+  }
+  queues.set(key, queue);
+  queue.waiting++;
+  const turn = queue.last.then(work, work);
+  queue.last = turn;
+  try {
+    return await turn;
+  } finally {
+    queue.waiting--;
+    if (queue.waiting === 0) {
+      queues.delete(key);
     }
-  };
-  queues.set(spaceId, turn);
-  turn.then(done, done);
-  return turn;
+  }
 }
 
 /**
@@ -224,19 +245,19 @@ function inTurn<T>(spaceId: string, work: () => Promise<T>): Promise<T> {
  */
 export function changeSpace(
   db: SupabaseClient,
-  spaceId: string,
+  space: SpaceRef,
   plan: (before: Before) => Change[],
 ): Promise<VisibleSpace> {
-  return inTurn(spaceId, () => tryChange(db, spaceId, plan));
+  return inTurn(space, () => tryChange(db, space, plan));
 }
 
 async function tryChange(
   db: SupabaseClient,
-  spaceId: string,
+  space: SpaceRef,
   plan: (before: Before) => Change[],
 ): Promise<VisibleSpace> {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const row = await loadRow(db, spaceId);
+    const row = await loadRow(db, space);
     const content = toContent(row);
     const visible = gateSpace(content);
     const progressIds = new Map(row.viewing_progress.map((marker) => [marker.title_id, marker.id]));
@@ -246,7 +267,8 @@ async function tryChange(
     }
     const after = unwrap<ContentRow | null>(
       await db.rpc('change_space_content', {
-        p_space_id: spaceId,
+        p_space_id: space.spaceId,
+        p_user_id: space.userId,
         p_version: row.updated_at,
         p_changes: changes.map((change) => ({ ...change, values: toColumns(change.values) })),
       }),

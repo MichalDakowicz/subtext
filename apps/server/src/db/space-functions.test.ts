@@ -11,6 +11,8 @@ const FUNCTIONS = [
   'delete_space_title(uuid, uuid)',
   'visible_space_counts()',
 ];
+/** The server also calls these with the service role, for a user it has verified itself. */
+const SERVICE_FUNCTIONS = ['space_content(uuid, uuid)', 'change_space_content(uuid, timestamptz, jsonb, uuid)'];
 
 interface Title {
   id: string;
@@ -69,7 +71,7 @@ async function isAged(spaceId: string): Promise<boolean> {
   return rows[0]!.aged;
 }
 
-describe('0002 space functions', () => {
+describe('space functions', () => {
   it('starts every title at not_started (0, 0), in a new space and when it is added', async () => {
     const space = await createSpace([film, series]);
     const added = await call<{ title: Title; progress: Progress }>('public.add_space_title($1, $2)', [
@@ -137,6 +139,75 @@ describe('0002 space functions', () => {
     expect(await isAged(space.id)).toBe(true);
   });
 
+  it('keeps an entity that also lives in another title, without the texts about the removed one', async () => {
+    const space = await createSpace([film, series, { ...film, title: 'Sequel', watch_order: 2 }]);
+    const [filmId, seriesId, sequelId] = space.space_titles.map((title) => title.id) as [string, string, string];
+    const addEntity = async (name: string, titleId: string, facts: [string, number, number][]) => {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into public.entities (space_id, user_id, dedup_key, kind, lane, name, subtitle, department, debut_title_id, debut_season, debut_episode)
+         values ($1, $2, $3, 'character', 'characters', $3, 'text', 'text', $4, 1, 1) returning id`,
+        [space.id, USER_ID, name, titleId],
+      );
+      for (const fact of facts) {
+        await db.query(
+          `insert into public.entity_facts (entity_id, space_id, user_id, dedup_key, layer, content, confidence, source_title_id, source_season, source_episode)
+           values ($1, $2, $3, gen_random_uuid(), 'on_screen', 'x', 'confirmed', $4, $5, $6)`,
+          [rows[0]!.id, space.id, USER_ID, ...fact],
+        );
+      }
+    };
+    await addEntity('both', filmId, [[sequelId, 1, 1], [seriesId, 0, 1], [seriesId, 1, 10], [seriesId, 1, 9], [filmId, 1, 1]]);
+    await addEntity('film only', filmId, [[filmId, 1, 1]]);
+    await addEntity('from the series', seriesId, [[sequelId, 1, 1]]);
+
+    expect(await deleteTitle(space.id, filmId)).toBe('deleted');
+    const { rows } = await db.query(
+      `select name, subtitle, department, debut_title_id as title, debut_season as season, debut_episode as episode
+       from public.entities where space_id = $1 order by name`,
+      [space.id],
+    );
+    expect(rows).toEqual([
+      // Not the special, which is seen last.
+      { name: 'both', subtitle: null, department: null, title: seriesId, season: 1, episode: 9 },
+      { name: 'from the series', subtitle: 'text', department: 'text', title: seriesId, season: 1, episode: 1 },
+    ]);
+  });
+
+  it.each([
+    ['a new season', { total_seasons: 3 }, [2, 8]],
+    ['a new season only in the counts', { episode_counts: { 1: 10, 2: 8, 3: 1 } }, [2, 8]],
+    ['more episodes', { episode_counts: { 1: 10, 2: 9 } }, [2, 8]],
+    ['more specials', { episode_counts: { 0: 3, 1: 10, 2: 8 } }, [2, 8]],
+    ['another name', { title: 'Other', total_seasons: 2 }, 'watched'],
+    ['fewer episodes', { episode_counts: { 1: 10, 2: 7 } }, 'watched'],
+    ['a number nobody had entered', { episode_counts: { 1: 10 } }, [2, 9998], { total_seasons: 2 }, { total_seasons: 3 }],
+    ['counts for a series nobody knew the length of', { total_seasons: 2, episode_counts: { 1: 10, 2: 8 } }, 'watched', {}],
+    ['a season after one without a count', { total_seasons: 3, episode_counts: { 1: 10, 2: 8, 3: 4 } }, [2, 8], { total_seasons: 2 }],
+  ] as [string, object, 'watched' | [number, number], object?, object?][])(
+    'leaves "watched" at what there was before: %s',
+    async (_case, changes, expected, known = { total_seasons: 2, episode_counts: { 0: 2, 1: 10, 2: 8 } }, more = {}) => {
+      const space = await createSpace([{ ...series, ...known }, film]);
+      await db.query(
+        `update public.viewing_progress p set status = 'watched', season = case t.media_type when 'tv' then 9999 else 1 end,
+           episode = case t.media_type when 'tv' then 9999 else 1 end
+         from public.space_titles t where t.id = p.title_id and p.space_id = $1`,
+        [space.id],
+      );
+      await updateTitle(space.id, space.space_titles.find((title) => title.title === 'Series')!.id, { ...changes, ...more });
+      const { rows } = await db.query<Progress>(
+        `select p.status, p.season, p.episode from public.viewing_progress p join public.space_titles t on t.id = p.title_id
+         where p.space_id = $1 order by t.media_type desc`,
+        [space.id],
+      );
+      expect(rows).toEqual([
+        expected === 'watched'
+          ? { status: 'watched', season: 9999, episode: 9999 }
+          : { status: 'in_progress', season: expected[0], episode: expected[1] },
+        { status: 'watched', season: 1, episode: 1 },
+      ]);
+    },
+  );
+
   it("does nothing to another user's space", async () => {
     const space = await createSpace([film, series]);
     const title = space.space_titles[0]!;
@@ -152,15 +223,46 @@ describe('0002 space functions', () => {
   });
 
   it('runs with the rights of the caller, who must be signed in', async () => {
-    for (const name of FUNCTIONS) {
+    for (const name of [...FUNCTIONS, ...SERVICE_FUNCTIONS]) {
       const { rows } = await db.query(
         `select prosecdef as definer, has_function_privilege('anon', oid, 'execute') as anon,
-           has_function_privilege('authenticated', oid, 'execute') as signed_in
+           has_function_privilege('authenticated', oid, 'execute') as signed_in,
+           has_function_privilege('service_role', oid, 'execute') or not $2 as service
          from pg_proc where oid = $1::regprocedure`,
-        [`public.${name}`],
+        [`public.${name}`, SERVICE_FUNCTIONS.includes(name)],
       );
-      expect(rows, name).toEqual([{ definer: false, anon: false, signed_in: true }]);
+      expect(rows, name).toEqual([{ definer: false, anon: false, signed_in: true, service: true }]);
     }
+  });
+
+  it('gives a stranger nothing who names the owner, and the service role only what it names', async () => {
+    const space = await createSpace([film]);
+    const read = 'public.space_content($1, $2)';
+    const write = 'public.change_space_content($1, $2, $3, $4)';
+    const { rows } = await db.query<{ version: string }>('select updated_at::text as version from public.spaces where id = $1', [space.id]);
+    const briefing = {
+      title_id: space.space_titles[0]!.id, season: 0, episode: 0, mode: 'prepare', summary: 'A desert', spotlight_entity_ids: [],
+    };
+    const changes = JSON.stringify([{ table: 'space_briefings', action: 'insert', id: OTHER_USER_ID, values: briefing }]);
+    const change = [space.id, rows[0]!.version, changes];
+
+    expect(await call(read, [space.id, USER_ID], OTHER_USER_ID)).toBeNull();
+    expect(await call(write, [...change, USER_ID], OTHER_USER_ID)).toBeNull();
+    // The other way round: naming somebody else takes nothing away from the owner.
+    expect(await call(read, [space.id, OTHER_USER_ID])).toMatchObject({ id: space.id, space_briefings: [] });
+
+    const asService = <T>(sql: string, params: unknown[]) =>
+      db.transaction(async (tx) => {
+        await tx.exec('set local role service_role');
+        return (await tx.query<{ value: T }>(`select ${sql} as value`, params)).rows[0]!.value;
+      });
+    for (const user of [null, OTHER_USER_ID]) {
+      expect(await asService(read, [space.id, user])).toBeNull();
+      expect(await asService(write, [...change, user])).toBeNull();
+    }
+    expect(await asService(write, [...change, USER_ID])).toMatchObject({
+      space_briefings: [{ summary: 'A desert', user_id: USER_ID, space_id: space.id }],
+    });
   });
 });
 
@@ -172,6 +274,7 @@ describe('visible_space_counts', () => {
       [filmId, 0, 0],
       [filmId, 1, 1],
       [seriesId, 0, 0],
+      [seriesId, 0, 2],
       [seriesId, 1, 2],
       [seriesId, 1, 10],
       [seriesId, 2, 1],
@@ -243,8 +346,8 @@ describe('visible_space_counts', () => {
         seen.add(visible.length);
       }
     }
-    // Between 2 and 6 of the 6 tags are visible: the markers really differ, or the comparison would prove nothing.
-    expect(seen.size).toBe(5);
+    // Between 2 and 7 of the 7 tags are visible: the markers really differ, or the comparison would prove nothing.
+    expect(seen.size).toBe(6);
 
     const other = await asUser(db, OTHER_USER_ID, (tx) => tx.query('select * from public.visible_space_counts()'));
     expect(other.rows).toEqual([]);

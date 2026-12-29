@@ -32,7 +32,7 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
         await beforeCall(name);
         const args = Object.entries(init.body ? (JSON.parse(String(init.body)) as object) : {});
         const list = args.map(([arg], index) => `${arg} => $${index + 1}`).join(', ');
-        const values = args.map(([, value]) => (typeof value === 'object' ? JSON.stringify(value) : value));
+        const values = args.map(([, value]) => (value && typeof value === 'object' ? JSON.stringify(value) : value));
         const sql =
           name === 'visible_space_counts'
             ? `select coalesce(jsonb_agg(to_jsonb(r)), '[]') as value from public.${name}(${list}) r`
@@ -70,12 +70,27 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
   });
 }
 
-/** One request of a signed-in user to the whole app. */
+/** `METHOD /path` of everything the app answers for one space. */
+export function spaceRoutes(): string[] {
+  const routes = createApp(testConfig()).routes.filter(
+    (route) => route.path.startsWith('/api/spaces/:id') && route.method !== 'ALL',
+  );
+  return [...new Set(routes.map((route) => `${route.method} ${route.path}`))].sort();
+}
+
+/** One request of a signed-in user to the whole app. Of an event stream it takes the first event. */
 export async function send(userId: string, method: string, path: string, body?: unknown) {
   const headers = signIn(userId);
   const init = body === undefined ? { method, headers } : jsonRequest(method, body, headers);
   const res = await createApp(testConfig()).request(path, init);
-  const text = await res.text();
+  let text: string;
+  if (res.headers.get('Content-Type') === 'text/event-stream') {
+    const reader = res.body!.getReader();
+    text = new TextDecoder().decode((await reader.read()).value);
+    await reader.cancel();
+  } else {
+    text = await res.text();
+  }
   // Parsed on demand, the text is what the leak tests look through.
   return { status: res.status, text, json: () => JSON.parse(text) };
 }

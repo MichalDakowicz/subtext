@@ -140,7 +140,7 @@ export type VisibleFact = z.infer<typeof VisibleFactSchema>;
 
 /**
  * The debut is the earliest known one: for an entity whose own debut is still ahead, its first visible fact.
- * `subtitle` and `department` are null then, because they hold what is known at the debut.
+ * `subtitle` and `department` are null then, because they hold what is known at the debut, and cannot be edited.
  */
 export const VisibleEntitySchema = EntitySchema.omit({ ...INTERNAL, createdAt: true, updatedAt: true }).extend({
   confidence: ConfidenceSchema,
@@ -160,7 +160,7 @@ export type VisibleBriefing = z.infer<typeof VisibleBriefingSchema>;
 const GatedSchema = z.object({
   /** The markers this answer was made for. */
   progress: z.array(ProgressCoordSchema),
-  /** How many records of any kind are still ahead, per title. The same numbers on every route. */
+  /** How many records of any kind each title still hides. The same numbers on every route. */
   locked: z.array(z.object({ titleId: z.string(), count: z.number().int().min(0) })),
 });
 
@@ -174,7 +174,7 @@ export type GraphResponse = z.infer<typeof GraphResponseSchema>;
 
 // GET /api/spaces/:id/timeline
 export const TimelineResponseSchema = GatedSchema.extend({
-  /** In episode order: watch order of the title, season, episode. */
+  /** In episode order: watch order of the title, season, episode, specials last. */
   beats: z.array(VisibleBeatSchema),
   /** The entities the beats link to. */
   entities: z.array(VisibleEntitySchema),
@@ -273,6 +273,7 @@ export const NewEntitySchema = EntityFieldsSchema.partial({ subtitle: true, acto
 export type NewEntity = z.infer<typeof NewEntitySchema>;
 
 // PATCH /api/spaces/:id/entities/:entityId. A field that is sent back as it was shown stays as it is stored.
+// Moving a debut that is still ahead needs `confirmHidden`, and replaces subtitle and department by what is sent, or null.
 export const UpdateEntityRequestSchema = EntityFieldsSchema.partial()
   .extend({ confirmHidden: z.boolean().optional() })
   .refine(hasChange, 'Nothing to change')
@@ -350,12 +351,16 @@ export const NewBeatSchema = BeatFieldsSchema.partial({
 });
 export type NewBeat = z.infer<typeof NewBeatSchema>;
 
-// PATCH and DELETE /api/spaces/:id/beats/:beatId. Links to something hidden stay when `linkedEntityIds` changes.
+// PATCH /api/spaces/:id/beats/:beatId. Links to something hidden stay when `linkedEntityIds` changes.
 export const UpdateBeatRequestSchema = BeatFieldsSchema.partial()
   .extend({ confirmHidden: z.boolean().optional() })
   .refine(hasChange, 'Nothing to change')
   .refine(together('titleId', 'season', 'episode'), TOGETHER);
 export type UpdateBeatRequest = z.infer<typeof UpdateBeatRequestSchema>;
+
+// DELETE /api/spaces/:id/beats/:beatId, answers DeletedResponse. Beats it caused lose that link.
+export const DeleteBeatRequestSchema = z.strictObject({ confirmHidden: z.boolean().optional() });
+export type DeleteBeatRequest = z.infer<typeof DeleteBeatRequestSchema>;
 
 export const BeatResponseSchema = z.object({ beat: VisibleBeatSchema.nullable() });
 export type BeatResponse = z.infer<typeof BeatResponseSchema>;

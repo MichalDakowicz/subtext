@@ -11,7 +11,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
 import { OTHER_USER_ID, testConfig, USER_ID } from './testing/fake-supabase.js';
-import { insertRows, send, serveSupabase, signIn } from './testing/live-supabase.js';
+import { insertRows, send, serveSupabase, signIn, spaceRoutes } from './testing/live-supabase.js';
 import { createTestDb } from './testing/test-db.js';
 
 let db: PGlite;
@@ -117,7 +117,7 @@ const REQUESTS: Record<string, (story: Story) => [path: string, body?: unknown]>
   'DELETE /api/spaces/:id/edges/:edgeId': (s) => [`/edges/${s.known.id}`],
   'POST /api/spaces/:id/beats': (s) => ['/beats', newBeat(s.series)],
   'PATCH /api/spaces/:id/beats/:beatId': (s) => [`/beats/${s.firstBeat.id}`, { title: 'Taken' }],
-  'DELETE /api/spaces/:id/beats/:beatId': (s) => [`/beats/${s.firstBeat.id}`],
+  'DELETE /api/spaces/:id/beats/:beatId': (s) => [`/beats/${s.firstBeat.id}`, {}],
   'DELETE /api/spaces/:id/entities/:entityId': (s) => [`/entities/${s.hero.id}`, { confirmHidden: true }],
   'DELETE /api/spaces/:id/titles/:titleId': (s) => [`/titles/${s.film}`],
   'DELETE /api/spaces/:id': () => [''],
@@ -134,10 +134,7 @@ const everythingIn = (spaceId: string) =>
 
 describe('who can reach what', () => {
   it("answers 404 on every route for somebody else's space, and changes nothing in it", async () => {
-    const registered = createApp(testConfig())
-      .routes.filter((route) => route.path.startsWith('/api/spaces/:id') && route.method !== 'ALL')
-      .map((route) => `${route.method} ${route.path}`);
-    expect(Object.keys(REQUESTS).sort()).toEqual([...new Set(registered)].sort());
+    expect(Object.keys(REQUESTS).sort()).toEqual(spaceRoutes());
 
     const story = await createStory();
     const before = await everythingIn(story.spaceId);
@@ -150,7 +147,6 @@ describe('who can reach what', () => {
 
     // The same requests work for the owner, so the 404 above were about the owner and nothing else.
     for (const [route, request] of Object.entries(REQUESTS)) {
-      if (route.endsWith('/events')) continue;
       const own = await createStory();
       const [path, body] = request(own);
       const answer = await call(route.split(' ')[0]!, own.base + path, body);
@@ -176,7 +172,7 @@ describe('who can reach what', () => {
       ['PATCH', (id) => `/edges/${id}`, () => ({ label: 'X' }), story.secretEdge.id],
       ['DELETE', (id) => `/edges/${id}`, () => undefined, story.secretEdge.id],
       ['PATCH', (id) => `/beats/${id}`, () => ({ title: 'X' }), story.secretBeat.id],
-      ['DELETE', (id) => `/beats/${id}`, () => undefined, story.secretBeat.id],
+      ['DELETE', (id) => `/beats/${id}`, () => ({}), story.secretBeat.id],
       ['POST', () => '/beats', (id) => ({ ...newBeat(series), causeBeatId: id }), story.secretBeat.id],
       ['POST', () => '/beats', (id) => ({ ...newBeat(series), linkedEntityIds: [id] }), story.twist.id],
       ['PATCH', () => `/beats/${story.firstBeat.id}`, (id) => ({ causeBeatId: id }), story.secretBeat.id],
@@ -211,7 +207,7 @@ describe('progress', () => {
     expect(await put(series, at(1, 9))).toEqual([1, 9]);
     // Season 2 exists, but nobody said how many episodes it has.
     expect(await put(series, at(2, 40))).toEqual([2, 40]);
-    for (const refused of [at(1, 10), at(3, 1), at(1, 0), at(0, 1), at(1, 9999), at(1, 1.5), { status: 'watched', season: 1, episode: 1 }]) {
+    for (const refused of [at(1, 10), at(3, 1), at(1, 0), at(0, 0), at(0, 1), at(1, 9999), at(1, 1.5), { status: 'watched', season: 1, episode: 1 }]) {
       expect(await put(series, refused), JSON.stringify(refused)).toBe(400);
     }
     expect(await put(film, at(1, 1))).toBe(400);
@@ -255,7 +251,7 @@ describe('manual editing', () => {
     ] as const) {
       const answer = Object.values((await call('PATCH', `${base}/${path}`, changes)).json())[0];
       expect(answer, path).toMatchObject({ ...changes, isManual: true });
-      expect((await call('DELETE', `${base}/${path}`)).status, path).toBe(200);
+      expect((await call('DELETE', `${base}/${path}`, {})).status, path).toBe(200);
       expect((await call('PATCH', `${base}/${path}`, changes)).status, path).toBe(404);
     }
   });
@@ -286,6 +282,30 @@ describe('manual editing', () => {
       expect((await call(method, s.base + path, body)).status, JSON.stringify(body)).toBe(status);
     }
     expect(await everythingIn(s.spaceId)).toEqual(before);
+  });
+
+  it('lets a record keep a place the title does not have by its episode counts, but not move to one', async () => {
+    const { base, series, heroFact, known, firstBeat, place } = await createStory();
+    const counts = { episodeCounts: { 1: 9, 2: 3 } };
+    await call('PUT', `${base}/titles/${series}/progress`, { status: 'watched' });
+    // Research can be ahead of what is known about the series.
+    for (const [table, column, id] of [
+      ['entity_facts', 'source_episode', heroFact.id], ['edges', 'source_episode', known.id],
+      ['timeline_beats', 'episode', firstBeat.id], ['entities', 'debut_episode', place.id],
+    ] as const) {
+      await db.query(`update public.${table} set ${column} = 12 where id = $1`, [id]);
+    }
+    await call('PATCH', `${base}/titles/${series}`, counts);
+    for (const [path, fields] of [
+      [`facts/${heroFact.id}`, { content: 'New', sourceTitleId: series, sourceSeason: 1, sourceEpisode: 12 }],
+      [`edges/${known.id}`, { label: 'new', sourceTitleId: series, sourceSeason: 1, sourceEpisode: 12 }],
+      [`beats/${firstBeat.id}`, { title: 'New', titleId: series, season: 1, episode: 12 }],
+      [`entities/${place.id}`, { name: 'New', debutTitleId: series, debutSeason: 1, debutEpisode: 12 }],
+    ] as const) {
+      expect((await call('PATCH', `${base}/${path}`, fields)).status, path).toBe(200);
+      const elsewhere = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value === 12 ? 13 : value]));
+      expect((await call('PATCH', `${base}/${path}`, elsewhere)).status, path).toBe(400);
+    }
   });
 
   it('moves several nodes at once, puts one back, and leaves them open for research', async () => {
@@ -320,10 +340,26 @@ describe('hidden parts of a visible record', () => {
     // One field of three is different. What is saved must be the place that was sent, not a mix with the hidden one.
     const moved = { ...form, debutEpisode: 1 };
     asksFirst(await call('PATCH', path, moved));
-    asksFirst(await call('PATCH', path, { subtitle: 'Mine' }));
     expect(await row('entities', guest.id)).toMatchObject(stored);
-    expect((await call('PATCH', path, { ...moved, confirmHidden: true })).status).toBe(200);
-    expect(await row('entities', guest.id)).toMatchObject({ debut_title_id: series, debut_season: 1, debut_episode: 1 });
+
+    // Now the debut is visible, and with it the two texts. The stored ones told about the real debut.
+    const answer = await call('PATCH', path, {
+      debutTitleId: series, debutSeason: 1, debutEpisode: 1, department: 'Mine', confirmHidden: true,
+    });
+    expect(answer.json().entity).toMatchObject({ subtitle: null, department: 'Mine', debutTitleId: series, debutEpisode: 1 });
+    expect(await row('entities', guest.id)).toMatchObject({
+      subtitle: null, department: 'Mine', debut_title_id: series, debut_season: 1, debut_episode: 1,
+    });
+  });
+
+  it('refuses a subtitle that would be saved but not shown, also with a yes, and says nothing about the debut', async () => {
+    const { base, guest } = await createStory();
+    for (const body of [{ subtitle: 'Mine' }, { name: 'New', department: 'Mine', confirmHidden: true }]) {
+      const answer = await call('PATCH', `${base}/entities/${guest.id}`, body);
+      expect(answer.status).toBe(400);
+      expect(answer.text).not.toMatch(/Guest|Film|debut|hidden/);
+    }
+    expect(await row('entities', guest.id)).toMatchObject({ name: 'Guest', subtitle: 'Guest subtitle' });
   });
 
   it('stay in the links of a beat', async () => {
@@ -337,6 +373,14 @@ describe('hidden parts of a visible record', () => {
     expect(await row('timeline_beats', firstBeat.id)).toMatchObject({
       cause_beat_id: secretBeat.id, linked_entity_ids: [place.id, twist.id],
     });
+  });
+
+  it('need a yes when a beat is deleted that a hidden one comes from', async () => {
+    const { base, firstBeat, secretBeat } = await createStory();
+    await db.query('update public.timeline_beats set cause_beat_id = $2 where id = $1', [secretBeat.id, firstBeat.id]);
+    asksFirst(await call('DELETE', `${base}/beats/${firstBeat.id}`, {}));
+    expect(await row('timeline_beats', secretBeat.id)).toMatchObject({ cause_beat_id: firstBeat.id });
+    expect((await call('DELETE', `${base}/beats/${firstBeat.id}`, { confirmHidden: true })).status).toBe(200);
   });
 
   it('need a yes when the record is deleted: a fact, an edge, or its own debut', async () => {
@@ -385,6 +429,19 @@ describe('two at once', () => {
     ]);
     expect(answers.map(({ status }) => status)).toEqual([404, ...Array<number>(12).fill(200)]);
   });
+
+  it('turns away what is too much at once, without holding up the owner for a stranger', async () => {
+    const { base, hero } = await createStory();
+    const drag = (userId: string) =>
+      send(userId, 'PUT', `${base}/positions`, { positions: [{ entityId: hero.id, x: 1, y: 1 }] }).then(({ status }) => status);
+    const strangers = Array.from({ length: 60 }, () => drag(OTHER_USER_ID));
+    expect(await drag(USER_ID)).toBe(200);
+    expect(new Set(await Promise.all(strangers))).toEqual(new Set([404, 503]));
+
+    const own = await Promise.all(Array.from({ length: 60 }, () => drag(USER_ID)));
+    expect([own.filter((status) => status === 200).length, own.filter((status) => status === 503).length]).toEqual([50, 10]);
+    expect(await drag(USER_ID)).toBe(200);
+  }, 20_000);
 
   it('gives up with a 409 when the space never comes to rest, and saves nothing', async () => {
     const { base, hero, place } = await createStory();

@@ -38,6 +38,9 @@ export function toMarker(title: SpaceTitle, request: SetProgressRequest) {
       if (isFilm) {
         return fail(400, 'A film is either not started or watched');
       }
+      if (request.season === 0) {
+        return fail(400, 'Specials become visible when the series is marked watched');
+      }
       checkEpisode(title, request.season, request.episode);
       return request;
   }
