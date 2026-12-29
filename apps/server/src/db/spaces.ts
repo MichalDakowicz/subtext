@@ -39,7 +39,7 @@ interface ProgressRow {
   episode: number;
 }
 
-interface SpaceRow {
+export interface SpaceRow {
   id: string;
   user_id: string;
   name: string;
@@ -78,7 +78,7 @@ const toProgress = (row: ProgressRow): ProgressCoord => ({
   episode: row.episode,
 });
 
-const toSpace = (row: SpaceRow): SpaceDetail => ({
+export const toSpace = (row: SpaceRow): SpaceDetail => ({
   id: row.id,
   userId: row.user_id,
   name: row.name,
@@ -109,7 +109,7 @@ interface DbResult {
 }
 
 /** `T` is what the query asked for: the client knows no types of this database. */
-function unwrap<T>({ data, error, status }: DbResult): T {
+export function unwrap<T>({ data, error, status }: DbResult): T {
   if (!error) {
     return data as T;
   }
@@ -154,6 +154,14 @@ export async function getSpace(db: SupabaseClient, spaceId: string): Promise<Spa
     await db.from('spaces').select(SPACE_COLUMNS).eq('id', spaceId).maybeSingle(),
   );
   return row && toSpace(row);
+}
+
+/** Changes with everything in the space. Null when there is no such space. */
+export async function getSpaceVersion(db: SupabaseClient, spaceId: string): Promise<string | null> {
+  const row = unwrap<{ updated_at: string } | null>(
+    await db.from('spaces').select('updated_at').eq('id', spaceId).maybeSingle(),
+  );
+  return row && row.updated_at;
 }
 
 export async function updateSpace(

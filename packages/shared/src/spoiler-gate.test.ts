@@ -208,6 +208,19 @@ describe('spoiler-gate leak prevention', () => {
     expect(filtered.facts.map((f) => f.id)).toEqual(['fact-film']);
   });
 
+  it('shows a special only when the series is marked watched, and the premise always', () => {
+    const special = { sourceTitleId: 'tv-1', sourceSeason: 0, sourceEpisode: 2 };
+    const at = (marker: ProgressInput) => ({ 'tv-1': { ...marker, mediaType: 'tv' as const } });
+    const markers = [
+      at({ status: 'not_started', season: 0, episode: 0 }),
+      at({ status: 'in_progress', season: 0, episode: 5 }),
+      at({ status: 'in_progress', season: 3, episode: 1 }),
+      at({ status: 'watched', season: 9999, episode: 9999 }),
+    ];
+    expect(markers.map((marker) => isFactVisible(special, marker))).toEqual([false, false, false, true]);
+    expect(markers.map((marker) => isFactVisible({ ...special, sourceEpisode: 0 }, marker))).toEqual([true, true, true, true]);
+  });
+
   it('fails closed when a fact is missing a title, uses an unknown title, or has negative/non-integer episode tags', () => {
     const progress = new Map<string, ProgressInput>([
       ['tv-1', { status: 'watched', season: 9999, episode: 9999, mediaType: 'tv' }],

@@ -22,6 +22,8 @@ npm workspaces monorepo:
 All user tables include `user_id uuid not null references auth.users(id) on delete cascade` and enforce RLS (`auth.uid() = user_id`).
 
 - **Progress coordinate rule:** `(0, 0)` = `not_started` (pre-watch premise); movie `watched` = `(1, 1)`; TV `in_progress` = `(season, episode)`; TV `watched` = `(9999, 9999)`. A fact tagged `(source_title_id, source_season, source_episode)` is visible iff `(source_season, source_episode) <= (progress.season, progress.episode)` for `source_title_id`.
+- **Specials rule:** a special (season 0, episode above 0) is visible only when its series is marked `watched`, in the shared comparator and in the SQL counts; a marker cannot stand on one.
+- **Grown series rule:** when a title marked `watched` gets more seasons or episodes, the same edit turns its marker into `in_progress` at the last episode known before.
 - `spaces`: `id`, `user_id`, `name`, `mode` (`prepare` | `debrief`), `updated_at`, `created_at`. Deleting a space cascades to all child tables.
 - `space_titles`: `id`, `space_id`, `user_id`, `tmdb_id` (nullable), `tvmaze_id` (nullable), `wikipedia_slug` (nullable), `media_type` (`movie` | `tv`), `title`, `release_year`, `watch_order` (int), `total_seasons` (int), `episode_counts` (jsonb). Deleting a title cascades its progress, facts, edges, beats, and briefings.
 - `viewing_progress`: `id`, `space_id`, `title_id`, `user_id`, `status` (`not_started` | `in_progress` | `watched`), `season` (int default 0), `episode` (int default 0), `updated_at`. Unique `(space_id, title_id, user_id)`.
