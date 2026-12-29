@@ -1,5 +1,4 @@
-import type { Entity } from '@subtext/shared';
-import { episodeTag, subLine } from './graph';
+import { episodeTag, subLine, type CanvasEntity } from './graph';
 import { Portrait } from './Portrait';
 
 export function Confidence({ interpretation }: { interpretation: boolean }) {
@@ -12,7 +11,7 @@ export function Confidence({ interpretation }: { interpretation: boolean }) {
 }
 
 /** Portrait, name, sub line and debut tag: the face of a node on the canvas and in the phone list. */
-export function NodeSummary({ entity, interpretation }: { entity: Entity; interpretation: boolean }) {
+export function NodeSummary({ entity, interpretation }: { entity: CanvasEntity; interpretation: boolean }) {
   return (
     <span className="canvas-summary">
       <Portrait entity={entity} />

@@ -157,7 +157,6 @@ export function LibraryView() {
       {selected && dialog?.kind === 'titles' ? (
         <ManageTitlesModal
           api={api}
-          search={titleSearch}
           space={selected}
           onChange={(next) => update(next.id, () => next)}
           onClose={() => {

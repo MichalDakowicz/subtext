@@ -1,10 +1,10 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import type { Entity } from '@subtext/shared';
+import type { CanvasEntity } from './graph';
 import { NodeSummary } from './NodeSummary';
 
 export type CardNode = Node<
   {
-    entity: Entity;
+    entity: CanvasEntity;
     interpretation: boolean;
     selected: boolean;
     dimmed: boolean;

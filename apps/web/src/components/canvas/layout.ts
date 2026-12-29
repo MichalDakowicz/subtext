@@ -1,6 +1,5 @@
 import { forceCollide, forceLink, forceSimulation, forceY, type SimulationNodeDatum } from 'd3-force';
-import type { Entity } from '@subtext/shared';
-import { canvasEntities, LANES, type Relation } from './graph';
+import { canvasEntities, LANES, type CanvasEntity, type Relation } from './graph';
 
 export const NODE_WIDTH = 224;
 export const NODE_HEIGHT = 100;
@@ -30,7 +29,7 @@ interface SimNode extends SimulationNodeDatum {
  * cards they cover, so saving one drag does not reshuffle the rest.
  */
 export function layoutGraph(
-  entities: readonly Entity[],
+  entities: readonly CanvasEntity[],
   relations: readonly Relation[],
 ): Map<string, Point> {
   const shown = canvasEntities(entities).sort(

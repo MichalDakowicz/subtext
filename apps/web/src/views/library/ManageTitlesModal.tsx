@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { SpaceSummary, SpaceTitle } from '@subtext/shared';
+import type { SpaceDetail, SpaceTitle } from '@subtext/shared';
 import type { Api } from '../../api/client';
 import { Banner } from '../../components/Banner';
 import { ChevronDownIcon, PlusIcon } from '../../components/Icons';
@@ -7,16 +7,15 @@ import { Modal } from '../../components/Modal';
 import { useAction } from '../../lib/useAction';
 import { TitleEntry, TitleSearchNote } from './TitleEntry';
 import { TitleFields } from './TitleFields';
-import { isSearching, type TitleSearch } from './title-search';
+import { isSearching, useTitleSearch } from './title-search';
 import { draftFrom, moveTitle, NOT_PICKED, parseDraft, sortByWatchOrder, typeLabel, type TitleDraft } from './titles';
 
-export interface ManageTitlesModalProps {
+export interface ManageTitlesModalProps<S extends SpaceDetail> {
   api: Api;
-  search: TitleSearch;
-  space: SpaceSummary;
+  space: S;
   onClose: () => void;
   /** Called after every change the server has taken. */
-  onChange: (space: SpaceSummary) => void;
+  onChange: (space: S) => void;
 }
 
 type Panel =
@@ -25,7 +24,8 @@ type Panel =
   | { kind: 'edit'; title: SpaceTitle }
   | { kind: 'remove'; title: SpaceTitle };
 
-export function ManageTitlesModal({ api, search, space, onClose, onChange }: ManageTitlesModalProps) {
+export function ManageTitlesModal<S extends SpaceDetail>({ api, space, onClose, onChange }: ManageTitlesModalProps<S>) {
+  const search = useTitleSearch(api);
   const [panel, setPanel] = useState<Panel>({ kind: 'list' });
   const [draft, setDraft] = useState<TitleDraft>(draftFrom);
   const { busy, error, setError, run } = useAction();

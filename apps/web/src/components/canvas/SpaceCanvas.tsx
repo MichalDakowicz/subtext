@@ -1,37 +1,37 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Edge, Entity, EntityFact } from '@subtext/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { SpaceMode } from '@subtext/shared';
+import { useIsPhone } from '../../lib/useIsPhone';
 import { GraphCanvas } from './GraphCanvas';
-import { canvasEntities, episodeTag, isInterpretation, pairRelations, subLine, type TitleOrder } from './graph';
+import {
+  canvasEntities,
+  episodeTag,
+  isInterpretation,
+  pairRelations,
+  subLine,
+  type CanvasEdge,
+  type CanvasEntity,
+  type CanvasFact,
+  type TitleOrder,
+} from './graph';
 import { InspectorDrawer } from './InspectorDrawer';
 import type { Point } from './layout';
 import { NodeList } from './NodeList';
 import { Portrait } from './Portrait';
 import './canvas.css';
 
-const PHONE = '(max-width: 767px)';
-
-function useIsPhone(): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia(PHONE);
-      query.addEventListener('change', notify);
-      return () => query.removeEventListener('change', notify);
-    },
-    () => window.matchMedia(PHONE).matches,
-  );
-}
-
 export interface SpaceCanvasProps {
-  entities: readonly Entity[];
-  facts: readonly EntityFact[];
-  edges: readonly Edge[];
+  entities: readonly CanvasEntity[];
+  facts: readonly CanvasFact[];
+  edges: readonly CanvasEdge[];
   titleOrder?: TitleOrder;
   onMove?: (id: string, position: Point) => void;
-  onWhy: (id: string) => void;
+  onWhy?: (id: string) => void;
+  /** Prepare dims what is only an interpretation; Debrief, the default, shows it fully. */
+  mode?: SpaceMode;
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
   const root = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -42,7 +42,13 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy 
   const relations = useMemo(() => pairRelations(entities, edges, titleOrder), [entities, edges, titleOrder]);
   // A selection that left the data (progress rewound) shows nothing.
   const selected = canvasEntities(entities).find((entity) => entity.id === selectedId) ?? null;
+  // And it stays closed when the card comes back. Set during the render, so no frame shows the old choice.
+  if (selectedId !== null && selected === null) {
+    setSelectedId(null);
+    setSheetOpen(false);
+  }
   const drawerOpen = selected !== null && (!isPhone || sheetOpen);
+  const rootClass = `canvas-root${mode === 'prepare' ? ' canvas-root--prepare' : ''}`;
 
   function select(id: string | null, fromKeyboard = false) {
     setSelectedId(id);
@@ -100,7 +106,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy 
 
   if (!isPhone) {
     return (
-      <div className="canvas-root" ref={root}>
+      <div className={rootClass} ref={root}>
         <GraphCanvas
           entities={entities}
           facts={facts}
@@ -110,6 +116,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy 
           onSelect={select}
           onMove={onMove}
           focusRequest={focusRequest}
+          dimInterpretations={mode === 'prepare'}
         />
         {drawer}
       </div>
@@ -117,7 +124,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy 
   }
 
   return (
-    <div className="canvas-root canvas-root--phone" ref={root}>
+    <div className={`${rootClass} canvas-root--phone`} ref={root}>
       <div className="canvas-phone-main" inert={drawerOpen}>
         <NodeList
           entities={entities}
