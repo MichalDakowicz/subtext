@@ -101,11 +101,13 @@ export function gateSpace(content: SpaceContent): VisibleSpace {
     const own = factsOf.get(entity.id) ?? [];
     const card = {
       ...entity,
-      // An interpretation only when nothing visible about it is confirmed.
+      // An interpretation only when nothing visible about it is confirmed. Without a visible fact, neither.
       confidence:
-        own.length > 0 && own.every((fact) => fact.confidence === 'interpretation')
-          ? ('interpretation' as const)
-          : ('confirmed' as const),
+        own.length === 0
+          ? null
+          : own.every((fact) => fact.confidence === 'interpretation')
+            ? ('interpretation' as const)
+            : ('confirmed' as const),
       facts: own,
     };
     const [sourceTitleId, sourceSeason, sourceEpisode] = debutTag(entity);

@@ -1,11 +1,12 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import type { Confidence } from '@subtext/shared';
 import type { CanvasEntity } from './graph';
 import { NodeSummary } from './NodeSummary';
 
 export type CardNode = Node<
   {
     entity: CanvasEntity;
-    interpretation: boolean;
+    backing: Confidence | null;
     selected: boolean;
     dimmed: boolean;
     onSelect: (id: string, fromKeyboard: boolean) => void;
@@ -15,11 +16,11 @@ export type CardNode = Node<
 >;
 
 export function GraphNodeCard({ data }: NodeProps<CardNode>) {
-  const { entity, interpretation, selected, dimmed } = data;
+  const { entity, backing, selected, dimmed } = data;
   const className = [
     'canvas-card',
     `canvas-card--${entity.lane}`,
-    interpretation ? 'canvas-card--interpretation' : '',
+    backing === 'interpretation' ? 'canvas-card--interpretation' : '',
     selected ? 'canvas-card--selected' : '',
     dimmed ? 'canvas-card--dimmed' : '',
   ]
@@ -41,7 +42,7 @@ export function GraphNodeCard({ data }: NodeProps<CardNode>) {
         }}
         onBlur={() => data.onFocusChange(null)}
       >
-        <NodeSummary entity={entity} interpretation={interpretation} />
+        <NodeSummary entity={entity} backing={backing} />
       </button>
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </>

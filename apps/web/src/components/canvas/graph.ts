@@ -1,4 +1,4 @@
-import type { EntityLane, VisibleEdge, VisibleEntity, VisibleFact } from '@subtext/shared';
+import type { Confidence, EntityLane, VisibleEdge, VisibleEntity, VisibleFact } from '@subtext/shared';
 
 /** What the canvas needs of the records: what the server sends, and the sample data fits it too. */
 export type CanvasEntity = Omit<VisibleEntity, 'confidence' | 'facts'>;
@@ -79,10 +79,22 @@ export function relationsOf(relations: readonly Relation[], id: string): Relatio
   return relations.filter(({ edge }) => edge.fromEntityId === id || edge.toEntityId === id);
 }
 
-/** A node is an interpretation only when nothing about it is confirmed. */
-export function isInterpretation(facts: readonly CanvasFact[], entityId: string): boolean {
+/** What backs a node: an interpretation only when nothing about it is confirmed, `null` without a visible fact. */
+export function confidenceOf(facts: readonly CanvasFact[], entityId: string): Confidence | null {
   const own = facts.filter((fact) => fact.entityId === entityId);
-  return own.length > 0 && own.every((fact) => fact.confidence === 'interpretation');
+  if (own.length === 0) return null;
+  return own.every((fact) => fact.confidence === 'interpretation') ? 'interpretation' : 'confirmed';
+}
+
+/** Whether a filter keeps a node. One that nothing backs stays only as an end of a line that matches. */
+export function matchesConfidence(
+  facts: readonly CanvasFact[],
+  relations: readonly Relation[],
+  entityId: string,
+  filter: Confidence,
+): boolean {
+  const own = confidenceOf(facts, entityId);
+  return own ? own === filter : relationsOf(relations, entityId).some(({ edge }) => edge.confidence === filter);
 }
 
 export function subLine(entity: CanvasEntity): string {

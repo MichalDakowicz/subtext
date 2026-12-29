@@ -27,7 +27,7 @@
 }
 
 .canvas-graph .react-flow__attribution a {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .canvas-graph .react-flow__handle {
@@ -85,13 +85,13 @@
 
 /* Dims the content, not the card: a see-through card would show the edges behind it. */
 .canvas-card--dimmed > * {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
-/* Prepare: interpretations step back until they are asked for. */
-.canvas-root--prepare .canvas-card--interpretation:not(.canvas-card--selected) > *,
+/* Prepare: interpretations step back a little until they are asked for. Their text keeps 4.5:1. */
+.canvas-root--prepare .canvas-card--interpretation:not(.canvas-card--selected, .canvas-card--dimmed) > *,
 .canvas-root--prepare .canvas-fact--interpretation {
-  opacity: 0.5;
+  opacity: 0.8;
 }
 
 .canvas-summary {
@@ -262,7 +262,7 @@
 
 .canvas-graph .canvas-edge.is-dimmed,
 .canvas-arrow.is-dimmed {
-  opacity: 0.3;
+  opacity: 0.5;
 }
 
 /* Sits in a gap of its own line: the canvas shows behind it. */
@@ -290,7 +290,7 @@
 }
 
 .canvas-edge-label.is-dimmed {
-  color: var(--border-strong);
+  color: var(--text-muted);
 }
 
 .canvas-graph--far .canvas-edge-label {
@@ -381,7 +381,7 @@
   margin: 0;
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-sm);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   background-color: var(--bg-canvas);
   border-radius: var(--radius-sm);
   pointer-events: none;
@@ -525,7 +525,7 @@
 
 .canvas-cite {
   font-size: var(--text-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .canvas-connections,
@@ -555,7 +555,7 @@
 .canvas-relation {
   font-size: var(--text-xs);
   font-weight: var(--font-regular);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .canvas-history li {
@@ -564,7 +564,7 @@
   gap: var(--space-2);
   padding: 0 var(--space-2) var(--space-1) var(--space-4);
   font-size: var(--text-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .canvas-actions {
