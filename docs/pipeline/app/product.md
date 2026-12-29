@@ -31,7 +31,7 @@
 ### F4 Monochrome Knowledge Graph & Inspector (v1)
 **Screens:** S3
 **Done when:**
-- The canvas renders inside the sculpted `#1B1B1E` matte perimeter frame with left-docked icon rail and bottom Ask dock, showing 4 visual lanes (`Characters`, `Factions & Places`, `Turning Points`, `Subtext & Motifs`), curved dashed edges with inline labels, zoom/pan/fit, and lane or confidence (`Confirmed` / `Interpretation`) filters.
+- The canvas renders inside the sculpted `#1B1B1E` matte perimeter frame with left-docked icon rail and bottom Ask dock, showing an open map placed by its connections: linked cards near each other, groups as islands, kinds told apart by shape or icon, lines with labels that can be followed without hovering, zoom/pan/fit, and a confidence (`Confirmed` / `Interpretation`) filter. Cards already there do not move when the marker goes forward.
 - Clicking a node highlights connected edges and opens the right Knowledge Card Inspector showing the actor portrait & visible visual cues (for characters), spoiler-gated On-screen facts, Subtext interpretations, confidence badges, source + episode citations, connected entities, and `"Why does this matter?"`.
 - Users can manually add, edit, or delete entities, facts, and edges (marked `is_manual = true` so AI/MCP runs never overwrite them) with inline validation.
 
@@ -108,6 +108,8 @@ Side-by-side book-vs-screen tables and events pinned onto real or fictional maps
 
 - 2026-12-29: additive changes to the live Subtext database may be applied without asking until v1 is done: backup right before, reviewed, with written steps back. Anything that deletes or rewrites saved data still needs a yes.
 - 2026-12-29: account and library accepted as they are.
+- 2026-12-29: Timeline and Subtext views accepted as they are.
+- 2026-12-29: canvas with four fixed columns rejected ("its hard to read, can you improve the graph placements connectors given, use the fact that the canvas is a limitless space"): the columns go, connections decide the placement (slice 2.9).
 
 ## Decided by me
 - React 19 + Vite 8 + TypeScript 7 strict + Hono 5 single-container Node backend in an npm monorepo + dedicated self-hosted Supabase (`subtext`): matches user defaults, avoids Edge Function timeouts during async deep research and Streamable HTTP MCP, and fits compose CD cleanly; expensive to change later.
@@ -117,7 +119,7 @@ Side-by-side book-vs-screen tables and events pinned onto real or fictional maps
 - Stateless Streamable HTTP MCP with per-user Bearer PATs in v1 plus SSE `/events` for live UI updates: works with Claude web, desktop and mobile (fixed header, checked in Anthropic's docs 2026-12-29), Claude Code, Codex CLI, and Gemini CLI; moderate to change.
 - Multi-provider BYOK adapter using Zod compiled to OpenAI-strict JSON Schema plus a 2-step `web search -> JSON extraction` fallback and curated + custom model IDs: handles Anthropic citation stripping and Gemini 2.5 search+schema limits cleanly; cheap to change.
 - Supabase Auth's audit log in the database is off: it kept the email address of deleted accounts; cheap to change.
-- Nothing that came from TMDB goes to an AI: MCP and API research do not see actors, portraits or characters that only the cast sync created. When an AI or the user writes a character of the same name, it takes over that card instead of making a second one; cheap to change.
+- Nothing that came from TMDB goes to an AI: MCP and API research do not see actors, portraits or characters that only the cast sync created. When an AI or the user writes a character of the same name, it takes over that card instead of making a second one. The name, year and episode counts of a title the user put into a space do go to the AI, also when TMDB search filled them in: without them it cannot know what to write about; cheap to change.
 - Interface in English: matches user's prompt language; cheap to change early.
 
 ## Later

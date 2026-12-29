@@ -6,13 +6,13 @@ status: active
 ## Now
 | Slice | Role | Brief | Branch or worktree | Waits for |
 |---|---|---|---|---|
-| 2.4 | builder | briefs/2.4-builder.md | `feat/2.4-canvas-editing`, own worktree | build |
-| 3.1 | senior | briefs/3.1-senior.md, findings sent as message | PR #14, `.claude/worktrees/agent-a454390dbe40067ae` | fix round 1: 2 ways to lose notes, smaller points |
+| 2.5 | senior `a1c55c65317216889` | briefs/2.5-senior.md | local branch `feat/2.5-cast-restored`, pushed as `origin/feat/2.5-cast` at a095fae, `.claude/worktrees/agent-a1c55c65317216889` | pictures, rebase onto e6ccd61, PR; then review (spoiler gate, MCP) |
+| 3.3 | senior `afb6862eaffcbad2e` | briefs/3.3-senior.md | PR #19, head `a7736b7`, `.claude/worktrees/agent-afb6862eaffcbad2e` | built (359 tests); security review runs, findings go to the senior |
 
-Next: rebase #14, apply `0004`, merge, mark it when `status` says blocked. Then 3.2 (live proof with the user's Claude) and 2.5 (needs the MCP code of #14: TMDB rule in product.md, "Decided by me").
+Next: merge 2.10, 2.5, 3.3 as they come; then 2.7 (M2 proof), 3.4, 3.5. The server's runbook still has to list `0004` as applied.
+A crash on 2026-12-29 zeroed some files (branch ref of 2.5, three files each of 2.5 and 3.3); all repaired and checked.
 Database changes: standing yes for additive ones (product.md).
-Running agent, continued by message: `a454390dbe40067ae` (3.1).
-Waiting for the user, nothing blocked by it: an account on the live site, the TMDB key in Settings.
+Waiting for the user, only 3.2 is blocked by it: an account on the live site, the MCP connector in their Claude (3.2), the TMDB key in Settings.
 
 ## User-only steps
 - Slice 1.8 (M1, ~1 min): create your account on the live site with the invite code.
@@ -39,15 +39,17 @@ Waiting for the user, nothing blocked by it: an account on the live site, the TM
 - [x] 2.2 (PR #11, merged and live; proof: evidence/2.2/, security review, live check; a search with a real key is not tried yet) AES-256-GCM key vault, Settings keys/credits API & UI (`S7`), TMDB proxy (`/api/tmdb/*` + title search upgrade for `S2`), and TMDB attribution (F2, F5, F9, S7; after 1.3, 1.5)
 - [x] 2.3 Space Canvas components on sample data: 4-lane `GraphCanvas`, edges with pills, `InspectorDrawer`, phone list and bottom sheet (F4, S3; after 1.4) (PR #5, merged) proof: evidence/2.3/, CI green
 - [x] 2.8 (PR #13, merged and live; proof: evidence/2.8/, live check: a hidden card appears and goes with the marker) Space Canvas live: `S3` on the graph API, progress stepper, `Prepare | Debrief` toggle, saved positions, SSE refresh (F3, F4, S3; after 2.1, 2.3)
-- [ ] 2.4 Space Canvas editing: manual entity/fact/edge CRUD modal (`is_manual`), `Manage titles` popover, `AskDock` canvas tools (F2, F4, S3; after 2.8)
-- [ ] 2.5 Cast & Character Look (`S4`): TMDB cast sync (portraits, `(0,0)` movie/S1 debut tags), manual visual-cue & department editor, department filters, and `Open in graph` jump (F5, S4; after 2.2, 2.8)
+- [x] 2.10 (PR #20, merged and live; proof: evidence/2.10/; the rebuilt graph went to the user on 2026-12-29, answer open) Readable in Prepare too, no "Confirmed" without a source (F4; after 2.9)
+- [x] 2.9 (PR #18, merged and live; proof: evidence/2.9/, crossings 72 to 2, 270 tests) A graph that can be read: placement by connections on open space, lines and labels one can follow, readable first view (F4, S3; after 2.8; the user rejected the columns)
+- [x] 2.4 (PR #17, merged and live; proof: evidence/2.4/, 227 tests; left for 2.7: several titles, a film, moving a locked first appearance) Space Canvas editing: manual entity/fact/edge CRUD modal (`is_manual`), `Manage titles` popover, `AskDock` canvas tools (F2, F4, S3; after 2.8)
+- [ ] 2.5 (also: MCP refuses a new card whose `known_from` is later than a fact on it in the same call, `mcp/notes.ts`, otherwise its later name shows early; the sync fills in portraits again after an AI sent a hidden card anew) Cast & Character Look (`S4`): TMDB cast sync (portraits, `(0,0)` movie/S1 debut tags), manual visual-cue & department editor, department filters, and `Open in graph` jump (F5, S4; after 2.2, 2.8)
 - [x] 2.6 (PR #15; proof: evidence/2.6/, 222 tests; left for 2.7: error and retry, live updates on the new views, keyboard; "Add beat" comes with 2.4) Story Timeline (`S5`) and Subtext & Briefing (`S6`) views with fractional chronology order, `SpoilerCurtain`, `Prepare` briefing/glossary vs `Debrief` motifs (F6, S5, S6; after 2.8)
 - [ ] 2.7 M2 end-to-end visual and spoiler-gate advance/rewind proof across `S2–S6` on desktop and mobile (F3, F4, F5, F6; after 2.4, 2.5, 2.6)
 
 ## M3 MCP First, Then BYOK AI Research & Ask
 **Proves:** First, populate and read a space live via Streamable HTTP MCP from Claude Code/Codex/Gemini CLI; then add BYOK Anthropic/OpenAI/Gemini Deep Research and Ask the Graph with cited canvas highlights and zero spoilers.
-- [ ] 3.1 Stateless Streamable HTTP MCP server (`/mcp`) and Personal Access Token management in `S7`: Bearer PAT auth via scoped service client, batched spoiler-gated read/write tools, and live SSE UI refresh (F8, F9, S7; after 1.5, 2.1)
-- [ ] 3.2 MCP integration proof: Claude Code fills a real title's space while it is open in the browser, and the Claude app connects with the header; the gate holds (F8, F9; after 2.8, 3.1)
+- [x] 3.1 (PR #14, merged and live with `0004`; proof: evidence/3.1/live/, two review rounds, a real MCP client and Claude Code over the public address, accounts isolated) Stateless Streamable HTTP MCP server (`/mcp`) and Personal Access Token management in `S7`: Bearer PAT auth via scoped service client, batched spoiler-gated read/write tools, and live SSE UI refresh (F8, F9, S7; after 1.5, 2.1)
+- [ ] 3.2 (Claude Code part passed on 2026-12-29 with a made-up series; open: a real title, and the Claude app with the user's connector) MCP integration proof: Claude Code fills a real title's space while it is open in the browser, and the Claude app connects with the header; the gate holds (F8, F9; after 2.8, 3.1)
 - [ ] 3.3 Multi-provider BYOK adapter (Anthropic, OpenAI, Google Gemini) with OpenAI-strict JSON schema compiler, 2-step search-to-extraction fallback, curated + custom model IDs, and live `Test key` (F7, F9; after 2.2)
 - [ ] 3.4 Spoiler-safe external episode fetcher (TVmaze per-episode API, pre-sliced Wikipedia episode/lead-only parser, TMDB cast merger) with unit tests proving zero post-marker text leaks (F7; after 2.1, 2.2)
 - [ ] 3.5 Async Deep Research worker (`202` job queue, `dedup_key` upsert preserving `is_manual`, visual-cue & briefing population, SSE progress updates) and `ResearchProgressBanner` UI (F5, F7; after 2.8, 3.3, 3.4)
@@ -56,5 +58,5 @@ Waiting for the user, nothing blocked by it: an account on the live site, the TM
 
 ## M4 Release Hardening & Live Proof
 **Proves:** First-run onboarding, real-title walkthrough, mobile polish, verified database backup/restore, and every v1 "Done when" proven live at `https://subtext.dakowicz.xyz`.
-- [ ] 4.1 First-run onboarding (sample space seed in `S2`, empty/error state polish, keyboard shortcuts) (F2, F4, F6; after 2.7, 3.7)
+- [ ] 4.1 First-run onboarding (sample space seed in `S2`, empty states that name MCP, empty/error state polish, keyboard shortcuts) (F2, F4, F6; after 2.7, 3.7)
 - [ ] 4.2 Structured server logging, React error boundaries, Postgres `pg_dump` backup & scratch-restore verification, and full v1 live acceptance proof at `https://subtext.dakowicz.xyz` (F10; after 4.1)
