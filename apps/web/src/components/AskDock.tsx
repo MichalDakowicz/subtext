@@ -6,7 +6,6 @@ export interface AskDockProps {
   tools?: ReactNode;
   placeholder?: string;
   disabled?: boolean;
-  statusNote?: string;
   onSubmit?: (question: string) => void;
 }
 
@@ -14,7 +13,6 @@ export function AskDock({
   tools,
   placeholder = 'Ask the graph about characters, beats, or subtext...',
   disabled = false,
-  statusNote,
   onSubmit,
 }: AskDockProps) {
   const inputId = useId();
@@ -56,7 +54,6 @@ export function AskDock({
           disabled={isDisabled}
           autoComplete="off"
         />
-        {statusNote ? <span className="ask-dock-note">{statusNote}</span> : null}
         <button
           type="submit"
           className="ask-dock-submit"

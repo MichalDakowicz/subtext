@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadAuthConfig, postRegisterAccount } from './auth-config';
+import { authErrorMessage, loadAuthConfig, postRegisterAccount, UNREACHABLE } from './auth-config';
 import { buildLoginRedirect, getNextParam, matchSpaceRoute, sanitizeNextPath } from './router-context';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -104,6 +104,17 @@ describe('postRegisterAccount', () => {
     );
 
     expect(result).toEqual({ ok: false, error: 'Invalid invite code' });
+  });
+});
+
+describe('authErrorMessage', () => {
+  it('shows no network or server internals, and keeps what is meant for the person typing', () => {
+    const of = (name: string, message: string, status?: number) => authErrorMessage({ name, message, status });
+
+    expect(of('AuthRetryableFetchError', 'Failed to fetch', 0)).toBe(UNREACHABLE);
+    expect(of('AuthApiError', 'Database error querying schema', 500)).toBe('Something went wrong. Try again.');
+    expect(of('AuthUnknownError', 'Unexpected token < in JSON')).toBe('Something went wrong. Try again.');
+    expect(of('AuthApiError', 'Invalid login credentials', 400)).toBe('Invalid login credentials');
   });
 });
 

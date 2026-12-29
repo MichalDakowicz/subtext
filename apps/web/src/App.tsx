@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { AskDock } from './components/AskDock';
 import { IconRail, type IconRailItem } from './components/IconRail';
 import {
   CastIcon,
@@ -112,7 +111,6 @@ function SpaceWorkspace({ spaceId, subview }: { spaceId: string; subview?: strin
         />
       }
       leftRail={<IconRail items={railItems} />}
-      bottomDock={<AskDock disabled statusNote="Wired in 3.6" />}
       canvasLabel="Space"
     >
       <SpaceView key={spaceId} spaceId={spaceId} />
