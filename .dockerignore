@@ -1,0 +1,11 @@
+.git
+.claude
+.agents
+.env
+.env.*
+secrets.env
+**/node_modules
+**/dist
+docs
+supabase
+*.log

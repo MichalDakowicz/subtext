@@ -1,11 +1,46 @@
+import type { HealthResponse, VersionResponse } from '@subtext/shared';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { isSupabaseConfigured, type ServerConfig } from './config.js';
+import { fail, handleError } from './http.js';
+import { createTokenVerifier, requireAuth, type TokenVerifier } from './middleware/auth.js';
+import { accountRoutes, publicAuthRoutes } from './routes/auth.js';
+import { spaceRoutes } from './routes/spaces.js';
+import { serveWebApp } from './static.js';
 
-export function createApp() {
+const MAX_BODY_BYTES = 256 * 1024;
+
+export function createApp(config: ServerConfig, verifyToken: TokenVerifier = createTokenVerifier(config)) {
   const app = new Hono();
+  app.onError(handleError);
+  app.notFound((c) => c.json({ error: 'Not found' }, 404));
 
-  app.get('/api/health', (c) => {
-    return c.json({ ok: true });
+  app.get('/version.json', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json<VersionResponse>({ commit: config.deployCommit });
   });
 
+  app.use(
+    '/api/*',
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: () => fail(413, 'The request is too large'),
+    }),
+  );
+  app.get('/api/health', (c) =>
+    c.json<HealthResponse>({
+      ok: true,
+      commit: config.deployCommit,
+      supabase: isSupabaseConfigured(config) ? 'configured' : 'unconfigured',
+    }),
+  );
+  app.route('/api/auth', publicAuthRoutes(config));
+
+  // Everything under /api that is registered below this line needs a sign-in, also a route somebody adds later.
+  app.use('/api/*', requireAuth(verifyToken));
+  app.route('/api/auth', accountRoutes(config));
+  app.route('/api/spaces', spaceRoutes(config));
+
+  serveWebApp(app, config.webDistDir);
   return app;
 }

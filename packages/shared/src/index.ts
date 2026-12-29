@@ -64,3 +64,5 @@ export type {
   SpoilerGraphInput,
   SpoilerGraphResult,
 } from './spoiler-gate.js';
+
+export * from './api.js';

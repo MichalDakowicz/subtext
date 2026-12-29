@@ -202,15 +202,15 @@ export interface CuratedModel {
 
 export const CURATED_MODELS: Readonly<Record<AiProviderId, readonly CuratedModel[]>> = {
   anthropic: [
-    { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', recommended: true },
-    { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' },
+    { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', recommended: true },
+    { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
   ],
   openai: [
-    { id: 'gpt-5.2', label: 'GPT-5.2', recommended: true },
-    { id: 'gpt-5-mini', label: 'GPT-5 mini' },
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', recommended: true },
+    { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
   ],
   google: [
-    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', recommended: true },
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+    { id: 'gemini-helium', label: 'Gemini Helium', recommended: true },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
   ],
 };
