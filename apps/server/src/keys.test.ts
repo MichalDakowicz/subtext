@@ -11,7 +11,7 @@ import { openSecret, sealSecret } from './services/vault.js';
 import { fakeSupabase, jsonRequest, OTHER_USER_ID, SIGNED_IN, testConfig, USER_ID } from './testing/fake-supabase.js';
 
 const V3_KEY = 'c0ffee00'.repeat(4);
-const TOKEN = ['eyJhbGciOiJub25lIn0', 'payload', 'signature'].join('.');
+const TOKEN = `eyJ${'a'.repeat(9)}.payload.signature`;
 const KEYS = '/api/settings/keys';
 const SEARCH = '/api/tmdb/search?query=dune';
 const ROW_ID = '33333333-3333-4333-8333-333333333333';
