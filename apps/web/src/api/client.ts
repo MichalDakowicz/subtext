@@ -3,6 +3,7 @@ import {
   ApiErrorSchema,
   BeatResponseSchema,
   BriefingResponseSchema,
+  CreateMcpTokenResponseSchema,
   DeletedResponseSchema,
   EdgeResponseSchema,
   EntityResponseSchema,
@@ -10,6 +11,7 @@ import {
   GraphResponseSchema,
   KeyResponseSchema,
   ListKeysResponseSchema,
+  ListMcpTokensResponseSchema,
   ListSpacesResponseSchema,
   ProgressResponseSchema,
   SavedResponseSchema,
@@ -20,6 +22,7 @@ import {
   TitleResponseSchema,
   TmdbSearchResponseSchema,
   TmdbTitleResponseSchema,
+  type CreateMcpTokenRequest,
   type CreateSpaceRequest,
   type MediaType,
   type NewBeat,
@@ -163,6 +166,11 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
         headers: { Accept: 'text/event-stream', Authorization: `Bearer ${getToken() ?? ''}` },
         signal,
       }),
+    listMcpTokens: () => call(ListMcpTokensResponseSchema, 'GET', '/api/settings/mcp-tokens'),
+    createMcpToken: (body: CreateMcpTokenRequest) =>
+      call(CreateMcpTokenResponseSchema, 'POST', '/api/settings/mcp-tokens', body),
+    revokeMcpToken: (id: string) =>
+      call(DeletedResponseSchema, 'DELETE', `/api/settings/mcp-tokens/${encodeURIComponent(id)}`),
     deleteAccount: () => call(DeletedResponseSchema, 'DELETE', '/api/auth/account', { confirmation: 'DELETE' }),
   };
 }

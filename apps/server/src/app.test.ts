@@ -55,11 +55,11 @@ describe('web app', () => {
     }
   });
 
-  it('never answers an unknown API path, /mcp or a missing asset with the page', async () => {
+  it('never answers an unknown API path, a look for a sign-in of /mcp or a missing asset with the page', async () => {
     fakeSupabase();
     const app = createApp(testConfig({ WEB_DIST_DIR: dist }));
 
-    for (const path of ['/api/nope', '/api/spaces/x/y/z', '/mcp', '/assets/old-9f9f.js']) {
+    for (const path of ['/api/nope', '/api/spaces/x/y/z', '/.well-known/oauth-protected-resource/mcp', '/assets/old-9f9f.js']) {
       const res = await app.request(path, { headers: SIGNED_IN });
       expect(res.status, path).toBe(404);
       expect(await res.json(), path).toEqual({ error: 'Not found' });

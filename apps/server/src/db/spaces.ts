@@ -13,8 +13,10 @@ import type {
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import { fail } from '../http.js';
 import { databaseError } from './clients.js';
+import type { ScopedClient } from './scoped-client.js';
 
 // Every function takes the client of the signed-in user (createUserClient): row-level security hides what is not theirs.
+// `listOwnSpaces` and `createSpace` also work without a sign-in, for the user of an access token.
 
 const SPACE_COLUMNS = '*, space_titles(*), viewing_progress(*)';
 
@@ -103,10 +105,15 @@ const toTitleRow = (title: Partial<NewTitle>) => ({
   wikipedia_slug: title.wikipediaSlug,
 });
 
-interface DbResult {
+export interface DbResult {
   data: unknown;
   error: PostgrestError | null;
   status: number;
+}
+
+/** What can call database functions: the client of a signed-in user, or the scoped one, which adds the id of its user. */
+export interface FunctionCaller {
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<DbResult>;
 }
 
 /** `T` is what the query asked for: the client knows no types of this database. */
@@ -142,7 +149,13 @@ export async function listSpaces(db: SupabaseClient): Promise<SpaceSummary[]> {
   });
 }
 
-export async function createSpace(db: SupabaseClient, request: CreateSpaceRequest): Promise<SpaceDetail> {
+/** Of the user the scoped client is bound to, last changed first. */
+export async function listOwnSpaces(db: ScopedClient): Promise<SpaceDetail[]> {
+  const rows = await db.select('spaces', SPACE_COLUMNS).order('updated_at', { ascending: false });
+  return unwrap<SpaceRow[]>(rows).map(toSpace);
+}
+
+export async function createSpace(db: FunctionCaller, request: CreateSpaceRequest): Promise<SpaceDetail> {
   const titles = request.titles.map((title, index) =>
     toTitleRow({ ...title, watchOrder: title.watchOrder ?? index }),
   );

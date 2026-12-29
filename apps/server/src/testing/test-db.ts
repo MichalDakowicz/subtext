@@ -39,3 +39,11 @@ export function asUser<T>(db: PGlite, userId: string, work: (tx: Transaction) =>
     return work(tx);
   });
 }
+
+/** The same for the service role, which row-level security does not stop. */
+export function asService<T>(db: PGlite, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.exec('set local role service_role');
+    return work(tx);
+  });
+}

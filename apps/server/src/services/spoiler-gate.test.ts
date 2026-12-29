@@ -22,7 +22,7 @@ import {
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
-import { insertRows, send, serveSupabase, spaceRoutes } from '../testing/live-supabase.js';
+import { callTool, insertRows, send, serveSupabase, spaceRoutes } from '../testing/live-supabase.js';
 import { createTestDb } from '../testing/test-db.js';
 
 // Random spaces against the whole server and a real Postgres. What is visible is worked out here a second time,
@@ -107,6 +107,13 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
   const many = <T>(max: number, make: () => T) => Array.from({ length: random.int(max) }, make);
   const confidence = () => random.pick(['confirmed', 'interpretation']);
   const row = () => ({ id: newId(), dedup_key: word('key') });
+  const wordAt = (title_id: string, season: number, episode: number) => {
+    const isFilm = titles.find((title) => title.id === title_id)!.media_type === 'movie';
+    return `${word('key')}-${season === 0 && episode === 0 ? 'before' : isFilm ? 'film' : `s${season}e${episode}`}`;
+  };
+  const noteRow = <T extends ReturnType<typeof source>>(place: T) => ({
+    id: newId(), dedup_key: wordAt(place.source_title_id, place.source_season, place.source_episode), ...place,
+  });
 
   const entities = many(12, () => {
     const [debut_title_id, debut_season, debut_episode] = tag();
@@ -119,13 +126,14 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
     return {
       ...row(), kind, lane, debut_title_id, debut_season, debut_episode,
       name: word('name'), subtitle: word('subtitle'), department: word('department'), actor_name: word('actor'),
+      ...random.pick([{ tmdb_person_id: null, actor_profile_path: null }, { tmdb_person_id: 1 + random.int(1e6), actor_profile_path: word('face') }]),
     };
   });
   const ids = entities.map((entity) => entity.id);
   // Lists of ids have no foreign key: they can point to what is hidden, in another title, or long gone.
   const links = () => [...random.some(ids), ...random.some([newId()])];
   const facts = ids.length === 0 ? [] : many(25, () => ({
-    ...row(), entity_id: random.pick(ids), ...source(), content: word('content'), confidence: confidence(),
+    ...noteRow(source()), entity_id: random.pick(ids), content: word('content'), confidence: confidence(),
     layer: random.pick(['on_screen', 'subtext', 'visual_cue']), source_label: word('label'), source_timestamp: word('time'),
   }));
   // Among a few, so that several join the same pair.
@@ -133,7 +141,7 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
   const edges = ends.length < 2 ? [] : many(20, () => {
     const from_entity_id = random.pick(ends);
     return {
-      ...row(), from_entity_id, to_entity_id: random.pick(ends.filter((id) => id !== from_entity_id)), ...source(),
+      ...noteRow(source()), from_entity_id, to_entity_id: random.pick(ends.filter((id) => id !== from_entity_id)),
       label: word('edge'), explanation: word('explanation'), confidence: confidence(),
     };
   });
@@ -141,7 +149,7 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
   for (let left = random.int(10); left > 0; left--) {
     const [title_id, season, episode] = tag();
     beats.push({
-      ...row(), title_id, season, episode, cause_beat_id: random.pick([null, ...beats.map((beat) => beat.id)]),
+      ...{ id: newId(), dedup_key: wordAt(title_id, season, episode) }, title_id, season, episode, cause_beat_id: random.pick([null, ...beats.map((beat) => beat.id)]),
       ...{ title: word('beat'), summary: word('summary'), subtext: word('subtext'), linked_entity_ids: links() },
       ...{ chronology_index: random.int(100) / 8, confidence: confidence() },
     });
@@ -504,5 +512,264 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
   expect([...worked].sort()).toEqual(spaceRoutes());
   for (const [what, count] of Object.entries(seen)) {
     expect(count, what).toBeGreaterThan(10);
+  }
+}, 120_000);
+
+// The tools of /mcp take keys instead of ids, also those of hidden records, and may write past the marker. So the same
+// calls go to two spaces: one with everything, and a twin that never had what is hidden. A client must not see a difference.
+it('answers every tool as if nothing hidden were there, but for the number of hidden notes', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const seen = { hiddenKeyWritten: 0, hiddenKeyByHand: 0, refused: 0, hidden: 0, removed: 0, notThere: 0, kept: 0, otherTitle: 0, linkedByHand: 0, outOfSight: 0, onlyLater: 0, onlyLaterSaved: 0 };
+
+  for (let seed = 1; seed <= 25; seed++) {
+    const random = randomFrom(1000 + seed);
+    const types = Array.from({ length: 1 + random.int(1) }, () => random.pick(['movie', 'tv', 'tv']));
+    const kinds = types.map((mediaType, index) => ({ title: `Title ${index}`, mediaType, watchOrder: index }));
+    const markers = kinds.map(({ mediaType }) =>
+      random.pick<Marker>(mediaType === 'movie' ? [[0, 0], [1, 1]] : [[0, 0], [1, 5], [2, 3], [9999, 9999]]));
+
+    const open = async () => {
+      const userId = newId();
+      await db.query('insert into auth.users (id) values ($1)', [userId]);
+      const { space } = (await send(userId, 'POST', '/api/spaces', { name: 'Space', titles: kinds })).json();
+      for (const [index, title] of space.titles.entries()) {
+        const [season, episode] = markers[index]!;
+        const status = season === 0 ? 'not_started' : title.mediaType === 'movie' || season === 9999 ? 'watched' : 'in_progress';
+        await send(userId, 'PUT', `/api/spaces/${space.id}/titles/${title.id}/progress`, status === 'in_progress' ? { status, season, episode } : { status });
+      }
+      const { secret } = (await send(userId, 'POST', '/api/settings/mcp-tokens', { label: 'Test' })).json();
+      return { userId, id: space.id as string, titles: space.titles.map((t: { id: string }) => t.id) as string[], secret: secret as string };
+    };
+    const [full, twin] = [await open(), await open()];
+
+    const all = randomRows(random, full.titles.map((id, index) => ({ id, media_type: types[index]! })));
+    const markerOf = new Map(full.titles.map((id, index) => [id, markers[index]!]));
+    const { reached } = whatIsVisible(all, markerOf);
+    const shownEntities = new Set(ids(whatIsVisible(all, markerOf).entities));
+    const shownBeats = new Set(ids(whatIsVisible(all, markerOf).beats));
+    // What can be seen and only waits for something hidden comes out together with that: the rule of the gate, and no
+    // leak of the tools. So there is none of it here: no such edge, and no such link of a visible beat or briefing.
+    const cut = (row: { title_id: string; season: number; episode: number }, list: string[]) =>
+      reached(row.title_id, row.season, row.episode) ? list.filter((id) => shownEntities.has(id)) : list;
+    const rows: Rows = {
+      ...all,
+      edges: all.edges.filter((edge) =>
+        !reached(edge.source_title_id, edge.source_season, edge.source_episode) || (shownEntities.has(edge.from_entity_id) && shownEntities.has(edge.to_entity_id))),
+      beats: all.beats.map((beat) => ({
+        ...beat,
+        linked_entity_ids: cut(beat, (beat as unknown as { linked_entity_ids: string[] }).linked_entity_ids),
+        cause_beat_id: shownBeats.has(beat.id) && !shownBeats.has(beat.cause_beat_id ?? '') ? null : beat.cause_beat_id,
+      })),
+      briefings: all.briefings.map((briefing) => ({ ...briefing, spotlight_entity_ids: cut(briefing, briefing.spotlight_entity_ids) })),
+    };
+    const visible = whatIsVisible(rows, markerOf);
+    const byHand = new Set(random.some(everyRow(rows)).map(({ id }) => id));
+    let second = 0;
+    const fill = async (space: typeof full, content: Pick<Rows, keyof Rows>, change: (json: string) => string = (json) => json) => {
+      for (const [table, list] of [
+        ['entities', content.entities], ['entity_facts', content.facts], ['edges', content.edges],
+        ['timeline_beats', content.beats], ['space_briefings', content.briefings],
+      ] as const) {
+        const owned = list.map((row) => ({
+          ...row, space_id: space.id, user_id: space.userId, is_manual: byHand.has(row.id),
+          ...(table === 'space_briefings' ? {} : { created_at: new Date(second++ * 1000).toISOString() }),
+        }));
+        await insertRows(db, table, JSON.parse(change(JSON.stringify(owned))));
+      }
+    };
+    await fill(full, rows);
+    const newIds = new Map([...everyRow(rows).map(({ id }) => [id, newId()] as const), ...full.titles.map((id, index) => [id, twin.titles[index]!] as const)]);
+    const isShown = new Set(ids(everyRow(visible)));
+    await fill(
+      twin,
+      {
+        ...visible,
+        entities: visible.entities.map((e) => (visible.debuted.has(e.id) ? e : { ...e, subtitle: null as never, department: null as never })),
+      },
+      (json) => [...newIds].reduce((text, [from, to]) => text.replaceAll(`"${from}"`, `"${to}"`), json),
+    );
+
+    const secrets = secretsOf(rows, visible);
+    const keyOf = (row: object) => (row as { dedup_key: string }).dedup_key;
+    const readable = new Set([...visible.entities, ...visible.facts, ...visible.edges, ...visible.beats].map(keyOf));
+    const where = `seed ${seed}`;
+    let sent = '';
+    /** The same call to both. What a call said itself does not count as let out. */
+    const ask = async (tool: string, args: object = {}) => {
+      const [a, b] = [await callTool(full.secret, tool, { ...args, ...(tool === 'list_spaces' ? {} : { space_id: full.id }) }),
+        await callTool(twin.secret, tool, { ...args, ...(tool === 'list_spaces' ? {} : { space_id: twin.id }) })];
+      const said = JSON.stringify(args);
+      sent += said;
+      expect(secrets.filter((secret) => a.text.includes(secret) && !readable.has(secret) && !sent.includes(secret)), `${where}, ${tool} ${said}`).toEqual([]);
+      const comparable = (answer: typeof a, space: typeof full) =>
+        answer.text.replaceAll(space.id, 'space').replace(/"hidden_notes":\{[^}]*\}|,"hidden_notes_lost_a_link":true/g, '');
+      if (tool !== 'read_graph') {
+        expect(comparable(a, full), `${where}, ${tool} ${said}`).toBe(comparable(b, twin));
+      }
+      return [a, b] as const;
+    };
+    /** All pages. Two notes of one call have no order between them, so they are sorted here. */
+    const read = async () => {
+      const parts: Record<string, string[]>[] = [{}, {}];
+      for (let page = 1, last = 1; page <= last; page++) {
+        for (const [index, answer] of (await ask('read_graph', { page })).entries()) {
+          if (answer.isError) continue; // The other one has a page more: the order can put the break somewhere else.
+          // A key that the server made has the id of its row in it, which the twin cannot have.
+          const { page: _page, pages, ...lists } = JSON.parse(answer.text.replace(/manual:[\w-]+/g, 'manual').replace(/note-[0-9a-f]{8}-/g, 'note-'));
+          last = Math.max(last, pages);
+          for (const [list, items] of Object.entries<{ involves?: string[] }[]>(lists)) {
+            const texts = items.map((item) => JSON.stringify({ ...item, involves: item.involves && [...item.involves].sort() }));
+            parts[index]![list] = [...(parts[index]![list] ?? []), ...texts].sort();
+          }
+        }
+      }
+      expect(parts[0], where).toEqual(parts[1]);
+      // What a tool changed must not bring anything out on a page either: the portrait is only there.
+      // A card that came out keeps its id, so only the texts count.
+      const texts = secrets.filter((secret) => !/^[0-9a-f-]{36}$/.test(secret));
+      for (const view of ['graph', 'timeline', 'briefing', 'cast']) {
+        const { text } = await send(full.userId, 'GET', `/api/spaces/${full.id}/${view}`);
+        expect(texts.filter((secret) => text.includes(secret) && !readable.has(secret) && !sent.includes(secret)), `${where}, ${view}`).toEqual([]);
+      }
+      return parts[0]!;
+    };
+
+    /** All that the user sees, without the counts of what is hidden. */
+    const views = async () =>
+      Promise.all(['graph', 'timeline', 'briefing', 'cast'].map(async (view) =>
+        (await send(full.userId, 'GET', `/api/spaces/${full.id}/${view}`)).text.replace(/"locked\w*":\[[^\]]*\]/g, '')));
+
+    await ask('list_spaces');
+    const [space] = await ask('get_space');
+    for (const [index, title] of space.json().titles.entries()) {
+      const count = visible.hiddenBy.filter((id) => id === full.titles[index]).length;
+      expect(Object.values<number>(title.hidden_notes).reduce((sum, number) => sum + number, 0), where).toBe(count);
+      seen.hidden += count;
+    }
+    const first = await read();
+    for (const [list, expected] of Object.entries({ entities: visible.entities, facts: visible.facts, edges: visible.edges, beats: visible.beats })) {
+      expect((first[list] ?? []).map((item) => JSON.parse(item).key).sort(), where).toEqual(expected.map(keyOf).sort());
+    }
+
+    // What the user wrote and can see has to read the same after every call, with its cause and all its links.
+    const byUser = Object.entries(first).flatMap(([list, items]) =>
+      list === 'entities' ? [] : items.filter((item) => item.includes('"by_user":true')).map((item) => [list, item] as const));
+    seen.linkedByHand += byUser.filter(([, item]) => /"because_of":|"involves":\["|"who_to_watch":\["/.test(item)).length;
+    const cardsByUser = (first.entities ?? []).filter((item) => item.includes('"by_user":true')).map((item) => JSON.parse(item).key as string);
+    const expectByHandAsBefore = async () => {
+      const now = await read();
+      for (const [list, item] of byUser) {
+        expect(now[list], `${where}, ${list} by hand`).toContain(item);
+      }
+      expect((now.entities ?? []).map((item) => JSON.parse(item).key), `${where}, cards by hand`).toEqual(expect.arrayContaining(cardsByUser));
+    };
+
+    const place = () => {
+      const index = random.int(kinds.length - 1);
+      const known_from = random.pick(types[index] === 'movie' ? ['before', 'film'] : ['before', 'S1E1', 'S1E5', 'S2E3', 'S7E1']);
+      return { title: `Title ${index}`, known_from };
+    };
+    const cardKeys = [...rows.entities.map(keyOf), 'nobody', 'somebody'];
+    /** The key of a stored note with its place, now and then in the other title, or a new one. */
+    const noteIn = (list: readonly object[], other: string) => {
+      const [stored, fresh] = [list.length > 0 && random.int(3) > 0 ? random.pick(list) : undefined, place()];
+      if (!stored) return { key: `${other}-${fresh.known_from.toLowerCase()}`, ...fresh };
+      const { title_id, source_title_id } = stored as Record<string, string>;
+      const index = full.titles.indexOf((title_id ?? source_title_id)!);
+      const known_from = keyOf(stored).split('-').at(-1)!;
+      const others = types.flatMap((type, i) => (i !== index && (known_from === 'before' || (type === 'movie') === (types[index] === 'movie')) ? [i] : []));
+      const at = others.length > 0 && random.int(2) === 0 ? random.pick(others) : index;
+      seen.otherTitle += at === index ? 0 : 1;
+      return { key: keyOf(stored), title: `Title ${at}`, known_from };
+    };
+    /** Where the card is now, so that a hidden one is also sent as it is. */
+    const placeOfCard = (key: string) => {
+      const stored = rows.entities.find((entity) => keyOf(entity) === key);
+      if (!stored || random.int(1)) return place();
+      const { debut_title_id, debut_season, debut_episode } = stored;
+      const index = full.titles.indexOf(debut_title_id);
+      const known_from = debut_season === 0 && debut_episode === 0 ? 'before' : types[index] === 'movie' ? 'film' : `S${debut_season}E${debut_episode}`;
+      return { title: `Title ${index}`, known_from };
+    };
+    const keyIn = (list: readonly object[], other: string) => random.pick([...list.map(keyOf), other]);
+    const card = (key: string) => ({
+      key, kind: random.pick(['character', 'motif']), name: `Sent ${random.int(99)}`, ...placeOfCard(key),
+      ...random.pick([{}, { subtitle: 'Sent too' }, { subtitle: null, actor: 'Sent actor' }]),
+    });
+    const isLater = ({ title, known_from }: { title: string; known_from: string }) => {
+      const [season, episode] = known_from === 'before' ? [0, 0] : known_from === 'film' ? [1, 1] : known_from.slice(1).toLowerCase().split('e').map(Number);
+      return !reached(full.titles[Number(title.at(-1))]!, season!, episode!);
+    };
+    for (let step = 0; step < 18; step++) {
+      const [from, to] = [random.pick(cardKeys), random.pick(cardKeys)];
+      const withCards = random.int(2) > 0;
+      const guess = { confidence: 'interpretation', ...random.pick([{}, { source_url: 'https://example.com/sent' }]) };
+      const any = {
+        entities: withCards ? [...new Set([from, to])].map(card) : [],
+        facts: [{ ...noteIn(rows.facts, 'some-fact'), about: from, layer: 'subtext', content: 'Sent', ...guess }],
+        edges: random.int(1) ? [{ ...noteIn(rows.edges, 'some-edge'), from, to, label: 'sent', ...guess }] : [],
+        beats: random.int(1) ? [{
+          ...noteIn(rows.beats, 'some-beat'), name: 'Sent', summary: 'Sent', ...guess,
+          ...random.pick([{}, { because_of: null }, { because_of: keyIn(rows.beats, 'other-beat') }, { involves: [to] }]),
+        }] : [],
+        briefings: random.int(3) ? [] : [{ mode: random.pick(['prepare', 'debrief']), summary: 'Sent', ...place(), ...random.pick([{}, { who_to_watch: [from] }]) }],
+      };
+      // Now and then only what is past the marker. That changes nothing the user sees now, saved or refused.
+      const isOnlyLater = random.int(2) === 0;
+      const call = isOnlyLater
+        ? { entities: any.entities.filter(isLater), facts: any.facts.filter(isLater), edges: any.edges.filter(isLater), beats: any.beats.filter(isLater), briefings: any.briefings.filter(isLater) }
+        : any;
+      if (Object.values(call).flat().length === 0) {
+        continue;
+      }
+      const viewsBefore = isOnlyLater ? await views() : [];
+      const [answer] = await ask('add_notes', call);
+      if (isOnlyLater) {
+        expect(await views(), `${where}, ${JSON.stringify(call)}`).toEqual(viewsBefore);
+        seen.onlyLater++;
+        seen.onlyLaterSaved += answer.isError ? 0 : 1;
+      }
+      if (answer.isError) {
+        seen.refused++;
+        seen.outOfSight += answer.text.includes('the user wrote something on this card') ? 1 : 0;
+      } else {
+        seen.kept += answer.json().kept_as_user_wrote ? 1 : 0;
+        const met = everyRow(rows).filter((row) => !isShown.has(row.id) && 'dedup_key' in row && JSON.stringify(call).includes(`"key":"${keyOf(row)}"`));
+        seen.hiddenKeyWritten += met.length;
+        seen.hiddenKeyByHand += met.filter((row) => byHand.has(row.id)).length;
+      }
+      await expectByHandAsBefore();
+    }
+
+    // What something hidden and by hand points to stays, and that shows. The twin has no such thing, so it is left out here.
+    const secretLinks = JSON.stringify([
+      rows.facts.map((row) => ({ ...row, ends: row.entity_id })), rows.edges.map((row) => ({ ...row, ends: [row.from_entity_id, row.to_entity_id] })),
+      rows.beats.map((row) => ({ ...row, ends: [row.cause_beat_id, (row as unknown as { linked_entity_ids: string[] }).linked_entity_ids] })),
+      rows.briefings.map((row) => ({ ...row, ends: row.spotlight_entity_ids })),
+    ].flat().filter((row) => byHand.has(row.id) && !isShown.has(row.id)).map((row) => row.ends));
+    const free = (list: readonly { id: string }[]) => list.filter(({ id }) => !secretLinks.includes(id)).map(keyOf);
+    const [removed] = await ask('remove_notes', {
+      entities: random.some([...free(rows.entities), 'nobody']), facts: random.some(rows.facts.map(keyOf)), edges: random.some(rows.edges.map(keyOf)),
+      beats: random.some(free(rows.beats)), briefings: [{ mode: 'prepare', ...place() }],
+    });
+    seen.removed += removed.json().removed;
+    seen.notThere += removed.json().not_there?.length ?? 0;
+    await expectByHandAsBefore();
+
+    // By hand is by hand: whatever was sent, those rows still say what they said.
+    for (const [table, list] of [['entities', rows.entities], ['entity_facts', rows.facts], ['edges', rows.edges], ['timeline_beats', rows.beats], ['space_briefings', rows.briefings]] as const) {
+      const wanted = list.filter((row) => byHand.has(row.id)).map(({ id, ...row }) => {
+        const { dedup_key: _key, ...own } = row as Record<string, unknown>;
+        return { id, ...own };
+      });
+      const { rows: left } = await db.query<{ id: string }>(`select * from public.${table} where id = any($1)`, [wanted.map(({ id }) => id)]);
+      for (const own of wanted) {
+        expect(left.find(({ id }) => id === own.id), `${where}, ${table}`).toMatchObject(own);
+      }
+    }
+  }
+  for (const [what, count] of Object.entries(seen)) {
+    // A card with something by hand on it is rarely sent for later.
+    expect(count, what).toBeGreaterThan(what === 'outOfSight' ? 0 : 10);
   }
 }, 120_000);

@@ -2,7 +2,7 @@ import { filterSpoilerSafeGraph, type ProgressInput } from '@subtext/shared';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OTHER_USER_ID, USER_ID } from '../testing/fake-supabase.js';
-import { asUser, createTestDb } from '../testing/test-db.js';
+import { asService, asUser, createTestDb } from '../testing/test-db.js';
 
 const FUNCTIONS = [
   'create_space(text, jsonb)',
@@ -233,6 +233,14 @@ describe('space functions', () => {
       );
       expect(rows, name).toEqual([{ definer: false, anon: false, signed_in: true, service: true }]);
     }
+  });
+
+  it('lets only the service role make a space for somebody it names', async () => {
+    const make = 'select public.create_space($1, $2, $3) as value';
+    const values = ['For somebody', JSON.stringify([film]), OTHER_USER_ID];
+    await expect(asUser(db, USER_ID, (tx) => tx.query(make, values))).rejects.toThrow('permission denied');
+    const { rows } = await asService(db, (tx) => tx.query<{ value: { user_id: string } }>(make, values));
+    expect(rows[0]!.value.user_id).toBe(OTHER_USER_ID);
   });
 
   it('gives a stranger nothing who names the owner, and the service role only what it names', async () => {

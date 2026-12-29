@@ -1,8 +1,8 @@
-import type { PGlite } from '@electric-sql/pglite';
+import type { PGlite, Transaction } from '@electric-sql/pglite';
 import { vi } from 'vitest';
 import { createApp } from '../app.js';
 import { jsonRequest, testConfig } from './fake-supabase.js';
-import { asUser } from './test-db.js';
+import { asService, asUser } from './test-db.js';
 
 export function signIn(userId: string, secondsLeft = 3600): { Authorization: string } {
   const claims = { sub: userId, exp: Math.floor(Date.now() / 1000) + secondsLeft };
@@ -13,18 +13,42 @@ function userOf(headers: Headers): string {
   return JSON.parse(Buffer.from(headers.get('Authorization')!.split('.')[1]!, 'base64url').toString()).sub;
 }
 
+/** `mcp_tokens` the way PostgREST answers for it: `eq` and `is.null` filters, and one row per insert. */
+async function queryTokens(tx: Transaction, { method = 'GET', body }: RequestInit, params: URLSearchParams): Promise<object[]> {
+  const values: unknown[] = [];
+  const bind = (value: unknown) => `$${values.push(value)}`;
+  const fields = Object.entries(body ? ([JSON.parse(String(body))].flat()[0] as object) : {});
+  const statements: Record<string, () => string> = {
+    GET: () => 'select * from public.mcp_tokens',
+    PATCH: () => `update public.mcp_tokens set ${fields.map(([column, value]) => `${column} = ${bind(value)}`).join(', ')}`,
+    DELETE: () => 'delete from public.mcp_tokens',
+    POST: () =>
+      `insert into public.mcp_tokens (${fields.map(([column]) => column).join(', ')}) values (${fields.map(([, value]) => bind(value)).join(', ')})`,
+  };
+  const statement = statements[method]!();
+  const where = [...params]
+    .filter(([name]) => !['select', 'order', 'columns'].includes(name))
+    .map(([column, filter]) => (filter === 'is.null' ? `${column} is null` : `${column} = ${bind(filter.replace(/^eq\./, ''))}`));
+  const end = method === 'GET' ? `order by ${params.get('order')?.replace('.', ' ') ?? 'id'}` : 'returning *';
+  const sql = `${statement} ${where.length > 0 ? `where ${where.join(' and ')}` : ''} ${end}`;
+  return (await tx.query<object>(sql, values)).rows;
+}
+
 /**
- * Puts the real database of `createTestDb` behind the Supabase client, with row-level security as the user of the token.
- * Knows only what the space routes ask for: the functions of the migrations, and `spaces`.
+ * Puts the real database of `createTestDb` behind the Supabase client, with row-level security as the user of the token,
+ * or without it for the service role. Knows only what the routes ask for: the functions of the migrations, `spaces` and `mcp_tokens`.
  * `beforeCall` runs before each function call, to do what another request could do in that moment.
  */
 export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<unknown> = async () => {}): void {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
-    const userId = userOf(new Headers(init.headers));
+    const headers = new Headers(init.headers);
+    const isService = headers.get('Authorization') === 'Bearer service-key';
+    const userId = isService ? '' : userOf(headers);
     if (url.pathname === '/auth/v1/user') {
       return Response.json({ id: userId, email: 'me@example.com' });
     }
+    const inRole = <T>(work: (tx: Transaction) => Promise<T>) => (isService ? asService(db, work) : asUser(db, userId, work));
 
     const name = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname)?.[1];
     try {
@@ -37,13 +61,14 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
           name === 'visible_space_counts'
             ? `select coalesce(jsonb_agg(to_jsonb(r)), '[]') as value from public.${name}(${list}) r`
             : `select public.${name}(${list}) as value`;
-        const { rows } = await asUser(db, userId, (tx) => tx.query<{ value: unknown }>(sql, values));
+        const { rows } = await inRole((tx) => tx.query<{ value: unknown }>(sql, values));
         return Response.json(rows[0]!.value);
       }
       if (url.pathname === '/rest/v1/spaces') {
         const id = url.searchParams.get('id')?.replace('eq.', '') ?? null;
         const changes = init.method === 'PATCH' ? (JSON.parse(String(init.body)) as Record<string, string>) : {};
-        const rows = await asUser(db, userId, async (tx) => {
+        const owner = url.searchParams.get('user_id')?.replace('eq.', '') ?? null;
+        const rows = await inRole(async (tx) => {
           for (const [column, value] of Object.entries(changes)) {
             await tx.query(`update public.spaces set ${column} = $2 where id = $1`, [id, value]);
           }
@@ -52,8 +77,10 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
                'space_titles', (select jsonb_agg(to_jsonb(t)) from public.space_titles t where t.space_id = s.id),
                'viewing_progress', (select jsonb_agg(to_jsonb(p)) from public.viewing_progress p where p.space_id = s.id)
              ) as value
-             from public.spaces s where $1::uuid is null or s.id = $1`,
-            [id],
+             from public.spaces s
+             where ($1::uuid is null or s.id = $1) and ($2::uuid is null or s.user_id = $2)
+             order by s.updated_at desc`,
+            [id, owner],
           );
           if (init.method === 'DELETE') {
             await tx.query('delete from public.spaces where id = $1', [id]);
@@ -61,6 +88,9 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
           return found.rows;
         });
         return Response.json(rows.map((row) => row.value));
+      }
+      if (url.pathname === '/rest/v1/mcp_tokens') {
+        return Response.json(await inRole((tx) => queryTokens(tx, init, url.searchParams)));
       }
     } catch (error) {
       const { code, message } = error as { code?: string; message: string };
@@ -93,6 +123,24 @@ export async function send(userId: string, method: string, path: string, body?: 
   }
   // Parsed on demand, the text is what the leak tests look through.
   return { status: res.status, text, json: () => JSON.parse(text) };
+}
+
+/** One call of a tool, the way a client sends it. `text` is what the model gets to read. */
+export async function callTool(token: string, name: string, args: object = {}) {
+  const res = await createApp(testConfig()).request('/mcp', {
+    method: 'POST',
+    headers: {
+      Host: 'localhost',
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  const body = await res.text();
+  const { result } = JSON.parse(/^data: (.*)$/m.exec(body)?.[1] ?? body);
+  const text: string = result?.content?.[0]?.text ?? body;
+  return { status: res.status, isError: result?.isError === true, text, json: () => JSON.parse(text) };
 }
 
 /** Rows go in past the server, the way research and MCP write: with other people's keys, hidden or not. */
