@@ -26,6 +26,7 @@ export interface SupabaseCall {
   readonly query: URLSearchParams;
   readonly authorization: string | null;
   readonly body: unknown;
+  readonly init: RequestInit;
 }
 
 type Answer = { status?: number; body?: unknown } | Error;
@@ -50,6 +51,7 @@ export function fakeSupabase(answers: Record<string, Answer> = {}): SupabaseCall
       query: url.searchParams,
       authorization,
       body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+      init,
     });
     const answer = answers[route] ?? new Error(`no answer prepared for ${route}`);
     if (answer instanceof Error) {

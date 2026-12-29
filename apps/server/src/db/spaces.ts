@@ -12,6 +12,7 @@ import type {
 } from '@subtext/shared';
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import { fail } from '../http.js';
+import { databaseError } from './clients.js';
 
 // Every function takes the client of the signed-in user (createUserClient): row-level security hides what is not theirs.
 
@@ -121,10 +122,9 @@ export function unwrap<T>({ data, error, status }: DbResult): T {
     return fail(400, 'One of these values cannot be saved');
   }
   if (status === 0 || status >= 502) {
-    const cause = new Error(`database status ${status}: ${error.message}`);
-    return fail(503, 'The database does not answer. Try again in a moment.', cause);
+    return fail(503, 'The database does not answer. Try again in a moment.', databaseError({ error, status }));
   }
-  throw error;
+  throw databaseError({ error, status });
 }
 
 export async function listSpaces(db: SupabaseClient): Promise<SpaceSummary[]> {

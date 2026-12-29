@@ -79,6 +79,7 @@ describe('keys', () => {
     expect(openSecret(vaultMasterKey, { userId: USER_ID, provider: 'tmdb' }, saved)).toBe(TOKEN);
     // Without this a second save fails on the unique key. Model and active are not sent, so they stay.
     expect(calls[0]!.query.get('on_conflict')).toBe('user_id,provider');
+    expect(saved.key_hint).toBe('ture');
     expect(Object.keys(saved).sort()).toEqual(['auth_tag', 'ciphertext', 'iv', 'key_hint', 'provider', 'user_id']);
   });
 
@@ -100,17 +101,36 @@ describe('keys', () => {
     ['gone', [], []],
     ['removed by a second tab meanwhile', [row(V3_KEY)], []],
   ])('removes a key: %s', async (_case, found, removed) => {
-    fakeSupabase({
+    const calls = fakeSupabase({
       'GET /rest/v1/user_secrets': { body: found },
       'DELETE /rest/v1/user_secrets': { body: removed },
     });
     const res = await request(`${KEYS}/tmdb`, { method: 'DELETE', headers: SIGNED_IN });
     expect(await res.json()).toEqual({ deleted: true });
+    // Without it the first key of any provider would go.
+    expect(calls[0]?.query.get('provider')).toBe('eq.tmdb');
+  });
+
+  it.each([
+    ['refused', { status: 500, body: { code: '42P01', message: 'no such table', details: 'the whole row' } }, 500],
+    ['away', { status: 503, body: { code: 'PGRST000', message: 'no connection', details: 'the whole row' } }, 503],
+  ])('logs code and message of a database error, but not its details: %s', async (_case, answer, status) => {
+    fakeSupabase({ 'GET /rest/v1/user_secrets': answer, 'GET /rest/v1/spaces': answer, 'POST /rest/v1/rpc/visible_space_counts': answer });
+    for (const path of [KEYS, '/api/spaces']) {
+      log.mockClear();
+      const res = await request(path);
+      expect(res.status, path).toBe(status);
+      const line = String(log.mock.calls[0]?.[0]);
+      expect(JSON.parse(line).code, path).toBe(answer.body.code);
+      expect(line, path).toContain(answer.body.message);
+      expect(line + (await res.text()), path).not.toContain(answer.body.details);
+    }
   });
 });
 
 describe('TMDB', () => {
-  it('sends a v3 key as parameter and an access token as header', async () => {
+  it('sends a v3 key as parameter and an access token as header, only to TMDB and not for ever', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
     for (const [key, parameter, header] of [
       [V3_KEY, V3_KEY, null],
       [TOKEN, null, `Bearer ${TOKEN}`],
@@ -119,6 +139,12 @@ describe('TMDB', () => {
       expect((await request(`${KEYS}/tmdb/test`, post)).status).toBe(200);
       const call = calls.find(({ route }) => route === 'GET /3/authentication');
       expect([call?.query.get('api_key'), call?.authorization]).toEqual([parameter, header]);
+      // The key would go along to wherever a redirect points.
+      expect(call?.init.redirect).toBe('manual');
+      // The web app gives up after 20 seconds.
+      const limit = timeout.mock.results.findIndex(({ value }) => value === call?.init.signal);
+      expect(timeout.mock.calls[limit]?.[0]).toBeLessThan(20_000);
+      expect(calls[0]?.query.get('provider')).toBe('eq.tmdb');
     }
   });
 
@@ -160,18 +186,33 @@ describe('TMDB', () => {
     expect(title).toMatchObject({ releaseYear: 2022, totalSeasons: 2, episodeCounts: { 1: 9, 2: 10 } });
   });
 
-  it('asks TMDB once for the same search, and nobody without a key of their own from the cache', async () => {
-    const calls = fakeSupabase({ ...stored(V3_KEY), 'GET /3/search/multi': { body: { results: [] } } });
+  it('asks TMDB once for the same thing, and keeps users, films and series apart', async () => {
+    const answers = {
+      ...stored(V3_KEY),
+      'GET /3/movie/1': { body: { id: 1, title: 'Film', name: 'x' } },
+      'GET /3/tv/1': { body: { id: 1, title: 'x', name: 'Series' } },
+    };
+    const calls = fakeSupabase(answers);
     let userId = USER_ID;
     const app = createApp(testConfig(), async () => ({ userId, email: '' }));
-    const searches = () => calls.filter(({ route }) => route === 'GET /3/search/multi').length;
+    const nameOf = async (mediaType: string) => {
+      const res = await app.request(`/api/tmdb/titles/${mediaType}/1`, get);
+      return TmdbTitleResponseSchema.parse(await res.json()).title.title;
+    };
 
-    await app.request(SEARCH, get);
-    await app.request(SEARCH, get);
-    expect(searches()).toBe(1);
+    expect([await nameOf('movie'), await nameOf('movie'), await nameOf('tv')]).toEqual(['Film', 'Film', 'Series']);
+    expect(calls.filter(({ route }) => route.startsWith('GET /3/'))).toHaveLength(2);
+
     userId = OTHER_USER_ID;
-    // The row in the stand-in belongs to USER_ID, so it does not open for this one.
-    expect((await app.request(SEARCH, get)).status).toBe(409);
+    answers['GET /rest/v1/user_secrets'] = { body: [row(V3_KEY, {}, OTHER_USER_ID)] };
+    answers['GET /3/movie/1'] = { body: { id: 1, title: 'What the other key gets', name: 'x' } };
+    expect(await nameOf('movie')).toBe('What the other key gets');
+  });
+
+  it.each(['1%2F..%2Faccount', '1%3Fx=1', '0', '-1', '1e3'])('asks TMDB for no title but a number: %s', async (id) => {
+    const calls = fakeSupabase(stored(V3_KEY));
+    expect((await request(`/api/tmdb/titles/movie/${id}`)).status).toBe(404);
+    expect(calls).toEqual([]);
   });
 
   // 409 and not 401 for a refused key: the web app signs out on a 401.

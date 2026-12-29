@@ -7,6 +7,7 @@ import { KeyConfigRow } from '../components/KeyConfigRow';
 import { LibraryRail } from '../components/LibraryRail';
 import { Modal } from '../components/Modal';
 import { SculptedFrame } from '../components/SculptedFrame';
+import { TmdbNotice } from '../components/TmdbNotice';
 import { TopBar } from '../components/TopBar';
 import { useAuth } from '../lib/auth-context';
 import { useRouter } from '../lib/router-context';
@@ -66,8 +67,8 @@ function TmdbSection() {
           <div className="settings-skeleton" role="status" aria-label="Loading keys" />
         )}
       </div>
-      <div className="settings-row settings-credits">
-        <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <div className="settings-row">
+        <TmdbNotice />
       </div>
     </section>
   );
@@ -243,7 +244,7 @@ export function SettingsView() {
 
           <div className="settings-row settings-credits">
             <h3>Source credits</h3>
-            <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+            <TmdbNotice />
             <p>Episode information from TVmaze and from Wikipedia, licensed CC BY-SA 4.0.</p>
           </div>
         </section>

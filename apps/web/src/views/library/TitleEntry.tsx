@@ -2,10 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { TmdbResult } from '@subtext/shared';
 import { ApiRequestError, type Api } from '../../api/client';
 import { Banner } from '../../components/Banner';
-import { useRouter } from '../../lib/router-context';
-import { errorMessage, useAction } from '../../lib/useAction';
+import { errorMessage } from '../../lib/useAction';
 import { TitleFields } from './TitleFields';
-import type { TitleSearch } from './title-search';
+import { isSearching, type TitleSearch } from './title-search';
 import { draftFrom, draftFromTmdb, type TitleDraft } from './titles';
 
 const TYPING_PAUSE_MS = 350;
@@ -13,18 +12,12 @@ const TYPING_PAUSE_MS = 350;
 const resultLabel = ({ title, releaseYear }: Pick<TmdbResult, 'title' | 'releaseYear'>) =>
   releaseYear ? `${title} (${releaseYear})` : title;
 
+/** In a new tab: this one has a dialog that is being filled in. */
 function SettingsLink({ children }: { children: string }) {
-  const { navigate } = useRouter();
   return (
-    <a
-      className="title-search-link"
-      href="/settings"
-      onClick={(event) => {
-        event.preventDefault();
-        navigate('/settings');
-      }}
-    >
+    <a className="title-search-link" href="/settings" target="_blank" rel="noreferrer">
       {children}
+      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
 }
@@ -50,7 +43,8 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
   const [text, setText] = useState(initialQuery);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const pick = useAction();
+  const [picking, setPicking] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
   const query = text.trim();
   const settled = answer?.query === query;
   const results = query && answer && 'results' in answer ? answer.results : [];
@@ -72,24 +66,37 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
     };
   }, [api, query, attempt]);
 
-  // Somebody who went on by hand keeps what they typed there.
-  const open = useRef(true);
-  useEffect(() => {
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
+  // Another pick, new text or going on by hand: from then on the answer to the pick before counts for nothing.
+  const latestPick = useRef(0);
+  useEffect(
+    () => () => {
+      latestPick.current += 1;
+    },
+    [],
+  );
 
-  function choose({ mediaType, tmdbId }: TmdbResult) {
-    void pick.run(async () => {
+  function dropPick() {
+    latestPick.current += 1;
+    setPicking(false);
+    setPickError(null);
+  }
+
+  async function choose({ mediaType, tmdbId }: TmdbResult) {
+    dropPick();
+    const turn = latestPick.current;
+    setPicking(true);
+    try {
       const { title } = await api.getTmdbTitle(mediaType, tmdbId);
-      if (open.current) onPick(draftFromTmdb(title));
-    });
+      if (turn === latestPick.current) onPick(draftFromTmdb(title));
+    } catch (error) {
+      if (turn !== latestPick.current) return;
+      setPicking(false);
+      setPickError(errorMessage(error));
+    }
   }
 
   let status = '';
-  if (pick.busy) status = 'Filling it in...';
+  if (picking) status = 'Filling it in...';
   else if (query && !settled) status = 'Searching...';
   else if (query && !failure && results.length === 0) status = `TMDB has no movie or series called “${query}”.`;
 
@@ -114,7 +121,7 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
           data-autofocus={autoFocus || undefined}
           value={text}
           onChange={(event) => {
-            pick.setError(null);
+            dropPick();
             setText(event.target.value);
           }}
           onKeyDown={(event) => {
@@ -148,13 +155,13 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
           </div>
         </>
       ) : null}
-      {pick.error ? <Banner message={`${pick.error} You can type the title by hand.`} /> : null}
+      {pickError ? <Banner message={`${pickError} You can type the title by hand.`} /> : null}
 
       {results.length > 0 ? (
         <ul className="title-results" aria-label="Search results">
           {results.map((result) => (
             <li key={`${result.mediaType}-${result.tmdbId}`}>
-              <button type="button" aria-disabled={pick.busy} onClick={() => choose(result)}>
+              <button type="button" onClick={() => void choose(result)}>
                 <span className="title-result-name">{result.title}</span>
                 <span className="mono">{result.releaseYear}</span>
                 <span className="title-result-type">{result.mediaType === 'movie' ? 'Movie' : 'Series'}</span>
@@ -178,9 +185,7 @@ export interface TitleEntryProps {
 
 /** A new title: searched on TMDB, or typed by hand. */
 export function TitleEntry({ api, search, draft, onChange, autoFocus }: TitleEntryProps) {
-  const [byHand, setByHand] = useState(false);
-  const [initialQuery, setInitialQuery] = useState('');
-  const searching = search === 'ready' && !byHand && !draft.tmdb;
+  const searching = isSearching(draft, search);
   const box = useRef<HTMLDivElement>(null);
   const switched = useRef(false);
 
@@ -192,35 +197,28 @@ export function TitleEntry({ api, search, draft, onChange, autoFocus }: TitleEnt
     }
   }, [searching]);
 
-  function show(manually: boolean, next: TitleDraft) {
+  function show(next: TitleDraft) {
     switched.current = true;
-    setByHand(manually);
     onChange(next);
+  }
+
+  function goByHand(query: string) {
+    // A title from TMDB that is not the one wanted: its number must not stay behind on another title.
+    const replaced = draft.tmdb && query && query !== draft.title.trim();
+    const kept = replaced ? draftFrom() : draft;
+    show({ ...kept, title: kept.title || query, searching: false });
   }
 
   return (
     <div ref={box} className="title-entry">
       {searching ? (
-        <SearchPanel
-          api={api}
-          initialQuery={initialQuery}
-          autoFocus={autoFocus}
-          onPick={(picked) => show(false, picked)}
-          onManual={(query) => show(true, { ...draftFrom(), title: query })}
-        />
+        <SearchPanel api={api} initialQuery={draft.title} autoFocus={autoFocus} onPick={show} onManual={goByHand} />
       ) : (
         <>
           {search === 'ready' ? (
             <div className="auth-label-row">
               <span className="auth-field-hint">{draft.tmdb ? `From TMDB: ${resultLabel(draft.tmdb)}` : ''}</span>
-              <button
-                type="button"
-                className="auth-link-btn"
-                onClick={() => {
-                  setInitialQuery(draft.title);
-                  show(false, draftFrom());
-                }}
-              >
+              <button type="button" className="auth-link-btn" onClick={() => show({ ...draft, searching: true })}>
                 Search TMDB
               </button>
             </div>
@@ -228,11 +226,8 @@ export function TitleEntry({ api, search, draft, onChange, autoFocus }: TitleEnt
           <TitleFields
             draft={draft}
             autoFocus={autoFocus}
-            onChange={(next) => {
-              // Also when it was not known yet whether there is a search: it must not take the place of what is being typed.
-              setByHand(true);
-              onChange(next);
-            }}
+            // Also when it was not known yet whether there is a search: it must not take the place of what is being typed.
+            onChange={(next) => onChange({ ...next, searching: false })}
           />
         </>
       )}

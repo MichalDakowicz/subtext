@@ -361,11 +361,6 @@
   outline-offset: -2px;
 }
 
-.title-results button[aria-disabled='true'] {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .title-result-name {
   font-size: var(--text-base);
   font-weight: var(--font-medium);

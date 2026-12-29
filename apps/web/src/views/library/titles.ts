@@ -7,6 +7,8 @@ import {
   type TmdbTitle,
 } from '@subtext/shared';
 
+export const NOT_PICKED = 'Pick a result or type it by hand.';
+
 /** One input per season, so the form stops somewhere. A longer series made elsewhere keeps its length. */
 export const MAX_SEASON_FIELDS = 100;
 
@@ -19,6 +21,8 @@ export interface TitleDraft {
   wikipediaSlug: string;
   /** Where a new title was filled in from. Its type is fixed then. */
   tmdb: TmdbTitle | null;
+  /** The search is shown instead of these fields. Null: as soon as there is one. */
+  searching: boolean | null;
 }
 
 export function draftFrom(title?: SpaceTitle): TitleDraft {
@@ -31,6 +35,7 @@ export function draftFrom(title?: SpaceTitle): TitleDraft {
     ),
     wikipediaSlug: title?.wikipediaSlug ?? '',
     tmdb: null,
+    searching: null,
   };
 }
 
@@ -42,6 +47,7 @@ export function draftFromTmdb(tmdb: TmdbTitle): TitleDraft {
     seasons: tmdb.totalSeasons ? String(tmdb.totalSeasons) : '',
     episodes: Array.from({ length: tmdb.totalSeasons }, (_, i) => String(tmdb.episodeCounts[String(i + 1)] ?? '')),
     tmdb,
+    searching: false,
   };
 }
 

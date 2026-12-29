@@ -2,6 +2,7 @@ import { ProviderIdSchema, type KeyStatus, type ProviderId } from '@subtext/shar
 import type { ServerConfig } from '../config.js';
 import { fail } from '../http.js';
 import { openSecret, sealSecret, type SealedSecret } from '../services/vault.js';
+import { databaseError } from './clients.js';
 import { createScopedServiceClient, NotOwnedError } from './scoped-client.js';
 
 // `user_secrets` is closed to signed-in users, only the service role reaches it. Decrypted keys leave this file through readKey alone.
@@ -22,14 +23,14 @@ interface SecretRow extends SealedSecret {
 }
 
 /** Never a 401 for the user: a refused service key is a fault of the server, not of their sign-in. */
-function rowsOf({ data, error, status }: { data: unknown; error: unknown; status: number }): SecretRow[] {
-  if (!error) {
-    return data as SecretRow[];
+function rowsOf(result: { data: unknown; error: unknown; status: number }): SecretRow[] {
+  if (!result.error) {
+    return result.data as SecretRow[];
   }
-  if (status === 0 || status >= 502) {
-    return fail(503, 'The database does not answer. Try again in a moment.', new Error(`database status ${status}`));
+  if (result.status === 0 || result.status >= 502) {
+    return fail(503, 'The database does not answer. Try again in a moment.', databaseError(result));
   }
-  throw error;
+  throw databaseError(result);
 }
 
 const findRow = async (config: ServerConfig, userId: string, provider: ProviderId) =>

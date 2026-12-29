@@ -7,8 +7,8 @@ import { Modal } from '../../components/Modal';
 import { useAction } from '../../lib/useAction';
 import { TitleEntry, TitleSearchNote } from './TitleEntry';
 import { TitleFields } from './TitleFields';
-import type { TitleSearch } from './title-search';
-import { draftFrom, moveTitle, parseDraft, sortByWatchOrder, typeLabel, type TitleDraft } from './titles';
+import { isSearching, type TitleSearch } from './title-search';
+import { draftFrom, moveTitle, NOT_PICKED, parseDraft, sortByWatchOrder, typeLabel, type TitleDraft } from './titles';
 
 export interface ManageTitlesModalProps {
   api: Api;
@@ -64,6 +64,7 @@ export function ManageTitlesModal({ api, search, space, onClose, onChange }: Man
   function save(event: FormEvent) {
     event.preventDefault();
     const previous = panel.kind === 'edit' ? panel.title : undefined;
+    if (!previous && isSearching(draft, search)) return setError(NOT_PICKED);
     const parsed = parseDraft(draft, previous);
     if ('error' in parsed) return setError(parsed.error);
     void run(async () => {
@@ -194,7 +195,16 @@ export function ManageTitlesModal({ api, search, space, onClose, onChange }: Man
               <TitleFields draft={draft} onChange={setDraft} autoFocus previous={panel.title} />
             ) : (
               <>
-                <TitleEntry api={api} search={search} draft={draft} onChange={setDraft} autoFocus />
+                <TitleEntry
+                  api={api}
+                  search={search}
+                  draft={draft}
+                  onChange={(next) => {
+                    setError(null);
+                    setDraft(next);
+                  }}
+                  autoFocus
+                />
                 <TitleSearchNote search={search} />
               </>
             )}

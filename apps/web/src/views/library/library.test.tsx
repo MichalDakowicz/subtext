@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CreateSpaceRequest, SpaceTitle, TmdbResult } from '@subtext/shared';
 import { ApiRequestError, createApi, type Api } from '../../api/client';
 import { NewSpaceModal } from './NewSpaceModal';
-import { draftFrom, moveTitle, parseDraft } from './titles';
+import { useTitleSearch } from './title-search';
+import { draftFrom, moveTitle, NOT_PICKED, parseDraft } from './titles';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -177,6 +178,84 @@ describe('NewSpaceModal', () => {
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('TMDB does not answer right now.');
       await click('Type it by hand');
       expect(container.querySelector<HTMLInputElement>('.title-block input')?.value).toBe('Dune');
+    });
+
+    it('fills in the last pick, whichever answer comes last, and none after new text', async () => {
+      const dune: TmdbResult = { ...severance, tmdbId: 1, title: 'Dune' };
+      const answers = new Map<number, (response: object) => void>();
+      const answer = (result: TmdbResult) =>
+        act(async () => answers.get(result.tmdbId)!({ title: { ...result, totalSeasons: 1, episodeCounts: {} } }));
+      await open({
+        searchTmdb: async () => ({ results: [severance, dune] }),
+        getTmdbTitle: (_type: string, id: number) => new Promise((resolve) => answers.set(id, resolve)),
+      });
+      await searchFor('e');
+      await click('Severance');
+      await searchFor('du');
+      await answer(severance);
+      expect(container.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe('du');
+
+      await click('Severance');
+      await click('Dune');
+      await answer(dune);
+      await answer(severance);
+      expect(container.querySelector<HTMLInputElement>('.title-block input')?.value).toBe('Dune');
+    });
+
+    it('keeps what was typed by hand through a look at the search, and never saves it from behind the search', async () => {
+      const createSpace = vi.fn();
+      await open({ createSpace, searchTmdb: async () => ({ results: [] }) });
+      const inputs = () => [...container.querySelectorAll<HTMLInputElement>('.title-block input')];
+      await act(async () => type(container.querySelector('input')!, 'My space'));
+      await click('Type it by hand');
+      await act(async () => type(inputs()[0]!, 'My series'));
+      await act(async () => inputs()[2]!.click());
+      await act(async () => type(inputs()[3]!, '1'));
+      await act(async () => type(inputs()[4]!, '12'));
+
+      await click('Search TMDB');
+      await click('Create space');
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe(NOT_PICKED);
+      expect(createSpace).not.toHaveBeenCalled();
+
+      await click('Type it by hand');
+      expect([0, 3, 4].map((index) => inputs()[index]?.value)).toEqual(['My series', '1', '12']);
+    });
+
+    it('drops the TMDB number when the title turns out to be another one', async () => {
+      const createSpace = vi.fn(async (_request: CreateSpaceRequest) => ({ space: { id: 's1' } }));
+      await open({
+        createSpace,
+        searchTmdb: async () => ({ results: [severance] }),
+        getTmdbTitle: async () => ({ title: { ...severance, totalSeasons: 0, episodeCounts: {} } }),
+      });
+      await act(async () => type(container.querySelector('input')!, 'My space'));
+      await searchFor('sever');
+      await click('Severance');
+      await click('Search TMDB');
+      await searchFor('Home video');
+      await click('Type it by hand');
+      await click('Create space');
+      expect(createSpace.mock.calls[0]?.[0].titles).toEqual([
+        { title: 'Home video', mediaType: 'movie', wikipediaSlug: null },
+      ]);
+    });
+
+    it('offers the search after a key was saved in another tab, with the dialog as it was', async () => {
+      const keys = (configured: boolean) => ({ keys: [{ provider: 'tmdb', configured, unreadable: false }] });
+      const listKeys = vi.fn().mockResolvedValueOnce(keys(false)).mockResolvedValue(keys(true));
+      const api = { listKeys } as unknown as Api;
+      function Dialog() {
+        return <NewSpaceModal api={api} search={useTitleSearch(api)} onClose={() => {}} onCreated={() => {}} />;
+      }
+      await act(async () => root.render(<Dialog />));
+      await act(async () => type(container.querySelector('input')!, 'My space'));
+      expect(container.querySelector('a[href="/settings"]')?.getAttribute('target')).toBe('_blank');
+      expect(container.querySelector('input[type="search"]')).toBeNull();
+
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      expect(container.querySelector('input[type="search"]')).not.toBeNull();
+      expect(container.querySelector('input')?.value).toBe('My space');
     });
   });
 });

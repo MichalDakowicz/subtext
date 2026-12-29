@@ -97,12 +97,8 @@
   font-size: var(--text-md);
 }
 
-.settings-credits p {
-  margin: 0;
-}
-
-.settings-credits * + p {
-  margin-top: var(--space-2);
+.settings-credits > * + * {
+  margin: var(--space-2) 0 0;
 }
 
 @media (max-width: 767px) {

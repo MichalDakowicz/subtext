@@ -97,7 +97,8 @@ export function KeyConfigRow({ api, label, status, onChange }: KeyConfigRowProps
       {stored ? (
         <div className="key-row-actions">
           {status.configured ? (
-            <button type="button" className="btn" disabled={busy} onClick={test}>
+            // It tests the stored key, not the one in the field.
+            <button type="button" className="btn" disabled={busy || key.trim() !== ''} onClick={test}>
               Test key
             </button>
           ) : null}
