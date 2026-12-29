@@ -31,6 +31,19 @@ export function titleName({ titles }: SpaceDetail, id: string): string {
   return isAlone(withYear) ? withYear(title) : id;
 }
 
+/** `known_from` as the end of a key: "S01E03" is "s1e3". */
+export const tagOfKey = (known_from: string) => known_from.toLowerCase().replace(/([se])0+(?=\d)/g, '$1');
+
+/** The key a note has to have at `known_from`: its own, or the same one with the right end. */
+export function keyAt(key: string, known_from: string): string {
+  const tag = tagOfKey(known_from);
+  if (key.endsWith(`-${tag}`)) {
+    return key;
+  }
+  const name = key.replace(/(^|-)(before|film|s\d+e\d+)$/, '').slice(0, 60).replace(/-$/, '') || 'note';
+  return `${name}-${tag}`;
+}
+
 function findTitle(space: SpaceDetail, name: string | undefined): SpaceTitle {
   const { titles } = space;
   const found = name === undefined ? titles : titles.filter((title) => title.id === name || same(titleName(space, title.id), name));

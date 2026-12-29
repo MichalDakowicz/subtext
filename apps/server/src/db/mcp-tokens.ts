@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { MAX_MCP_TOKENS, type CreateMcpTokenResponse, type McpToken } from '@subtext/shared';
 import type { ServerConfig } from '../config.js';
 import { fail } from '../http.js';
-import { createServiceClient } from './clients.js';
+import { createServiceClient, databaseError } from './clients.js';
 import { createScopedServiceClient, NotOwnedError } from './scoped-client.js';
 
 // `mcp_tokens` is closed to signed-in users, only the service role reaches it. It holds the hash of a token, never the token.
@@ -25,9 +25,9 @@ function rowsOf({ data, error, status }: { data: unknown; error: unknown; status
     return data as TokenRow[];
   }
   if (status === 0 || status >= 502) {
-    return fail(503, 'The database does not answer. Try again in a moment.', new Error(`database status ${status}`));
+    return fail(503, 'The database does not answer. Try again in a moment.', databaseError({ error, status }));
   }
-  throw error;
+  throw databaseError({ error, status });
 }
 
 const toToken = (row: TokenRow): McpToken => ({

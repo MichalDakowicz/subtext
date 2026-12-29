@@ -107,6 +107,13 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
   const many = <T>(max: number, make: () => T) => Array.from({ length: random.int(max) }, make);
   const confidence = () => random.pick(['confirmed', 'interpretation']);
   const row = () => ({ id: newId(), dedup_key: word('key') });
+  const wordAt = (title_id: string, season: number, episode: number) => {
+    const isFilm = titles.find((title) => title.id === title_id)!.media_type === 'movie';
+    return `${word('key')}-${season === 0 && episode === 0 ? 'before' : isFilm ? 'film' : `s${season}e${episode}`}`;
+  };
+  const noteRow = <T extends ReturnType<typeof source>>(place: T) => ({
+    id: newId(), dedup_key: wordAt(place.source_title_id, place.source_season, place.source_episode), ...place,
+  });
 
   const entities = many(12, () => {
     const [debut_title_id, debut_season, debut_episode] = tag();
@@ -119,13 +126,14 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
     return {
       ...row(), kind, lane, debut_title_id, debut_season, debut_episode,
       name: word('name'), subtitle: word('subtitle'), department: word('department'), actor_name: word('actor'),
+      ...random.pick([{ tmdb_person_id: null, actor_profile_path: null }, { tmdb_person_id: 1 + random.int(1e6), actor_profile_path: word('face') }]),
     };
   });
   const ids = entities.map((entity) => entity.id);
   // Lists of ids have no foreign key: they can point to what is hidden, in another title, or long gone.
   const links = () => [...random.some(ids), ...random.some([newId()])];
   const facts = ids.length === 0 ? [] : many(25, () => ({
-    ...row(), entity_id: random.pick(ids), ...source(), content: word('content'), confidence: confidence(),
+    ...noteRow(source()), entity_id: random.pick(ids), content: word('content'), confidence: confidence(),
     layer: random.pick(['on_screen', 'subtext', 'visual_cue']), source_label: word('label'), source_timestamp: word('time'),
   }));
   // Among a few, so that several join the same pair.
@@ -133,7 +141,7 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
   const edges = ends.length < 2 ? [] : many(20, () => {
     const from_entity_id = random.pick(ends);
     return {
-      ...row(), from_entity_id, to_entity_id: random.pick(ends.filter((id) => id !== from_entity_id)), ...source(),
+      ...noteRow(source()), from_entity_id, to_entity_id: random.pick(ends.filter((id) => id !== from_entity_id)),
       label: word('edge'), explanation: word('explanation'), confidence: confidence(),
     };
   });
@@ -141,7 +149,7 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
   for (let left = random.int(10); left > 0; left--) {
     const [title_id, season, episode] = tag();
     beats.push({
-      ...row(), title_id, season, episode, cause_beat_id: random.pick([null, ...beats.map((beat) => beat.id)]),
+      ...{ id: newId(), dedup_key: wordAt(title_id, season, episode) }, title_id, season, episode, cause_beat_id: random.pick([null, ...beats.map((beat) => beat.id)]),
       ...{ title: word('beat'), summary: word('summary'), subtext: word('subtext'), linked_entity_ids: links() },
       ...{ chronology_index: random.int(100) / 8, confidence: confidence() },
     });
@@ -511,7 +519,7 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
 // calls go to two spaces: one with everything, and a twin that never had what is hidden. A client must not see a difference.
 it('answers every tool as if nothing hidden were there, but for the number of hidden notes', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const seen = { hiddenKeyWritten: 0, hiddenKeyByHand: 0, refused: 0, hidden: 0, removed: 0, notThere: 0, kept: 0 };
+  const seen = { hiddenKeyWritten: 0, hiddenKeyByHand: 0, refused: 0, hidden: 0, removed: 0, notThere: 0, kept: 0, otherTitle: 0, linkedByHand: 0, outOfSight: 0 };
 
   for (let seed = 1; seed <= 25; seed++) {
     const random = randomFrom(1000 + seed);
@@ -594,7 +602,7 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
       sent += said;
       expect(secrets.filter((secret) => a.text.includes(secret) && !readable.has(secret) && !sent.includes(secret)), `${where}, ${tool} ${said}`).toEqual([]);
       const comparable = (answer: typeof a, space: typeof full) =>
-        answer.text.replaceAll(space.id, 'space').replace(/"hidden_notes":\{[^}]*\}/g, '');
+        answer.text.replaceAll(space.id, 'space').replace(/"hidden_notes":\{[^}]*\}|,"hidden_notes_lost_a_link":true/g, '');
       if (tool !== 'read_graph') {
         expect(comparable(a, full), `${where}, ${tool} ${said}`).toBe(comparable(b, twin));
       }
@@ -606,8 +614,8 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
       for (let page = 1, last = 1; page <= last; page++) {
         for (const [index, answer] of (await ask('read_graph', { page })).entries()) {
           if (answer.isError) continue; // The other one has a page more: the order can put the break somewhere else.
-          // The key of a note by hand has the id of its row, which the twin cannot have.
-          const { page: _page, pages, ...lists } = JSON.parse(answer.text.replace(/manual:[\w-]+/g, 'manual'));
+          // A key that the server made has the id of its row in it, which the twin cannot have.
+          const { page: _page, pages, ...lists } = JSON.parse(answer.text.replace(/manual:[\w-]+/g, 'manual').replace(/note-[0-9a-f]{8}-/g, 'note-'));
           last = Math.max(last, pages);
           for (const [list, items] of Object.entries<{ involves?: string[] }[]>(lists)) {
             const texts = items.map((item) => JSON.stringify({ ...item, involves: item.involves && [...item.involves].sort() }));
@@ -616,6 +624,13 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
         }
       }
       expect(parts[0], where).toEqual(parts[1]);
+      // What a tool changed must not bring anything out on a page either: the portrait is only there.
+      // A card that came out keeps its id, so only the texts count.
+      const texts = secrets.filter((secret) => !/^[0-9a-f-]{36}$/.test(secret));
+      for (const view of ['graph', 'timeline', 'briefing', 'cast']) {
+        const { text } = await send(full.userId, 'GET', `/api/spaces/${full.id}/${view}`);
+        expect(texts.filter((secret) => text.includes(secret) && !readable.has(secret) && !sent.includes(secret)), `${where}, ${view}`).toEqual([]);
+      }
       return parts[0]!;
     };
 
@@ -631,15 +646,49 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
       expect((first[list] ?? []).map((item) => JSON.parse(item).key).sort(), where).toEqual(expected.map(keyOf).sort());
     }
 
+    // What the user wrote and can see has to read the same after every call, with its cause and all its links.
+    const byUser = Object.entries(first).flatMap(([list, items]) =>
+      list === 'entities' ? [] : items.filter((item) => item.includes('"by_user":true')).map((item) => [list, item] as const));
+    seen.linkedByHand += byUser.filter(([, item]) => /"because_of":|"involves":\["|"who_to_watch":\["/.test(item)).length;
+    const cardsByUser = (first.entities ?? []).filter((item) => item.includes('"by_user":true')).map((item) => JSON.parse(item).key as string);
+    const expectByHandAsBefore = async () => {
+      const now = await read();
+      for (const [list, item] of byUser) {
+        expect(now[list], `${where}, ${list} by hand`).toContain(item);
+      }
+      expect((now.entities ?? []).map((item) => JSON.parse(item).key), `${where}, cards by hand`).toEqual(expect.arrayContaining(cardsByUser));
+    };
+
     const place = () => {
       const index = random.int(kinds.length - 1);
       const known_from = random.pick(types[index] === 'movie' ? ['before', 'film'] : ['before', 'S1E1', 'S1E5', 'S2E3', 'S7E1']);
       return { title: `Title ${index}`, known_from };
     };
     const cardKeys = [...rows.entities.map(keyOf), 'nobody', 'somebody'];
+    /** The key of a stored note with its place, now and then in the other title, or a new one. */
+    const noteIn = (list: readonly object[], other: string) => {
+      const [stored, fresh] = [list.length > 0 && random.int(3) > 0 ? random.pick(list) : undefined, place()];
+      if (!stored) return { key: `${other}-${fresh.known_from.toLowerCase()}`, ...fresh };
+      const { title_id, source_title_id } = stored as Record<string, string>;
+      const index = full.titles.indexOf((title_id ?? source_title_id)!);
+      const known_from = keyOf(stored).split('-').at(-1)!;
+      const others = types.flatMap((type, i) => (i !== index && (known_from === 'before' || (type === 'movie') === (types[index] === 'movie')) ? [i] : []));
+      const at = others.length > 0 && random.int(2) === 0 ? random.pick(others) : index;
+      seen.otherTitle += at === index ? 0 : 1;
+      return { key: keyOf(stored), title: `Title ${at}`, known_from };
+    };
+    /** Where the card is now, so that a hidden one is also sent as it is. */
+    const placeOfCard = (key: string) => {
+      const stored = rows.entities.find((entity) => keyOf(entity) === key);
+      if (!stored || random.int(1)) return place();
+      const { debut_title_id, debut_season, debut_episode } = stored;
+      const index = full.titles.indexOf(debut_title_id);
+      const known_from = debut_season === 0 && debut_episode === 0 ? 'before' : types[index] === 'movie' ? 'film' : `S${debut_season}E${debut_episode}`;
+      return { title: `Title ${index}`, known_from };
+    };
     const keyIn = (list: readonly object[], other: string) => random.pick([...list.map(keyOf), other]);
     const card = (key: string) => ({
-      key, kind: 'character', name: 'Sent', ...place(),
+      key, kind: 'character', name: 'Sent', ...placeOfCard(key),
       ...random.pick([{}, { subtitle: 'Sent too' }, { subtitle: null, actor: 'Sent actor' }]),
     });
     for (let step = 0; step < 14; step++) {
@@ -648,38 +697,46 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
       const guess = { confidence: 'interpretation', ...random.pick([{}, { source_url: 'https://example.com/sent' }]) };
       const call = {
         entities: withCards ? [...new Set([from, to])].map(card) : [],
-        facts: [{ key: keyIn(rows.facts, 'some-fact'), about: from, layer: 'subtext', content: 'Sent', ...place(), ...guess }],
-        edges: random.int(1) ? [{ key: keyIn(rows.edges, 'some-edge'), from, to, label: 'sent', ...place(), ...guess }] : [],
+        facts: [{ ...noteIn(rows.facts, 'some-fact'), about: from, layer: 'subtext', content: 'Sent', ...guess }],
+        edges: random.int(1) ? [{ ...noteIn(rows.edges, 'some-edge'), from, to, label: 'sent', ...guess }] : [],
         beats: random.int(1) ? [{
-          key: keyIn(rows.beats, 'some-beat'), name: 'Sent', summary: 'Sent', ...place(), ...guess,
-          ...random.pick([{}, { because_of: keyIn(rows.beats, 'other-beat') }, { involves: [to] }]),
+          ...noteIn(rows.beats, 'some-beat'), name: 'Sent', summary: 'Sent', ...guess,
+          ...random.pick([{}, { because_of: null }, { because_of: keyIn(rows.beats, 'other-beat') }, { involves: [to] }]),
         }] : [],
         briefings: random.int(3) ? [] : [{ mode: random.pick(['prepare', 'debrief']), summary: 'Sent', ...place(), ...random.pick([{}, { who_to_watch: [from] }]) }],
       };
       const [answer] = await ask('add_notes', call);
       if (answer.isError) {
         seen.refused++;
+        seen.outOfSight += answer.text.includes('the user wrote something on this card') ? 1 : 0;
       } else {
         seen.kept += answer.json().kept_as_user_wrote ? 1 : 0;
         const met = everyRow(rows).filter((row) => !isShown.has(row.id) && 'dedup_key' in row && JSON.stringify(call).includes(`"key":"${keyOf(row)}"`));
         seen.hiddenKeyWritten += met.length;
         seen.hiddenKeyByHand += met.filter((row) => byHand.has(row.id)).length;
       }
-      await read();
+      await expectByHandAsBefore();
     }
 
+    // What something hidden and by hand points to stays, and that shows. The twin has no such thing, so it is left out here.
+    const secretLinks = JSON.stringify([
+      rows.facts.map((row) => ({ ...row, ends: row.entity_id })), rows.edges.map((row) => ({ ...row, ends: [row.from_entity_id, row.to_entity_id] })),
+      rows.beats.map((row) => ({ ...row, ends: [row.cause_beat_id, (row as unknown as { linked_entity_ids: string[] }).linked_entity_ids] })),
+      rows.briefings.map((row) => ({ ...row, ends: row.spotlight_entity_ids })),
+    ].flat().filter((row) => byHand.has(row.id) && !isShown.has(row.id)).map((row) => row.ends));
+    const free = (list: readonly { id: string }[]) => list.filter(({ id }) => !secretLinks.includes(id)).map(keyOf);
     const [removed] = await ask('remove_notes', {
-      entities: random.some(cardKeys), facts: random.some(rows.facts.map(keyOf)), edges: random.some(rows.edges.map(keyOf)),
-      beats: random.some(rows.beats.map(keyOf)), briefings: [{ mode: 'prepare', ...place() }],
+      entities: random.some([...free(rows.entities), 'nobody']), facts: random.some(rows.facts.map(keyOf)), edges: random.some(rows.edges.map(keyOf)),
+      beats: random.some(free(rows.beats)), briefings: [{ mode: 'prepare', ...place() }],
     });
     seen.removed += removed.json().removed;
     seen.notThere += removed.json().not_there?.length ?? 0;
-    await read();
+    await expectByHandAsBefore();
 
     // By hand is by hand: whatever was sent, those rows still say what they said.
     for (const [table, list] of [['entities', rows.entities], ['entity_facts', rows.facts], ['edges', rows.edges], ['timeline_beats', rows.beats], ['space_briefings', rows.briefings]] as const) {
       const wanted = list.filter((row) => byHand.has(row.id)).map(({ id, ...row }) => {
-        const { dedup_key: _key, cause_beat_id: _cause, ...own } = row as Record<string, unknown>;
+        const { dedup_key: _key, ...own } = row as Record<string, unknown>;
         return { id, ...own };
       });
       const { rows: left } = await db.query<{ id: string }>(`select * from public.${table} where id = any($1)`, [wanted.map(({ id }) => id)]);
@@ -689,6 +746,7 @@ it('answers every tool as if nothing hidden were there, but for the number of hi
     }
   }
   for (const [what, count] of Object.entries(seen)) {
-    expect(count, what).toBeGreaterThan(10);
+    // A card with something by hand on it is rarely sent for later.
+    expect(count, what).toBeGreaterThan(what === 'outOfSight' ? 0 : 10);
   }
 }, 120_000);

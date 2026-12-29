@@ -1,5 +1,6 @@
 import { ConfidenceSchema, EntityKindSchema, FactLayerSchema, SpaceModeSchema } from '@subtext/shared';
 import { z } from 'zod';
+import { keyAt } from './places.js';
 
 // What the tools take. The descriptions are all a model has to go by, and the limits keep a card short enough to be read.
 
@@ -17,6 +18,10 @@ const NewKeySchema = z
   .max(80)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'use lower case letters a-z, digits and single hyphens, for example "mark-scout"')
   .describe('Your own readable name for this note, for example "mark-scout". Sending the same key again updates the note.');
+/** For what belongs to one episode. Two chats then only meet at a key when they write about the same one. */
+const EpisodeKeySchema = NewKeySchema.describe(
+  'Your own readable name for this note, with known_from as its end: "ada-lamp-s1e3", "ada-premise-before", "ada-mask-film". Sending the same key again updates the note. With several titles in the space, put the title in as well.',
+);
 /** Also takes the keys of what the user wrote. */
 const KeySchema = z.string().min(1).max(100);
 
@@ -41,8 +46,14 @@ const source = {
     .optional()
     .describe('The page you read this on. Required for "confirmed".'),
 };
-const needsSource = <T extends { confidence: string; source_url?: string | null }>(schema: z.ZodType<T>) =>
-  schema.refine((note) => note.confidence !== 'confirmed' || note.source_url, {
+const checked = <T extends { key: string; known_from: string; confidence: string; source_url?: string | null }>(schema: z.ZodType<T>) =>
+  schema.refine((note) => keyAt(note.key, note.known_from) === note.key, {
+    error: ({ input }) => {
+      const { key, known_from } = input as T;
+      return `must end with known_from: "${keyAt(key, known_from)}"`;
+    },
+    path: ['key'],
+  }).refine((note) => note.confidence !== 'confirmed' || note.source_url, {
     error: '"confirmed" needs a source_url. Add the page you read it on, or make it "interpretation"',
     path: ['source_url'],
   });
@@ -59,9 +70,9 @@ const EntityNoteSchema = z.strictObject({
   ...place,
 });
 
-const FactNoteSchema = needsSource(
+const FactNoteSchema = checked(
   z.strictObject({
-    key: NewKeySchema,
+    key: EpisodeKeySchema,
     about: KeySchema.describe('Key of the entity this belongs to.'),
     layer: FactLayerSchema.describe(
       '"on_screen": what is shown or said. "subtext": what it means, or what a line really says. "visual_cue": what to look at to recognise or read somebody: clothes, colour, light, framing, a habit.',
@@ -74,9 +85,9 @@ const FactNoteSchema = needsSource(
   }),
 );
 
-const EdgeNoteSchema = needsSource(
+const EdgeNoteSchema = checked(
   z.strictObject({
-    key: NewKeySchema,
+    key: EpisodeKeySchema,
     from: KeySchema.describe('Key of an entity.'),
     to: KeySchema.describe('Key of another entity.'),
     label: text(40).describe('Short, and reads from "from" to "to": "works for", "is afraid of".'),
@@ -86,14 +97,14 @@ const EdgeNoteSchema = needsSource(
   }),
 );
 
-const BeatNoteSchema = needsSource(
+const BeatNoteSchema = checked(
   z.strictObject({
-    key: NewKeySchema,
+    key: EpisodeKeySchema,
     name: text(120).describe('The event in a few words.'),
     summary: text(1000).describe('What happens, in one to three sentences.'),
     subtext: text(1000).nullable().optional().describe('What it means underneath.'),
     involves: z.array(KeySchema).max(30).optional().describe('Keys of the entities that take part.'),
-    because_of: KeySchema.optional().describe('Key of the beat that caused this one.'),
+    because_of: KeySchema.nullable().optional().describe('Key of the beat that caused this one. null takes the cause away.'),
     story_position: z
       .number()
       .min(-1e9)

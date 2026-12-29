@@ -61,13 +61,13 @@ const batch = () => ({
     { key: 'ghost', kind: 'character', name: 'The Ghost', subtitle: 'Is Ada herself', ...at('S1E9') },
   ],
   facts: [
-    { key: 'ada-lamp', about: 'ada', layer: 'visual_cue', content: 'Always the green lamp', ...at('S1E2'), ...sure, source_label: 'Recap', timestamp: '00:14:30' },
-    { key: 'ada-dead', about: 'ada', layer: 'on_screen', content: 'Died years ago', ...at('S1E9'), ...sure },
+    { key: 'ada-lamp-s1e2', about: 'ada', layer: 'visual_cue', content: 'Always the green lamp', ...at('S1E2'), ...sure, source_label: 'Recap', timestamp: '00:14:30' },
+    { key: 'ada-dead-s1e9', about: 'ada', layer: 'on_screen', content: 'Died years ago', ...at('S1E9'), ...sure },
   ],
-  edges: [{ key: 'ada-ward', from: 'ada', to: 'ward', label: 'works in', explanation: 'Every night', ...at('S1E1'), ...sure }],
+  edges: [{ key: 'ada-ward-s1e1', from: 'ada', to: 'ward', label: 'works in', explanation: 'Every night', ...at('S1E1'), ...sure }],
   beats: [
-    { key: 'second', name: 'The light goes out', summary: 'All dark', involves: ['ada'], because_of: 'first', ...at('S1E2'), ...sure },
-    { key: 'first', name: 'The storm', summary: 'It rains', subtext: 'Nobody else gets wet', involves: ['ada', 'ghost'], ...at('S1E1'), ...sure },
+    { key: 'second-s1e2', name: 'The light goes out', summary: 'All dark', involves: ['ada'], because_of: 'first-s1e1', ...at('S1E2'), ...sure },
+    { key: 'first-s1e1', name: 'The storm', summary: 'It rains', subtext: 'Nobody else gets wet', involves: ['ada', 'ghost'], ...at('S1E1'), ...sure },
   ],
   briefings: [{ mode: 'prepare', summary: 'A hospital at night', who_to_watch: ['ada'], ...at('before') }],
 });
@@ -167,6 +167,33 @@ describe('access tokens', () => {
     // Each token has its own count.
     expect((await ask(bearer(theirs), app)).status).toBe(200);
   });
+
+  it('stops a flood of wrong tokens, which the right ones before it do not add to', async () => {
+    const app = createApp(testConfig({ PUBLIC_HOST: 'app.example.com' }));
+    const from = (address: string, secret: string) => ask({ ...bearer(secret), 'CF-Connecting-IP': address }, app);
+    for (let count = 0; count < 70; count++) {
+      expect((await from('192.0.2.1', mine)).status).toBe(200);
+    }
+    const answers = [];
+    for (let count = 0; count < 61; count++) {
+      answers.push((await from('192.0.2.1', `stx_${'a'.repeat(43)}`)).status);
+    }
+    expect([answers[59], answers[60]]).toEqual([401, 429]);
+    expect((await from('192.0.2.2', mine)).status).toBe(200);
+  });
+
+  it('refuses a list of calls, which would count as one for the limit', async () => {
+    const { space_id } = await createSpace();
+    const before = await everything(space_id);
+    const one = { jsonrpc: '2.0', method: 'tools/call', params: { name: 'add_notes', arguments: { space_id, ...batch() } } };
+    const res = await createApp(testConfig()).request('/mcp', {
+      method: 'POST',
+      headers: { Host: 'localhost', 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...bearer(mine) },
+      body: ` \n${JSON.stringify([{ ...one, id: 1 }, { ...one, id: 2 }])}`,
+    });
+    expect(res.status).toBe(400);
+    expect(await everything(space_id)).toEqual(before);
+  });
 });
 
 describe('tools', () => {
@@ -211,7 +238,7 @@ describe('tools', () => {
       { title: 'Night Shift: The Film', type: 'film', user_has_seen: 'nothing yet', notes: {}, hidden_notes: {} },
     ]);
     await send(USER_ID, 'PUT', `/api/spaces/${space_id}/titles/${series}/progress`, { status: 'watched' });
-    expect((await call('read_graph')).facts.map((fact: { key: string }) => fact.key).sort()).toEqual(['ada-dead', 'ada-lamp']);
+    expect((await call('read_graph')).facts.map((fact: { key: string }) => fact.key).sort()).toEqual(['ada-dead-s1e9', 'ada-lamp-s1e2']);
     await client.close();
   });
 
@@ -253,19 +280,19 @@ describe('tools', () => {
 
     const many = await send({
       entities: [...batch().entities, { key: 'ada', kind: 'motif', name: 'Twice', ...at('S1E1') }, { key: 'late', kind: 'motif', name: 'Late', ...at('S1E10') }],
-      facts: [fact, { ...fact, key: 'lost', about: 'nobody' }, { ...fact, key: 'film-fact', known_from: 'film' }, { ...fact, key: 'which', title: undefined }],
-      edges: [{ key: 'loop', from: 'ada', to: 'ada', label: 'is', ...at('S1E1'), ...sure }],
-      beats: [{ key: 'alone', name: 'X', summary: 'X', because_of: 'nothing', ...at('S1E1', 'Night Shift: The Film'), ...sure }],
+      facts: [fact, { ...fact, key: 'lost-s1e2', about: 'nobody' }, { ...fact, key: 'fact-film', known_from: 'film' }, { ...fact, key: 'which-s1e2', title: undefined }],
+      edges: [{ key: 'loop-s1e1', from: 'ada', to: 'ada', label: 'is', ...at('S1E1'), ...sure }],
+      beats: [{ key: 'alone-s1e1', name: 'X', summary: 'X', because_of: 'nothing', ...at('S1E1', 'Night Shift: The Film'), ...sure }],
     });
     expect(many.isError).toBe(true);
     for (const line of [
       'entities "ada": this key is in the call twice',
       'entities "late": Season 1 of Night Shift has 9 episodes',
-      'facts "lost": no entity "nobody" in this call or among the notes you can read',
-      'facts "film-fact": "Night Shift" is a series, so known_from is "before" or an episode like "S1E3"',
-      'facts "which": say in "title" which one it is: "Night Shift", "Night Shift: The Film"',
-      'edges "loop": "from" and "to" are the same entity',
-      'beats "alone": "Night Shift: The Film" is a film, so known_from is "before" or "film"',
+      'facts "lost-s1e2": no entity "nobody" in this call or among the notes you can read',
+      'facts "fact-film": "Night Shift" is a series, so known_from is "before" or an episode like "S1E3"',
+      'facts "which-s1e2": say in "title" which one it is: "Night Shift", "Night Shift: The Film"',
+      'edges "loop-s1e1": "from" and "to" are the same entity',
+      'beats "alone-s1e1": "Night Shift: The Film" is a film, so known_from is "before" or "film"',
     ]) {
       expect(many.text).toContain(line);
     }
@@ -275,6 +302,8 @@ describe('tools', () => {
       [{ facts: [{ ...fact, source_url: 'javascript:alert(1)' }] }, 'facts.0.source_url'],
       [{ facts: [{ ...fact, content: 'a\0b' }] }, 'facts.0.content'],
       [{ facts: [{ ...fact, season: 1 }] }, 'season'],
+      [{ facts: [{ ...fact, known_from: 'S01E03' }] }, 'facts.0.key: must end with known_from: "ada-lamp-s1e3"'],
+      [{ beats: [{ ...batch().beats[1], key: 'storm' }] }, 'beats.0.key: must end with known_from: "storm-s1e1"'],
       [{ entities: [{ key: 'Ada B', kind: 'motif', name: 'X', ...at('S1E1') }] }, 'mark-scout'],
     ] as const) {
       const answer = await send(changes);
@@ -294,7 +323,7 @@ describe('tools', () => {
     const { subtitle: _left, actor: _out, ...ada } = entities[0] as Record<string, unknown>;
     await tool('add_notes', { space_id, entities: [{ ...ada, name: 'Ada L.', department: null }], facts: [{ ...facts[0], content: 'A red lamp' }] });
     expect(await rowOf('entities', 'ada')).toMatchObject({ name: 'Ada L.', subtitle: 'The night nurse', actor_name: 'Jo Doe', department: null });
-    expect(await rowOf('entity_facts', 'ada-lamp')).toMatchObject({ content: 'A red lamp', source_label: 'Recap' });
+    expect(await rowOf('entity_facts', 'ada-lamp-s1e2')).toMatchObject({ content: 'A red lamp', source_label: 'Recap' });
     const counts = (rows: unknown[][]) => rows.map((list) => list.length);
     expect(counts(await everything(space_id))).toEqual(counts(before));
   });
@@ -304,7 +333,7 @@ describe('tools', () => {
     await tool('add_notes', {
       space_id,
       entities: [{ key: 'guest', kind: 'character', name: 'Guest', subtitle: 'The killer in the film', ...at('film', 'Night Shift: The Film') }],
-      facts: [{ key: 'guest-calls', about: 'guest', layer: 'on_screen', content: 'Calls once', ...at('S1E2'), ...sure }],
+      facts: [{ key: 'guest-calls-s1e2', about: 'guest', layer: 'on_screen', content: 'Calls once', ...at('S1E2'), ...sure }],
     });
     const before = await everything(space_id);
     const { entities } = (await tool('read_graph', { space_id })).json();
@@ -330,8 +359,8 @@ describe('tools', () => {
       briefings: [{ ...other.briefings[0], summary: 'Mine now' }],
     };
     const answer = (await tool('add_notes', { space_id, ...changed })).json();
-    expect(answer).toMatchObject({ saved: 0, kept_as_user_wrote: ['entities: ada', 'entities: ward', 'facts: ada-lamp', 'edges: ada-ward', 'beats: second', 'beats: first', 'briefings: prepare Night Shift before'] });
-    const keys = { entities: ['ada', 'ward'], facts: ['ada-lamp'], edges: ['ada-ward'], beats: ['first', 'second'], briefings: [{ mode: 'prepare', ...at('before') }] };
+    expect(answer).toMatchObject({ saved: 0, kept_as_user_wrote: ['entities: ada', 'entities: ward', 'facts: ada-lamp-s1e2', 'edges: ada-ward-s1e1', 'beats: second-s1e2', 'beats: first-s1e1', 'briefings: prepare Night Shift before'] });
+    const keys = { entities: ['ada', 'ward'], facts: ['ada-lamp-s1e2'], edges: ['ada-ward-s1e1'], beats: ['first-s1e1', 'second-s1e2'], briefings: [{ mode: 'prepare', ...at('before') }] };
     expect((await tool('remove_notes', { space_id, ...keys })).json()).toMatchObject({ removed: 0 });
     expect(await everything(space_id)).toEqual(before);
 
@@ -344,17 +373,150 @@ describe('tools', () => {
     });
     const { key } = (await tool('read_graph', { space_id })).json().entities.find((card: { name: string }) => card.name === 'Rain');
     expect(key).toBe(`manual:${own.json().entity.id}`);
-    expect((await tool('add_notes', { space_id, facts: [{ ...other.facts[0], key: 'rain-again', about: key }] })).isError).toBe(false);
+    expect((await tool('add_notes', { space_id, facts: [{ ...other.facts[0], key: 'rain-again-s1e2', about: key }] })).isError).toBe(false);
+  });
+
+  it('keeps a card and a beat that something of the user points to, also when that is hidden', async () => {
+    const { space_id, series } = await createSpace();
+    await tool('add_notes', { space_id, ...batch(), beats: [...batch().beats, { ...batch().beats[0]!, key: 'third-s1e2', because_of: 'second-s1e2' }] });
+    const id = async (table: string, key: string) => (await rowOf<{ id: string }>(table, key)).id;
+    const own = async (table: string, values: object) => {
+      const row = { id: randomUUID(), space_id, user_id: USER_ID, is_manual: true, ...values };
+      const more = { confidence: 'confirmed', dedup_key: `manual:${row.id}`, created_at: new Date() };
+      await insertRows(db, table, [table === 'space_briefings' ? row : { ...row, ...more }]);
+    };
+    const [ada, ward, first, second] = [
+      await id('entities', 'ada'), await id('entities', 'ward'), await id('timeline_beats', 'first-s1e1'), await id('timeline_beats', 'second-s1e2'),
+    ];
+    const episode = (number: number) => ({ title_id: series, season: 1, episode: number });
+    await own('timeline_beats', { ...episode(2), title: 'Mine', summary: 'Mine', cause_beat_id: first, linked_entity_ids: [ada] });
+    await own('timeline_beats', { ...episode(8), title: 'My secret', summary: 'My secret', cause_beat_id: second, linked_entity_ids: [ward] });
+
+    const before = await everything(space_id);
+    const answer = await tool('remove_notes', { space_id, entities: ['ada', 'ward'], beats: ['first-s1e1', 'second-s1e2'] });
+    expect(answer.json()).toEqual({ removed: 0, kept_as_user_wrote: ['beats: first-s1e1', 'beats: second-s1e2', 'entities: ada', 'entities: ward'] });
+    expect(await everything(space_id)).toEqual(before);
+
+    // The same for a briefing and an edge.
+    await db.query('delete from public.timeline_beats where is_manual');
+    const { briefings: _none, ...noBriefing } = batch();
+    await db.query('delete from public.space_briefings');
+    await own('space_briefings', { ...episode(1), mode: 'debrief', summary: 'Mine', spotlight_entity_ids: [ada] });
+    await own('edges', { from_entity_id: ward, to_entity_id: await id('entities', 'ghost'), label: 'mine', source_title_id: series, source_season: 1, source_episode: 9 });
+    expect((await tool('remove_notes', { space_id, entities: ['ada', 'ward'] })).json()).toEqual({ removed: 0, kept_as_user_wrote: ['entities: ada', 'entities: ward'] });
+
+    // A hidden note of a model loses its link: said, but not which one.
+    await tool('add_notes', { space_id, ...noBriefing, beats: [{ ...batch().beats[0]!, key: 'later-s1e9', known_from: 'S1E9', because_of: 'third-s1e2' }, { ...batch().beats[0]!, key: 'third-s1e2', because_of: null }] });
+    expect((await tool('remove_notes', { space_id, beats: ['third-s1e2'] })).json()).toEqual({ removed: 1, hidden_notes_lost_a_link: true });
+    expect((await rowOf('timeline_beats', 'later-s1e9')).cause_beat_id).toBeNull();
+  });
+
+  it('does not put a card out of sight that the user wrote something on', async () => {
+    const { space_id } = await createSpace();
+    await tool('add_notes', { space_id, ...batch(), facts: [], beats: [] });
+    const [ada, ward] = [await rowOf('entities', 'ada'), await rowOf('entities', 'ward')];
+    const place = { sourceTitleId: ada.debut_title_id, sourceSeason: 1, sourceEpisode: 1 };
+    await send(USER_ID, 'POST', `/api/spaces/${space_id}/edges`, { fromEntityId: ada.id, toEntityId: ward.id, label: 'mine', confidence: 'confirmed', ...place });
+    const before = await everything(space_id);
+    const move = { ...batch().entities[0]!, known_from: 'S1E9' };
+    const refused = await tool('add_notes', { space_id, entities: [move] });
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('entities "ada": the user wrote something on this card')]);
+    expect(await everything(space_id)).toEqual(before);
+
+    // With a note the user has reached the card stays in sight. Then that note is what holds it there.
+    expect((await tool('add_notes', { space_id, entities: [move], facts: [batch().facts[0]] })).isError).toBe(false);
+    expect((await tool('remove_notes', { space_id, facts: ['ada-lamp-s1e2'] })).json()).toEqual({ removed: 0, kept_as_user_wrote: ['facts: ada-lamp-s1e2'] });
+  });
+
+  it('does not lose a hidden note to another chat', async () => {
+    const { space_id } = (await tool('create_space', { name: 'Two', titles: [{ title: 'One', type: 'film' }, { title: 'Two', type: 'film' }] })).json();
+    const hero = { key: 'hero', kind: 'character', name: 'Hero', ...at('before', 'One') };
+    const fact = (title: string, content: string) => ({ key: 'opening-film', about: 'hero', layer: 'on_screen', content, ...at('film', title), ...sure });
+    const contents = async () =>
+      (await db.query<{ content: string }>('select content from public.entity_facts where space_id = $1 order by created_at', [space_id])).rows.map((row) => row.content);
+    for (const [title, content] of [['One', 'A door'], ['Two', 'A window'], ['Two', 'A window, open']] as const) {
+      expect((await tool('add_notes', { space_id, entities: [hero], facts: [fact(title, content)] })).text).toBe('{"saved":2,"user_can_see":1,"stored_hidden_until_watched":1}');
+    }
+    expect(await contents()).toEqual(['A door', 'A window, open']);
+
+    // Where the note can be read, the model hears about it.
+    const { space } = (await send(USER_ID, 'GET', `/api/spaces/${space_id}`)).json() as { space: SpaceDetail };
+    for (const { id } of space.titles) {
+      await send(USER_ID, 'PUT', `/api/spaces/${space_id}/titles/${id}/progress`, { status: 'watched' });
+    }
+    const refused = await tool('add_notes', { space_id, facts: [fact('One', 'A roof')] });
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('this key belongs to a note of "Two"')]);
+    expect(await contents()).toEqual(['A door', 'A window, open']);
+    // And the first one got a key that a tool takes.
+    const [first] = (await tool('read_graph', { space_id })).json().facts;
+    expect((await tool('add_notes', { space_id, facts: [{ ...first, content: 'A red door' }] })).isError).toBe(false);
+    expect(await contents()).toEqual(['A red door', 'A window, open']);
+  });
+
+  it('never makes a hidden card later than it was', async () => {
+    const { space_id } = await createSpace();
+    const twin = { key: 'twin', kind: 'character', name: 'The sister', subtitle: 'Runs the bar', ...at('S1E5') };
+    await tool('add_notes', { space_id, entities: [twin] });
+    // What it says for S1E9 would be too early in S1E5.
+    await tool('add_notes', { space_id, entities: [{ ...twin, name: 'Ada herself', subtitle: 'There is no sister', ...at('S1E9') }] });
+    expect(await rowOf('entities', 'twin')).toMatchObject({ debut_episode: 5, name: 'The sister', subtitle: 'Runs the bar' });
+    await tool('add_notes', { space_id, entities: [{ ...twin, name: 'A woman', ...at('S1E4') }] });
+    expect(await rowOf('entities', 'twin')).toMatchObject({ debut_episode: 4, name: 'A woman' });
+
+    // Removed, but with notes on it that are still hidden: back with the first of them, whatever their order here.
+    const fact = { about: 'ada', layer: 'subtext', content: 'X', ...sure };
+    await tool('add_notes', { space_id, ...batch(), facts: [{ ...fact, key: 'x-s2e1', ...at('S2E1') }, { ...fact, key: 'x-s1e6', ...at('S1E6') }] });
+    await tool('remove_notes', { space_id, entities: ['ada'] });
+    expect(await rowOf('entities', 'ada')).toMatchObject({ debut_season: 1, debut_episode: 6 });
+  });
+
+  it('takes the cause of a beat away with null, and keeps it when nothing is said', async () => {
+    const { space_id } = await createSpace();
+    await tool('add_notes', { space_id, ...batch() });
+    const { because_of: _cause, ...second } = batch().beats[0] as Record<string, unknown>;
+    const cause = async () => (await rowOf('timeline_beats', 'second-s1e2')).cause_beat_id;
+    await tool('add_notes', { space_id, beats: [second] });
+    expect(await cause()).toBe((await rowOf('timeline_beats', 'first-s1e1')).id);
+    await tool('add_notes', { space_id, beats: [{ ...second, because_of: null }] });
+    expect(await cause()).toBeNull();
+  });
+
+  it('gives the beats of one episode in the order in which they were sent', async () => {
+    const { space_id } = await createSpace();
+    const keys = Array.from({ length: 12 }, (_, index) => `beat-${index}-s1e1`);
+    // All at one position: nothing but their creation can tell them apart.
+    await tool('add_notes', { space_id, beats: keys.map((key) => ({ key, name: key, summary: 'X', story_position: 1, ...at('S1E1'), ...sure })) });
+    expect((await tool('read_graph', { space_id })).json().beats.map((beat: { key: string }) => beat.key)).toEqual(keys);
+    const { beats } = (await send(USER_ID, 'GET', `/api/spaces/${space_id}/timeline`)).json();
+    expect(beats.map((beat: { title: string }) => beat.title)).toEqual(keys);
+  });
+
+  it('never quotes the database', async () => {
+    const { space_id } = await createSpace();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const code of ['XX000', '23505']) {
+      serveSupabase(db, async () => {
+        throw Object.assign(new Error('Key (dedup_key)=(ghost) is the secret'), { code });
+      });
+      for (const [name, request] of Object.entries(REQUESTS)) {
+        const answer = await tool(name, request(space_id));
+        // This one asks the table, and no function that fails here.
+        if (name === 'list_spaces') continue;
+        expect(answer.isError, name).toBe(true);
+        expect(answer.text, name).not.toMatch(/secret|ghost|dedup/);
+      }
+    }
+    expect(JSON.stringify(log.mock.calls)).toContain('is the secret');
   });
 
   it('gives nothing away about a key that a hidden note has', async () => {
     const { space_id } = await createSpace();
     await tool('add_notes', { space_id, ...batch() });
-    const fact = { ...batch().facts[0]!, key: 'new' };
+    const fact = { ...batch().facts[0]!, key: 'new-s1e2' };
     // As a reference, to remove, and on its own: the same words as for a key that nobody has.
     for (const call of [
       (key: string) => tool('add_notes', { space_id, facts: [{ ...fact, about: key }] }),
-      (key: string) => tool('add_notes', { space_id, edges: [{ key: 'new', from: 'ada', to: key, label: 'is', ...at('S1E1'), ...sure }] }),
+      (key: string) => tool('add_notes', { space_id, edges: [{ key: 'new-s1e1', from: 'ada', to: key, label: 'is', ...at('S1E1'), ...sure }] }),
       (key: string) => tool('add_notes', { space_id, briefings: [{ mode: 'debrief', summary: 'X', who_to_watch: [key], ...at('S1E1') }] }),
       (key: string) => tool('remove_notes', { space_id, entities: [key], facts: [key], beats: [key] }),
     ]) {
@@ -377,7 +539,7 @@ describe('tools', () => {
     expect((await tool('read_graph', { space_id })).text).not.toContain('Ada');
     await send(USER_ID, 'PUT', `/api/spaces/${space_id}/titles/${series}/progress`, { status: 'watched' });
     const later = (await tool('read_graph', { space_id })).json();
-    expect(later.facts.map((fact: { key: string }) => fact.key)).toEqual(['ada-dead']);
+    expect(later.facts.map((fact: { key: string }) => fact.key)).toEqual(['ada-dead-s1e9']);
     expect(later.entities.map((card: { key: string }) => card.key).sort()).toEqual(['ada', 'ghost']);
   });
 
@@ -389,6 +551,25 @@ describe('tools', () => {
     expect(['77123', 'face.jpg', 'From Tmdb'].filter((secret) => text.includes(secret))).toEqual([]);
     await tool('add_notes', { space_id, ...batch() });
     expect(await rowOf('entities', 'ada')).toMatchObject({ actor_name: 'From Tmdb', tmdb_person_id: 77123 });
+
+    // A hidden card comes out when a model sends its key for now, or a note on it for now. The person in it does not.
+    const face = { tmdb_person_id: null, actor_profile_path: null, actor_name: null };
+    const ghost = { key: 'ghost', kind: 'character', name: 'A shadow' };
+    const seen = { key: 'ghost-seen-s1e2', about: 'ghost', layer: 'visual_cue', content: 'A coat', ...at('S1E2'), ...sure };
+    for (const call of [{ entities: [{ ...ghost, ...at('S1E1') }] }, { entities: [{ ...ghost, ...at('S1E9') }], facts: [seen] }]) {
+      await db.query("delete from public.entities where dedup_key = 'ghost'");
+      await tool('add_notes', { space_id, ...batch() });
+      await db.query("update public.entities set tmdb_person_id = 88123, actor_profile_path = '/ghost.jpg', actor_name = 'Ghost actor' where dedup_key = 'ghost'");
+      await tool('add_notes', { space_id, ...call });
+      expect(await rowOf('entities', 'ghost')).toMatchObject({ name: 'A shadow', ...face });
+      expect((await send(USER_ID, 'GET', `/api/spaces/${space_id}/graph`)).text).not.toMatch(/ghost\.jpg|Ghost actor|88123/);
+    }
+
+    // The same for an actor that a model had put there.
+    await db.query("delete from public.entities where dedup_key = 'ghost'");
+    await tool('add_notes', { space_id, entities: [{ ...ghost, actor: 'Secret actor', ...at('S1E9') }] });
+    await tool('add_notes', { space_id, entities: [{ ...ghost, ...at('S1E9') }], facts: [seen] });
+    expect((await tool('read_graph', { space_id })).text).not.toContain('Secret actor');
   });
 
   it('shows up in the open space at once', async () => {
@@ -408,7 +589,7 @@ describe('tools', () => {
     await tool('add_notes', { space_id, ...batch() });
     const { id: entity_id } = await rowOf<{ id: string }>('entities', 'ada');
     await insertRows(db, 'entity_facts', Array.from({ length: 60 }, (_, index) => ({
-      id: randomUUID(), entity_id, space_id, user_id: USER_ID, dedup_key: `long-${index}`, layer: 'subtext', content: 'x'.repeat(1000),
+      id: randomUUID(), entity_id, space_id, user_id: USER_ID, dedup_key: `long-${index}-s1e1`, layer: 'subtext', content: 'x'.repeat(1000),
       confidence: 'interpretation', source_title_id: series, source_season: 1, source_episode: 1,
     })));
     const { pages } = (await tool('read_graph', { space_id })).json();

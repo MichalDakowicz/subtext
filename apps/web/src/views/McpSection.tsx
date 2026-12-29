@@ -217,7 +217,7 @@ export function McpSection({ api }: { api: Api }) {
         ) : null}
 
         {loadError ? (
-          <div className="mcp-load-error">
+          <div className="settings-load-error">
             <Banner message={loadError} />
             <button
               type="button"

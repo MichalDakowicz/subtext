@@ -2,15 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { isVisibleAtProgress, type SpaceDetail } from '@subtext/shared';
 import { HTTPException } from 'hono/http-exception';
 import { LANE_OF, type Before, type Change } from '../db/content.js';
-import { markersOf, type VisibleSpace } from '../services/spoiler-gate.js';
-import { fromPlace, isSamePlace, ItemProblem, toPlace, type Place } from './places.js';
+import { markersOf, storyOrder, type SpaceContent, type Tag, type VisibleSpace } from '../services/spoiler-gate.js';
+import { fromPlace, isSamePlace, ItemProblem, titleName, toPlace, type Place } from './places.js';
 import type { AddNotes, RemoveNotes } from './schemas.js';
 
 // How notes of a model become changes to a space. The model may write past the progress marker, so it can meet records it
 // must not know about. The rule: whatever it sends, a hidden record and none at all lead to the same answer.
 // - As a reference (`about`, `from`, `because_of`): refused in the same words, unless the note itself is in the call.
 // - The same key again: the hidden record takes what was sent. What was left out does not come back out of it.
-// - Hidden and by hand: it stays as it is and gets a key of its own. What was sent becomes a new note.
+//   But a card stays where it is when it was sent for a later place: what it says there would be too early here.
+// - Hidden and by hand, or of another title: it stays as it is and gets a key of its own. What was sent becomes a new note.
 // - To remove: "not there" for both.
 
 type List = 'entities' | 'facts' | 'edges' | 'beats' | 'briefings';
@@ -48,6 +49,8 @@ function isEqual(a: unknown, b: unknown): boolean {
     : a === b;
 }
 
+const tagOf = ({ titleId, season, episode }: Place): Tag => [titleId, season, episode];
+
 function reachedIn(space: SpaceDetail): (place: Place) => boolean {
   const markers = markersOf(space);
   return ({ titleId, season, episode }) =>
@@ -67,6 +70,37 @@ function lookup({ content, visible, keys }: Before) {
     beats: byKey(content.beats),
   };
   return { shown, stored };
+}
+
+type Links = Pick<SpaceContent, 'facts' | 'edges' | 'beats' | 'briefings'>;
+/** The cards and beats that something the user wrote by hand points to. */
+function usedByHand({ facts, edges, beats, briefings }: Links | VisibleSpace): Set<string | null> {
+  const own = <T extends { isManual: boolean }>(rows: readonly T[]) => rows.filter(({ isManual }) => isManual);
+  return new Set([
+    ...own(facts).map((fact) => fact.entityId),
+    ...own(edges).flatMap((edge) => [edge.fromEntityId, edge.toEntityId]),
+    ...own(beats).flatMap((beat) => [beat.causeBeatId, ...beat.linkedEntityIds]),
+    ...own(briefings).flatMap((briefing) => briefing.spotlightEntityIds),
+  ]);
+}
+
+/** Cards of the user, or with something of theirs on them, that can be seen now and could not after the changes. */
+function lostToUser({ content, visible }: Before, changes: readonly Change[]): string[] {
+  const reached = reachedIn(content.space);
+  const values = new Map<string, Fields>();
+  changes.forEach(({ id, values: own }) => values.set(id, { ...values.get(id), ...own }));
+  const deleted = new Set(changes.filter(({ action }) => action === 'delete').map(({ id }) => id));
+  const facts = [
+    ...content.facts.filter(({ id }) => !deleted.has(id)).map((fact): Fields => ({ ...fact, ...values.get(fact.id) })),
+    ...changes.filter(({ table, action }) => table === 'entity_facts' && action === 'insert').map((change) => change.values!),
+  ];
+  const known = new Set(facts.filter((fact) => reached(placeOf('facts', fact))).map((fact) => fact.entityId));
+  const used = usedByHand(visible);
+  return content.entities.flatMap((card) => {
+    const isTheirs = visible.entities.some(({ id }) => id === card.id) && (card.isManual || used.has(card.id));
+    const isSeen = known.has(card.id) || reached(placeOf('entities', { ...card, ...values.get(card.id) }));
+    return isTheirs && !isSeen ? [card.id] : [];
+  });
 }
 
 /** Everything that is wrong with a call. Nothing of it was saved. */
@@ -113,6 +147,8 @@ export function planAdd(before: Before, notes: AddNotes): Added {
   const { space } = content;
   const { shown, stored } = lookup(before);
   const reached = reachedIn(space);
+  const compare = storyOrder(space);
+  const now = Date.now();
   const problems = collectProblems();
   const changes: Change[] = [];
   const ids: string[] = [];
@@ -145,14 +181,27 @@ export function planAdd(before: Before, notes: AddNotes): Added {
       changes.push({ table, action: 'update', id: target.id, values: { dedupKey: `manual:${target.id}` } });
       target = undefined;
     }
+    // The key says the episode, so another place is another title. A card may move, see below.
+    if (target && more.key && list !== 'entities' && !isSamePlace(placeOf(list, target), place)) {
+      if (isShown) {
+        throw new ItemProblem(
+          `this key belongs to a note of "${titleName(space, placeOf(list, target).titleId)}". Take another key, or remove that note first`,
+        );
+      }
+      const dedupKey = `note-${target.id.slice(0, 8)}-${more.key.split('-').at(-1)}`;
+      changes.push({ table, action: 'update', id: target.id, values: { dedupKey } });
+      target = undefined;
+    }
 
     const fields = { ...placeFields(list, place), ...required };
     if (!target) {
       const id = randomUUID();
       const values = Object.entries(optional).map(([field, [value, empty]]) => [field, value ?? empty]);
+      // The database would give all of them the same time, and then their order is chance.
+      const createdAt = list === 'briefings' ? {} : { createdAt: new Date(now + changes.length).toISOString() };
       changes.push({
         table, action: 'insert', id,
-        values: { ...(more.key ? { dedupKey: more.key } : {}), isManual: false, ...fields, ...Object.fromEntries(values) },
+        values: { ...(more.key ? { dedupKey: more.key } : {}), isManual: false, ...createdAt, ...fields, ...Object.fromEntries(values) },
       });
       ids.push(id);
       return id;
@@ -213,25 +262,45 @@ export function planAdd(before: Before, notes: AddNotes): Added {
       ? [...new Set([...sentIds, ...(row[field] as string[]).filter((id) => !shown.has(id) && content.entities.some((e) => e.id === id))])]
       : sentIds && [...new Set(sentIds)];
 
+  /** An actor that came from TMDB belongs to the portrait, and both stay only on a card that can be seen. */
+  const actorOf = (row: Row | undefined, isShown: boolean, actor: string | null | undefined) => {
+    if (isShown) {
+      return row!.tmdbPersonId || actor === undefined ? row!.actorName : actor;
+    }
+    return row?.tmdbPersonId ? (actor ?? null) : actor;
+  };
+
   const entityIds = new Map<string, string>();
   for (const { key, place, kind, name, subtitle, actor, department } of sent.entities) {
     const row = stored.entities.get(key);
+    const debut = row && placeOf('entities', row);
+    const isShown = row !== undefined && shown.has(row.id);
+    const surfaces = sent.facts.some((fact) => fact.about === key && reached(fact.place));
+    const isLater = debut && !row.isManual && !reached(debut) && !reached(place) && compare(tagOf(place), tagOf(debut)) > 0;
+    if (isLater && !isShown && !surfaces) {
+      entityIds.set(key, row.id);
+      ids.push(row.id);
+      continue;
+    }
     // Known only through another title, and sent back as it was shown: its real debut stays.
     const card = visible.entities.find(({ id }) => id === row?.id);
     const isAsShown = card && isSamePlace(place, placeOf('entities', card as unknown as Fields)) && !subtitle && !department;
-    const isBorrowed = isAsShown && !reached(placeOf('entities', row!));
+    const staysThere = isLater || (isAsShown && !reached(debut!));
     entityIds.set(
       key,
       save(
-        'entities', key, row, isBorrowed ? placeOf('entities', row!) : place,
-        { kind, lane: LANE_OF[kind], name },
+        'entities', key, row, staysThere ? debut! : place,
         {
-          subtitle: [isBorrowed ? undefined : subtitle, null],
-          department: [isBorrowed ? undefined : department, null],
-          // An actor that came from TMDB belongs to the portrait.
-          actorName: [row?.tmdbPersonId ? row.actorName : actor, null],
+          kind, lane: LANE_OF[kind], name,
+          // The person belongs to the hidden card, not to what was sent.
+          ...(row?.tmdbPersonId && !isShown && !row.isManual ? { tmdbPersonId: null, actorProfilePath: null } : {}),
         },
-        { key, surfaces: sent.facts.some((fact) => fact.about === key && reached(fact.place)) },
+        {
+          subtitle: [staysThere ? undefined : subtitle, null],
+          department: [staysThere ? undefined : department, null],
+          actorName: [actorOf(row, isShown, actor), null],
+        },
+        { key, surfaces },
       ),
     );
   }
@@ -287,7 +356,7 @@ export function planAdd(before: Before, notes: AddNotes): Added {
           chronologyIndex: [story_position, nextPosition(place)],
           sourceUrl: [source_url, null],
           // With a key it is set below, when every beat of the call has an id.
-          ...(because_of === undefined ? { causeBeatId: [undefined, null] } : {}),
+          ...(because_of == null ? { causeBeatId: [because_of, null] } : {}),
         },
         { key },
       );
@@ -296,7 +365,7 @@ export function planAdd(before: Before, notes: AddNotes): Added {
   }
   for (const { key, because_of } of sent.beats) {
     const id = beatIds.get(key);
-    if (because_of === undefined || id === undefined || kept.includes(`beats: ${key}`)) {
+    if (because_of == null || id === undefined || kept.includes(`beats: ${key}`)) {
       continue;
     }
     problems.attempt(`beats "${key}"`, () => {
@@ -336,6 +405,11 @@ export function planAdd(before: Before, notes: AddNotes): Added {
     });
   }
 
+  for (const id of lostToUser(before, changes)) {
+    problems.attempt(`entities "${before.keys.get(id)}"`, () => {
+      throw new ItemProblem('the user wrote something on this card or connected it, and would not see that any more. Leave the card and its facts where the user can see them');
+    });
+  }
   problems.throwIfAny();
   return { changes, ids, kept };
 }
@@ -348,12 +422,17 @@ export interface Removed {
   readonly removed: number;
   readonly kept: readonly string[];
   readonly notThere: readonly string[];
+  /** Something hidden pointed to what is gone now. */
+  readonly hiddenLostLink: boolean;
 }
 
 export function planRemove(before: Before, request: RemoveNotes): Removed {
   const { content, visible } = before;
   const { shown, stored } = lookup(before);
   const reached = reachedIn(content.space);
+  const compare = storyOrder(content.space);
+  // Also what is hidden and by hand: it is not lost, and not mentioned.
+  const used = usedByHand(content);
   const problems = collectProblems();
   const changes: Change[] = [];
   const kept: string[] = [];
@@ -363,7 +442,7 @@ export function planRemove(before: Before, request: RemoveNotes): Removed {
   function remove(list: List, name: string, row: Row | undefined, work: (row: Row) => boolean = () => false): void {
     if (!row || !shown.has(row.id)) {
       notThere.push(`${list}: ${name}`);
-    } else if (row.isManual) {
+    } else if (row.isManual || used.has(row.id)) {
       kept.push(`${list}: ${name}`);
     } else if (!work(row)) {
       changes.push({ table: TABLE_OF[list], action: 'delete', id: row.id });
@@ -372,23 +451,21 @@ export function planRemove(before: Before, request: RemoveNotes): Removed {
   }
 
   /** True when it was dealt with here: something on the card must stay, so the card has to stay too. */
-  function removeCard(name: string, { id }: Row): boolean {
+  function removeCard({ id }: Row): boolean {
     const touches = (edge: { fromEntityId: string; toEntityId: string }) => [edge.fromEntityId, edge.toEntityId].includes(id);
     const seen = {
       facts: visible.facts.filter((fact) => fact.entityId === id),
       edges: visible.edges.filter(touches),
     };
-    if ([...seen.facts, ...seen.edges].some((row) => row.isManual)) {
-      kept.push(`entities: ${name}`);
-      return true;
-    }
-    // What is still hidden on it is not lost, and not mentioned: the card goes until that is reached.
+    // What is still hidden on it is not lost, and not mentioned: the card goes until the first of that is reached.
     const debutOf = (entityId: string) => placeOf('entities', content.entities.find((entity) => entity.id === entityId)! as unknown as Fields);
-    const later = [
+    const [later] = [
       debutOf(id),
       ...content.facts.filter((fact) => fact.entityId === id).map((fact) => placeOf('facts', fact as unknown as Fields)),
       ...content.edges.filter(touches).flatMap((edge) => [placeOf('edges', edge as unknown as Fields), debutOf(edge.fromEntityId), debutOf(edge.toEntityId)]),
-    ].find((place) => !reached(place));
+    ]
+      .filter((place) => !reached(place))
+      .sort((a, b) => compare(tagOf(a), tagOf(b)));
     if (!later) {
       return false;
     }
@@ -402,10 +479,20 @@ export function planRemove(before: Before, request: RemoveNotes): Removed {
     return true;
   }
 
-  for (const list of ['facts', 'edges', 'beats'] as const) {
+  /** True when it was all that shows a card the user needs. */
+  function isLastSign(name: string, { id }: Row): boolean {
+    const isLast = lostToUser(before, [...changes, { table: 'entity_facts', action: 'delete', id }]).length > 0;
+    if (isLast) {
+      kept.push(`facts: ${name}`);
+    }
+    return isLast;
+  }
+
+  new Set(request.facts).forEach((key) => remove('facts', key, stored.facts.get(key), (row) => isLastSign(key, row)));
+  for (const list of ['edges', 'beats'] as const) {
     new Set(request[list]).forEach((key) => remove(list, key, stored[list].get(key)));
   }
-  new Set(request.entities).forEach((key) => remove('entities', key, stored.entities.get(key), (row) => removeCard(key, row)));
+  new Set(request.entities).forEach((key) => remove('entities', key, stored.entities.get(key), removeCard));
   for (const briefing of request.briefings) {
     const name = briefingName(briefing);
     problems.attempt(`briefings "${name}"`, () => {
@@ -416,7 +503,11 @@ export function planRemove(before: Before, request: RemoveNotes): Removed {
   }
 
   problems.throwIfAny();
-  return { changes, removed, kept, notThere };
+  const gone = new Set<string | null>(changes.filter(({ action }) => action === 'delete').map(({ id }) => id));
+  const hiddenLostLink =
+    content.beats.some((beat) => !shown.has(beat.id) && [beat.causeBeatId, ...beat.linkedEntityIds].some((id) => gone.has(id))) ||
+    content.briefings.some((briefing) => !shown.has(briefing.id) && briefing.spotlightEntityIds.some((id) => gone.has(id)));
+  return { changes, removed, kept, notThere, hiddenLostLink };
 }
 
 /** Large enough for most spaces in two or three pages, small enough for the answer limits of the clients. */

@@ -40,7 +40,7 @@ export interface VisibleSpace {
   readonly briefings: VisibleBriefing[];
 }
 
-type Tag = readonly [titleId: string, season: number, episode: number];
+export type Tag = readonly [titleId: string, season: number, episode: number];
 
 const debutTag = (row: Pick<Entity, 'debutTitleId' | 'debutSeason' | 'debutEpisode'>): Tag => [
   row.debutTitleId,
@@ -66,6 +66,18 @@ export function markersOf({ titles, progress }: SpaceDetail): ReadonlyMap<string
   );
 }
 
+const isSpecial = ([, season, episode]: Tag) => season === 0 && episode > 0;
+
+/** Watch order of the title, season, episode, specials last. */
+export function storyOrder({ titles }: SpaceDetail): (a: Tag, b: Tag) => number {
+  const place = new Map(titles.map((title, index) => [title.id, index]));
+  return (a, b) =>
+    place.get(a[0])! - place.get(b[0])! ||
+    Number(isSpecial(a)) - Number(isSpecial(b)) ||
+    a[1] - b[1] ||
+    a[2] - b[2];
+}
+
 /**
  * The only way from the rows of a space to anything that leaves the server: routes, MCP and AI prompts.
  * Which rows are visible is decided by `filterSpoilerSafeGraph`. This takes out what the visible rows tell about hidden ones.
@@ -75,18 +87,10 @@ export function gateSpace(content: SpaceContent): VisibleSpace {
   const progressByTitle = markersOf(content.space);
   const visible = filterSpoilerSafeGraph({ ...content, progressByTitle });
 
-  const place = new Map(titles.map((title, index) => [title.id, index]));
-  const isSpecial = ([, season, episode]: Tag) => season === 0 && episode > 0;
+  const compare = storyOrder(content.space);
+  // The rows come in the order in which they were created, and in one place they stay in it.
   const inStoryOrder = <T>(rows: readonly T[], tagOf: (row: T) => Tag): T[] =>
-    [...rows].sort((rowA, rowB) => {
-      const [a, b] = [tagOf(rowA), tagOf(rowB)];
-      return (
-        place.get(a[0])! - place.get(b[0])! ||
-        Number(isSpecial(a)) - Number(isSpecial(b)) ||
-        a[1] - b[1] ||
-        a[2] - b[2]
-      );
-    });
+    [...rows].sort((a, b) => compare(tagOf(a), tagOf(b)));
 
   const facts = inStoryOrder(visible.facts, sourceTag);
   const factsOf = new Map<string, VisibleFact[]>();

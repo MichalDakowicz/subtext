@@ -15,6 +15,8 @@ import { createToolServer } from './tools.js';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const REQUESTS_PER_MINUTE = 120;
+/** For each address. Only these count: everybody who uses the Claude app comes from the same few addresses. */
+const WRONG_TOKENS_PER_MINUTE = 60;
 
 interface McpEnv {
   Variables: { owner: TokenOwner };
@@ -43,6 +45,12 @@ function requireAccessToken(config: ServerConfig): MiddlewareHandler<McpEnv> {
   };
 }
 
+/** A list of calls in one request would count as one for the limit. The protocol has not had it since June 2025. */
+const refuseLists: MiddlewareHandler = async (c, next) =>
+  (await c.req.raw.clone().text()).trimStart().startsWith('[')
+    ? fail(400, 'Send one JSON-RPC message per request, not a list')
+    : next();
+
 /** The MCP server for the user's own AI. It keeps nothing between two requests. */
 export function mcpRoutes(config: ServerConfig) {
   const handler = createMcpHandler(
@@ -53,12 +61,14 @@ export function mcpRoutes(config: ServerConfig) {
   const routes = new Hono<McpEnv>();
   routes.use(
     requireKnownHost(config),
+    rateLimit<McpEnv>(WRONG_TOKENS_PER_MINUTE, 60_000, undefined, (c) => c.res.status !== 401),
     requireAccessToken(config),
     rateLimit<McpEnv>(REQUESTS_PER_MINUTE, 60_000, (c) => c.var.owner.tokenId),
     bodyLimit({
       maxSize: MAX_BODY_BYTES,
       onError: () => fail(413, 'This call is too large. Send at most 100 KB at once, so split the notes over several calls.'),
     }),
+    refuseLists,
   );
   routes.all('/', (c) => {
     const { tokenId, userId } = c.var.owner;
