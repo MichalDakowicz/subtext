@@ -1,10 +1,9 @@
-import type { Edge, Entity, EntityFact, SpaceBriefing, TimelineBeat } from '@subtext/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Edge, Entity, EntityFact, EntityKind, EntityLane, SpaceBriefing, SpaceDetail, TimelineBeat } from '@subtext/shared';
 import { fail } from '../http.js';
 import { gateSpace, type SpaceContent, type VisibleSpace } from '../services/spoiler-gate.js';
-import { toSpace, unwrap, type SpaceRow } from './spaces.js';
+import { toSpace, unwrap, type FunctionCaller, type SpaceRow } from './spaces.js';
 
-// Takes the client of the signed-in user (createUserClient), like db/spaces.ts, or the service role for a verified user.
+// Takes the client of the signed-in user (createUserClient), like db/spaces.ts, or the scoped client of a verified user.
 
 // A write is planned again when something beside this server's own queue changed the space in between.
 const MAX_ATTEMPTS = 5;
@@ -13,6 +12,7 @@ const MAX_WAITING = 50;
 
 interface EntityRow {
   id: string;
+  dedup_key: string;
   kind: Entity['kind'];
   lane: Entity['lane'];
   name: string;
@@ -31,6 +31,7 @@ interface EntityRow {
 
 interface FactRow {
   id: string;
+  dedup_key: string;
   entity_id: string;
   layer: EntityFact['layer'];
   content: string;
@@ -46,6 +47,7 @@ interface FactRow {
 
 interface EdgeRow {
   id: string;
+  dedup_key: string;
   from_entity_id: string;
   to_entity_id: string;
   label: string;
@@ -60,6 +62,7 @@ interface EdgeRow {
 
 interface BeatRow {
   id: string;
+  dedup_key: string;
   title_id: string;
   season: number;
   episode: number;
@@ -96,7 +99,8 @@ interface ContentRow extends SpaceRow {
   space_briefings: BriefingRow[];
 }
 
-// Field by field, so that a column somebody adds later stays on the server until it is added here. `dedup_key` never is.
+// Field by field, so that a column somebody adds later stays on the server until it is added here. `dedup_key` never is,
+// see `keysOf`.
 const toContent = (row: ContentRow): SpaceContent => ({
   space: toSpace(row),
   entities: row.entities.map((entity) => ({
@@ -172,22 +176,49 @@ const toContent = (row: ContentRow): SpaceContent => ({
   })),
 });
 
+/** The key of every record that has one, by id. Also of hidden ones, so it is not for an answer. */
+const keysOf = (row: ContentRow): ReadonlyMap<string, string> =>
+  new Map([row.entities, row.entity_facts, row.edges, row.timeline_beats].flat().map(({ id, dedup_key }) => [id, dedup_key]));
+
 /** Whose space it is. The id of the user only counts for the service role, everybody else is who they signed in as. */
 export interface SpaceRef {
   readonly userId: string;
   readonly spaceId: string;
 }
 
-async function loadRow(db: SupabaseClient, { userId, spaceId }: SpaceRef): Promise<ContentRow> {
+async function loadRow(db: FunctionCaller, { userId, spaceId }: SpaceRef): Promise<ContentRow> {
   const row = unwrap<ContentRow | null>(
     await db.rpc('space_content', { p_space_id: spaceId, p_user_id: userId }),
   );
   return row ?? fail(404, 'Space not found');
 }
 
-export async function loadVisibleSpace(db: SupabaseClient, space: SpaceRef): Promise<VisibleSpace> {
+export async function loadVisibleSpace(db: FunctionCaller, space: SpaceRef): Promise<VisibleSpace> {
   return gateSpace(toContent(await loadRow(db, space)));
 }
+
+/** For /mcp, where a record is addressed by its key. `keys` has only those of visible records. */
+export async function loadSpaceForTools(
+  db: FunctionCaller,
+  ref: SpaceRef,
+): Promise<{ space: SpaceDetail; visible: VisibleSpace; keys: ReadonlyMap<string, string> }> {
+  const row = await loadRow(db, ref);
+  const content = toContent(row);
+  const visible = gateSpace(content);
+  const keys = keysOf(row);
+  const shown = [visible.entities, visible.facts, visible.edges, visible.beats].flat();
+  return { space: content.space, visible, keys: new Map(shown.map(({ id }) => [id, keys.get(id)!])) };
+}
+
+export const LANE_OF: Readonly<Record<EntityKind, EntityLane>> = {
+  character: 'characters',
+  faction: 'factions_places',
+  place: 'factions_places',
+  turning_point: 'turning_points',
+  subtext: 'subtext_motifs',
+  motif: 'subtext_motifs',
+  glossary: 'glossary',
+};
 
 export interface Change {
   readonly table: 'viewing_progress' | 'entities' | 'entity_facts' | 'edges' | 'timeline_beats' | 'space_briefings';
@@ -202,6 +233,8 @@ export interface Before {
   readonly content: SpaceContent;
   readonly visible: VisibleSpace;
   readonly progressIds: ReadonlyMap<string, string>;
+  /** The key of every record by id, hidden ones too: never say whether one of those exists. */
+  readonly keys: ReadonlyMap<string, string>;
 }
 
 const toColumns = (values: Change['values'] = {}) =>
@@ -244,7 +277,7 @@ async function inTurn<T>({ userId, spaceId }: SpaceRef, work: () => Promise<T>):
  * checked (is this record visible, does something hidden go too) is true at the moment of the write.
  */
 export function changeSpace(
-  db: SupabaseClient,
+  db: FunctionCaller,
   space: SpaceRef,
   plan: (before: Before) => Change[],
 ): Promise<VisibleSpace> {
@@ -252,7 +285,7 @@ export function changeSpace(
 }
 
 async function tryChange(
-  db: SupabaseClient,
+  db: FunctionCaller,
   space: SpaceRef,
   plan: (before: Before) => Change[],
 ): Promise<VisibleSpace> {
@@ -261,7 +294,7 @@ async function tryChange(
     const content = toContent(row);
     const visible = gateSpace(content);
     const progressIds = new Map(row.viewing_progress.map((marker) => [marker.title_id, marker.id]));
-    const changes = plan({ content, visible, progressIds });
+    const changes = plan({ content, visible, progressIds, keys: keysOf(row) });
     if (changes.length === 0) {
       return visible;
     }

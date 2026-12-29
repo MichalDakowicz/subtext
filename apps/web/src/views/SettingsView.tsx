@@ -12,6 +12,7 @@ import { TopBar } from '../components/TopBar';
 import { useAuth } from '../lib/auth-context';
 import { useRouter } from '../lib/router-context';
 import { errorMessage, useAction } from '../lib/useAction';
+import { McpSection } from './McpSection';
 import './SettingsView.css';
 
 function TmdbSection() {
@@ -183,6 +184,7 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
 }
 
 export function SettingsView() {
+  const api = useApi();
   const { user, signOut } = useAuth();
   const { navigate } = useRouter();
   const [deleting, setDeleting] = useState(false);
@@ -212,6 +214,7 @@ export function SettingsView() {
       <div className="settings">
         <h1>Settings</h1>
         <TmdbSection />
+        <McpSection api={api} />
         <section className="settings-section" aria-labelledby="account-heading">
           <h2 id="account-heading">Account &amp; Credits</h2>
 

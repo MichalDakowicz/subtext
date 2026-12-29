@@ -22,7 +22,7 @@ import {
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
-import { insertRows, send, serveSupabase, spaceRoutes } from '../testing/live-supabase.js';
+import { callTool, insertRows, send, serveSupabase, spaceRoutes } from '../testing/live-supabase.js';
 import { createTestDb } from '../testing/test-db.js';
 
 // Random spaces against the whole server and a real Postgres. What is visible is worked out here a second time,
@@ -502,6 +502,192 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
 
   // Every route has worked, and the random spaces really had every case in them, or the checks above would prove nothing.
   expect([...worked].sort()).toEqual(spaceRoutes());
+  for (const [what, count] of Object.entries(seen)) {
+    expect(count, what).toBeGreaterThan(10);
+  }
+}, 120_000);
+
+// The tools of /mcp take keys instead of ids, also those of hidden records, and may write past the marker. So the same
+// calls go to two spaces: one with everything, and a twin that never had what is hidden. A client must not see a difference.
+it('answers every tool as if nothing hidden were there, but for the number of hidden notes', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const seen = { hiddenKeyWritten: 0, hiddenKeyByHand: 0, refused: 0, hidden: 0, removed: 0, notThere: 0, kept: 0 };
+
+  for (let seed = 1; seed <= 25; seed++) {
+    const random = randomFrom(1000 + seed);
+    const types = Array.from({ length: 1 + random.int(1) }, () => random.pick(['movie', 'tv', 'tv']));
+    const kinds = types.map((mediaType, index) => ({ title: `Title ${index}`, mediaType, watchOrder: index }));
+    const markers = kinds.map(({ mediaType }) =>
+      random.pick<Marker>(mediaType === 'movie' ? [[0, 0], [1, 1]] : [[0, 0], [1, 5], [2, 3], [9999, 9999]]));
+
+    const open = async () => {
+      const userId = newId();
+      await db.query('insert into auth.users (id) values ($1)', [userId]);
+      const { space } = (await send(userId, 'POST', '/api/spaces', { name: 'Space', titles: kinds })).json();
+      for (const [index, title] of space.titles.entries()) {
+        const [season, episode] = markers[index]!;
+        const status = season === 0 ? 'not_started' : title.mediaType === 'movie' || season === 9999 ? 'watched' : 'in_progress';
+        await send(userId, 'PUT', `/api/spaces/${space.id}/titles/${title.id}/progress`, status === 'in_progress' ? { status, season, episode } : { status });
+      }
+      const { secret } = (await send(userId, 'POST', '/api/settings/mcp-tokens', { label: 'Test' })).json();
+      return { userId, id: space.id as string, titles: space.titles.map((t: { id: string }) => t.id) as string[], secret: secret as string };
+    };
+    const [full, twin] = [await open(), await open()];
+
+    const all = randomRows(random, full.titles.map((id, index) => ({ id, media_type: types[index]! })));
+    const markerOf = new Map(full.titles.map((id, index) => [id, markers[index]!]));
+    const { reached } = whatIsVisible(all, markerOf);
+    const shownEntities = new Set(ids(whatIsVisible(all, markerOf).entities));
+    const shownBeats = new Set(ids(whatIsVisible(all, markerOf).beats));
+    // What can be seen and only waits for something hidden comes out together with that: the rule of the gate, and no
+    // leak of the tools. So there is none of it here: no such edge, and no such link of a visible beat or briefing.
+    const cut = (row: { title_id: string; season: number; episode: number }, list: string[]) =>
+      reached(row.title_id, row.season, row.episode) ? list.filter((id) => shownEntities.has(id)) : list;
+    const rows: Rows = {
+      ...all,
+      edges: all.edges.filter((edge) =>
+        !reached(edge.source_title_id, edge.source_season, edge.source_episode) || (shownEntities.has(edge.from_entity_id) && shownEntities.has(edge.to_entity_id))),
+      beats: all.beats.map((beat) => ({
+        ...beat,
+        linked_entity_ids: cut(beat, (beat as unknown as { linked_entity_ids: string[] }).linked_entity_ids),
+        cause_beat_id: shownBeats.has(beat.id) && !shownBeats.has(beat.cause_beat_id ?? '') ? null : beat.cause_beat_id,
+      })),
+      briefings: all.briefings.map((briefing) => ({ ...briefing, spotlight_entity_ids: cut(briefing, briefing.spotlight_entity_ids) })),
+    };
+    const visible = whatIsVisible(rows, markerOf);
+    const byHand = new Set(random.some(everyRow(rows)).map(({ id }) => id));
+    let second = 0;
+    const fill = async (space: typeof full, content: Pick<Rows, keyof Rows>, change: (json: string) => string = (json) => json) => {
+      for (const [table, list] of [
+        ['entities', content.entities], ['entity_facts', content.facts], ['edges', content.edges],
+        ['timeline_beats', content.beats], ['space_briefings', content.briefings],
+      ] as const) {
+        const owned = list.map((row) => ({
+          ...row, space_id: space.id, user_id: space.userId, is_manual: byHand.has(row.id),
+          ...(table === 'space_briefings' ? {} : { created_at: new Date(second++ * 1000).toISOString() }),
+        }));
+        await insertRows(db, table, JSON.parse(change(JSON.stringify(owned))));
+      }
+    };
+    await fill(full, rows);
+    const newIds = new Map([...everyRow(rows).map(({ id }) => [id, newId()] as const), ...full.titles.map((id, index) => [id, twin.titles[index]!] as const)]);
+    const isShown = new Set(ids(everyRow(visible)));
+    await fill(
+      twin,
+      {
+        ...visible,
+        entities: visible.entities.map((e) => (visible.debuted.has(e.id) ? e : { ...e, subtitle: null as never, department: null as never })),
+      },
+      (json) => [...newIds].reduce((text, [from, to]) => text.replaceAll(`"${from}"`, `"${to}"`), json),
+    );
+
+    const secrets = secretsOf(rows, visible);
+    const keyOf = (row: object) => (row as { dedup_key: string }).dedup_key;
+    const readable = new Set([...visible.entities, ...visible.facts, ...visible.edges, ...visible.beats].map(keyOf));
+    const where = `seed ${seed}`;
+    let sent = '';
+    /** The same call to both. What a call said itself does not count as let out. */
+    const ask = async (tool: string, args: object = {}) => {
+      const [a, b] = [await callTool(full.secret, tool, { ...args, ...(tool === 'list_spaces' ? {} : { space_id: full.id }) }),
+        await callTool(twin.secret, tool, { ...args, ...(tool === 'list_spaces' ? {} : { space_id: twin.id }) })];
+      const said = JSON.stringify(args);
+      sent += said;
+      expect(secrets.filter((secret) => a.text.includes(secret) && !readable.has(secret) && !sent.includes(secret)), `${where}, ${tool} ${said}`).toEqual([]);
+      const comparable = (answer: typeof a, space: typeof full) =>
+        answer.text.replaceAll(space.id, 'space').replace(/"hidden_notes":\{[^}]*\}/g, '');
+      if (tool !== 'read_graph') {
+        expect(comparable(a, full), `${where}, ${tool} ${said}`).toBe(comparable(b, twin));
+      }
+      return [a, b] as const;
+    };
+    /** All pages. Two notes of one call have no order between them, so they are sorted here. */
+    const read = async () => {
+      const parts: Record<string, string[]>[] = [{}, {}];
+      for (let page = 1, last = 1; page <= last; page++) {
+        for (const [index, answer] of (await ask('read_graph', { page })).entries()) {
+          if (answer.isError) continue; // The other one has a page more: the order can put the break somewhere else.
+          // The key of a note by hand has the id of its row, which the twin cannot have.
+          const { page: _page, pages, ...lists } = JSON.parse(answer.text.replace(/manual:[\w-]+/g, 'manual'));
+          last = Math.max(last, pages);
+          for (const [list, items] of Object.entries<{ involves?: string[] }[]>(lists)) {
+            const texts = items.map((item) => JSON.stringify({ ...item, involves: item.involves && [...item.involves].sort() }));
+            parts[index]![list] = [...(parts[index]![list] ?? []), ...texts].sort();
+          }
+        }
+      }
+      expect(parts[0], where).toEqual(parts[1]);
+      return parts[0]!;
+    };
+
+    await ask('list_spaces');
+    const [space] = await ask('get_space');
+    for (const [index, title] of space.json().titles.entries()) {
+      const count = visible.hiddenBy.filter((id) => id === full.titles[index]).length;
+      expect(Object.values<number>(title.hidden_notes).reduce((sum, number) => sum + number, 0), where).toBe(count);
+      seen.hidden += count;
+    }
+    const first = await read();
+    for (const [list, expected] of Object.entries({ entities: visible.entities, facts: visible.facts, edges: visible.edges, beats: visible.beats })) {
+      expect((first[list] ?? []).map((item) => JSON.parse(item).key).sort(), where).toEqual(expected.map(keyOf).sort());
+    }
+
+    const place = () => {
+      const index = random.int(kinds.length - 1);
+      const known_from = random.pick(types[index] === 'movie' ? ['before', 'film'] : ['before', 'S1E1', 'S1E5', 'S2E3', 'S7E1']);
+      return { title: `Title ${index}`, known_from };
+    };
+    const cardKeys = [...rows.entities.map(keyOf), 'nobody', 'somebody'];
+    const keyIn = (list: readonly object[], other: string) => random.pick([...list.map(keyOf), other]);
+    const card = (key: string) => ({
+      key, kind: 'character', name: 'Sent', ...place(),
+      ...random.pick([{}, { subtitle: 'Sent too' }, { subtitle: null, actor: 'Sent actor' }]),
+    });
+    for (let step = 0; step < 14; step++) {
+      const [from, to] = [random.pick(cardKeys), random.pick(cardKeys)];
+      const withCards = random.int(2) > 0;
+      const guess = { confidence: 'interpretation', ...random.pick([{}, { source_url: 'https://example.com/sent' }]) };
+      const call = {
+        entities: withCards ? [...new Set([from, to])].map(card) : [],
+        facts: [{ key: keyIn(rows.facts, 'some-fact'), about: from, layer: 'subtext', content: 'Sent', ...place(), ...guess }],
+        edges: random.int(1) ? [{ key: keyIn(rows.edges, 'some-edge'), from, to, label: 'sent', ...place(), ...guess }] : [],
+        beats: random.int(1) ? [{
+          key: keyIn(rows.beats, 'some-beat'), name: 'Sent', summary: 'Sent', ...place(), ...guess,
+          ...random.pick([{}, { because_of: keyIn(rows.beats, 'other-beat') }, { involves: [to] }]),
+        }] : [],
+        briefings: random.int(3) ? [] : [{ mode: random.pick(['prepare', 'debrief']), summary: 'Sent', ...place(), ...random.pick([{}, { who_to_watch: [from] }]) }],
+      };
+      const [answer] = await ask('add_notes', call);
+      if (answer.isError) {
+        seen.refused++;
+      } else {
+        seen.kept += answer.json().kept_as_user_wrote ? 1 : 0;
+        const met = everyRow(rows).filter((row) => !isShown.has(row.id) && 'dedup_key' in row && JSON.stringify(call).includes(`"key":"${keyOf(row)}"`));
+        seen.hiddenKeyWritten += met.length;
+        seen.hiddenKeyByHand += met.filter((row) => byHand.has(row.id)).length;
+      }
+      await read();
+    }
+
+    const [removed] = await ask('remove_notes', {
+      entities: random.some(cardKeys), facts: random.some(rows.facts.map(keyOf)), edges: random.some(rows.edges.map(keyOf)),
+      beats: random.some(rows.beats.map(keyOf)), briefings: [{ mode: 'prepare', ...place() }],
+    });
+    seen.removed += removed.json().removed;
+    seen.notThere += removed.json().not_there?.length ?? 0;
+    await read();
+
+    // By hand is by hand: whatever was sent, those rows still say what they said.
+    for (const [table, list] of [['entities', rows.entities], ['entity_facts', rows.facts], ['edges', rows.edges], ['timeline_beats', rows.beats], ['space_briefings', rows.briefings]] as const) {
+      const wanted = list.filter((row) => byHand.has(row.id)).map(({ id, ...row }) => {
+        const { dedup_key: _key, cause_beat_id: _cause, ...own } = row as Record<string, unknown>;
+        return { id, ...own };
+      });
+      const { rows: left } = await db.query<{ id: string }>(`select * from public.${table} where id = any($1)`, [wanted.map(({ id }) => id)]);
+      for (const own of wanted) {
+        expect(left.find(({ id }) => id === own.id), `${where}, ${table}`).toMatchObject(own);
+      }
+    }
+  }
   for (const [what, count] of Object.entries(seen)) {
     expect(count, what).toBeGreaterThan(10);
   }

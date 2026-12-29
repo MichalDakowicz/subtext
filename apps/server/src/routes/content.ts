@@ -17,8 +17,6 @@ import {
   type CastResponse,
   type DeletedResponse,
   type EdgeResponse,
-  type EntityKind,
-  type EntityLane,
   type EntityResponse,
   type FactResponse,
   type GraphResponse,
@@ -32,22 +30,12 @@ import {
 import { Hono, type Context } from 'hono';
 import type { ServerConfig } from '../config.js';
 import { createUserClient } from '../db/clients.js';
-import { changeSpace, loadVisibleSpace, type Before, type Change } from '../db/content.js';
+import { changeSpace, LANE_OF, loadVisibleSpace, type Before, type Change } from '../db/content.js';
 import { getSpaceVersion } from '../db/spaces.js';
 import { ConfirmHiddenError, fail, idParam, readBody, type AuthEnv } from '../http.js';
 import { checkTag, findTitle, toMarker } from '../services/episodes.js';
 import { spaceEvents } from '../services/events.js';
 import type { VisibleSpace } from '../services/spoiler-gate.js';
-
-const LANE_OF: Readonly<Record<EntityKind, EntityLane>> = {
-  character: 'characters',
-  faction: 'factions_places',
-  place: 'factions_places',
-  turning_point: 'turning_points',
-  subtext: 'subtext_motifs',
-  motif: 'subtext_motifs',
-  glossary: 'glossary',
-};
 
 /** The same 404 for a record that is hidden and one that does not exist. Only ever call it with visible rows. */
 function findVisible<T extends { id: string }>(visibleRows: readonly T[], id: string): T {

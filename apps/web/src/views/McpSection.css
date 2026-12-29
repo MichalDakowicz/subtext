@@ -1,0 +1,219 @@
+.settings-section + .settings-section {
+  margin-top: var(--space-6);
+}
+
+.mcp-row,
+.mcp-client-steps,
+.mcp-secret {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mcp-row p,
+.mcp-client-steps li {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.mcp-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.mcp-copy pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 9px var(--space-3);
+  overflow-x: auto;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  /* Two hyphens of a command have to look like two. */
+  font-variant-ligatures: none;
+  line-height: 16px;
+}
+
+.mcp-copy pre:focus-visible,
+.mcp-client summary:focus-visible {
+  outline: 2px solid var(--border-selected);
+  outline-offset: 2px;
+}
+
+.mcp-copy .btn {
+  min-width: 80px;
+}
+
+.mcp-create {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.mcp-create .auth-field {
+  flex: 1;
+}
+
+.mcp-create .auth-input {
+  height: 36px;
+}
+
+.mcp-secret {
+  padding: var(--space-4);
+  border: 1px solid var(--status-inferred);
+  border-radius: var(--radius-sm);
+}
+
+.mcp-load-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mcp-load-error .auth-banner {
+  flex: 1;
+}
+
+.mcp-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mcp-skeleton div {
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+}
+
+.mcp-tokens {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.mcp-tokens th,
+.mcp-tokens td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-weight: var(--font-regular);
+  white-space: nowrap;
+}
+
+.mcp-tokens tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.mcp-tokens tr > :last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.mcp-tokens thead th,
+.mcp-tokens tbody td {
+  color: var(--text-secondary);
+}
+
+.mcp-tokens tbody th {
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.mcp-tokens code,
+.mcp-client code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.mcp-client + .mcp-client {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mcp-client summary {
+  padding: var(--space-3) 0;
+  font-weight: var(--font-medium);
+  cursor: pointer;
+}
+
+.mcp-client-steps {
+  padding-bottom: var(--space-4);
+}
+
+.mcp-client-steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.mcp-client-steps li .mcp-copy {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 767px) {
+  .mcp-create {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mcp-create .auth-field {
+    flex: none;
+  }
+
+  .mcp-create .auth-input {
+    height: 44px;
+  }
+
+  .mcp-copy pre {
+    padding-block: 13px;
+  }
+
+  .mcp-client summary {
+    padding: 14px 0;
+  }
+
+  .mcp-tokens thead {
+    display: none;
+  }
+
+  .mcp-tokens,
+  .mcp-tokens tbody {
+    display: block;
+  }
+
+  /* The button sits beside the rows of one token. */
+  .mcp-tokens tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: var(--space-3);
+    padding: var(--space-3) 0;
+  }
+
+  .mcp-tokens tr + tr {
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .mcp-tokens tbody th,
+  .mcp-tokens tbody td {
+    grid-column: 1;
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .mcp-tokens tbody td:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+
+  .mcp-tokens td[data-label]::before {
+    content: attr(data-label) ': ';
+  }
+}

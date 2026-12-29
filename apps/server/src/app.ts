@@ -3,10 +3,12 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { isSupabaseConfigured, type ServerConfig } from './config.js';
 import { fail, handleError } from './http.js';
+import { mcpRoutes } from './mcp/route.js';
 import { createTokenVerifier, requireAuth, type TokenVerifier } from './middleware/auth.js';
 import { accountRoutes, publicAuthRoutes } from './routes/auth.js';
 import { contentRoutes } from './routes/content.js';
 import { keyRoutes } from './routes/keys.js';
+import { mcpTokenRoutes } from './routes/mcp-tokens.js';
 import { spaceRoutes } from './routes/spaces.js';
 import { tmdbRoutes } from './routes/tmdb.js';
 import { securityHeaders } from './security.js';
@@ -52,6 +54,10 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
   const tmdb = createTmdbClient();
   app.route('/api/settings/keys', keyRoutes(config, tmdb));
   app.route('/api/tmdb', tmdbRoutes(config, tmdb));
+  app.route('/api/settings/mcp-tokens', mcpTokenRoutes(config));
+
+  // Its own way in: access tokens instead of a sign-in.
+  app.route('/mcp', mcpRoutes(config));
 
   serveWebApp(app, config.webDistDir);
   return app;

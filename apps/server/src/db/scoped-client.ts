@@ -51,6 +51,11 @@ export function createScopedServiceClient(config: ServerConfig, userId: string) 
       return client.from(table).select(columns).eq('user_id', userId);
     },
 
+    /** Only for functions that take `p_user_id`. */
+    rpc(name: string, args: Row) {
+      return client.rpc(name, { ...args, p_user_id: userId });
+    },
+
     insert(table: UserTable, rows: Row | Row[]) {
       const own = [rows].flat().map((row) => ({ ...row, user_id: userId }));
       return client.from(table).insert(own).select();
@@ -80,3 +85,5 @@ export function createScopedServiceClient(config: ServerConfig, userId: string) 
     },
   };
 }
+
+export type ScopedClient = ReturnType<typeof createScopedServiceClient>;

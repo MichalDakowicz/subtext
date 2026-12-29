@@ -10,6 +10,7 @@ const optionalUrl = z.url({ protocol: /^https?$/ }).default('');
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65_535).default(8080),
   DEPLOY_COMMIT: z.string().default('dev'),
+  PUBLIC_HOST: z.hostname().or(z.literal('')).default(''),
   SUPABASE_URL: optionalUrl,
   SUPABASE_PUBLIC_URL: optionalUrl,
   SUPABASE_ANON_KEY: z.string().default(''),
@@ -24,6 +25,8 @@ const EnvSchema = z.object({
 export interface ServerConfig {
   readonly port: number;
   readonly deployCommit: string;
+  /** Name under which clients reach `/mcp`. Without it only localhost does. */
+  readonly publicHost: string;
   /** Address the server itself uses. */
   readonly supabaseUrl: string;
   /** Address the browser uses. */
@@ -57,6 +60,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>> = p
   return {
     port: values.PORT,
     deployCommit: values.DEPLOY_COMMIT,
+    publicHost: values.PUBLIC_HOST,
     supabaseUrl: values.SUPABASE_URL,
     supabasePublicUrl: values.SUPABASE_PUBLIC_URL || values.SUPABASE_URL,
     supabaseAnonKey: values.SUPABASE_ANON_KEY,

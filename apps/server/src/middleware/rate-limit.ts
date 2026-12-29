@@ -1,5 +1,5 @@
 import { isIPv6 } from 'node:net';
-import type { Context, MiddlewareHandler } from 'hono';
+import type { Context, Env, MiddlewareHandler } from 'hono';
 import { fail } from '../http.js';
 
 /**
@@ -24,10 +24,14 @@ function clientAddress(c: Context): string {
 }
 
 /**
- * At most `limit` requests per client in each window of `windowMs`.
+ * At most `limit` requests per client in each window of `windowMs`. `clientOf` says who counts as one client.
  * shortcut: counts live in this process and start over with it, move them to Postgres when there is a second server.
  */
-export function rateLimit(limit: number, windowMs: number): MiddlewareHandler {
+export function rateLimit<E extends Env>(
+  limit: number,
+  windowMs: number,
+  clientOf: (c: Context<E>) => string = clientAddress,
+): MiddlewareHandler<E> {
   const counts = new Map<string, number>();
   let windowEnds = 0;
   return async (c, next) => {
@@ -36,9 +40,9 @@ export function rateLimit(limit: number, windowMs: number): MiddlewareHandler {
       counts.clear();
       windowEnds = now + windowMs;
     }
-    const address = clientAddress(c);
-    const count = (counts.get(address) ?? 0) + 1;
-    counts.set(address, count);
+    const client = clientOf(c);
+    const count = (counts.get(client) ?? 0) + 1;
+    counts.set(client, count);
     if (count > limit) {
       c.header('Retry-After', String(Math.ceil((windowEnds - now) / 1000)));
       return fail(429, 'Too many attempts. Wait a few minutes and try again.');

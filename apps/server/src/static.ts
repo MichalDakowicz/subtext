@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Hono } from 'hono';
 
-const isServerPath = (path: string) => /^\/(api|mcp)(\/|$)/.test(path);
+// AI clients look in .well-known for a way to sign in. The page as an answer would look like one.
+const isServerPath = (path: string) => /^\/(api|mcp|\.well-known)(\/|$)/.test(path);
 
 /** The built web app. Nothing is served when it was not built, as in local development. */
 export function serveWebApp(app: Hono, distDir: string): void {

@@ -31,6 +31,8 @@ export interface SpaceContent {
 export interface VisibleSpace {
   readonly progress: ProgressCoord[];
   readonly locked: { titleId: string; count: number }[];
+  /** The same, by the episode that shows them. Only for the tools of /mcp, so that nothing is researched twice. */
+  readonly lockedEpisodes: { titleId: string; season: number; episode: number; count: number }[];
   readonly entities: VisibleEntity[];
   readonly facts: VisibleFact[];
   readonly edges: VisibleEdge[];
@@ -38,7 +40,6 @@ export interface VisibleSpace {
   readonly briefings: VisibleBriefing[];
 }
 
-type Rows = Pick<SpaceContent, 'entities' | 'facts' | 'edges' | 'beats' | 'briefings'>;
 type Tag = readonly [titleId: string, season: number, episode: number];
 
 const debutTag = (row: Pick<Entity, 'debutTitleId' | 'debutSeason' | 'debutEpisode'>): Tag => [
@@ -57,16 +58,21 @@ const episodeTag = (row: Pick<TimelineBeat, 'titleId' | 'season' | 'episode'>): 
   row.episode,
 ];
 
+/** The markers of a space, the way `isVisibleAtProgress` takes them. */
+export function markersOf({ titles, progress }: SpaceDetail): ReadonlyMap<string, ProgressCoord> {
+  const mediaTypes = new Map(titles.map((title) => [title.id, title.mediaType]));
+  return new Map(
+    progress.map((marker) => [marker.titleId, { ...marker, mediaType: mediaTypes.get(marker.titleId) }]),
+  );
+}
+
 /**
  * The only way from the rows of a space to anything that leaves the server: routes, MCP and AI prompts.
  * Which rows are visible is decided by `filterSpoilerSafeGraph`. This takes out what the visible rows tell about hidden ones.
  */
 export function gateSpace(content: SpaceContent): VisibleSpace {
   const { titles, progress } = content.space;
-  const mediaTypes = new Map(titles.map((title) => [title.id, title.mediaType]));
-  const progressByTitle = new Map(
-    progress.map((marker) => [marker.titleId, { ...marker, mediaType: mediaTypes.get(marker.titleId) }]),
-  );
+  const progressByTitle = markersOf(content.space);
   const visible = filterSpoilerSafeGraph({ ...content, progressByTitle });
 
   const place = new Map(titles.map((title, index) => [title.id, index]));
@@ -124,18 +130,29 @@ export function gateSpace(content: SpaceContent): VisibleSpace {
       ? debutTag(end)
       : sourceTag(edge);
   };
-  const count = (rows: Rows, titleId: string) =>
-    [
-      ...rows.entities.map(debutTag),
-      ...rows.facts.map(sourceTag),
-      ...rows.edges.map(edgeTag),
-      ...rows.beats.map(episodeTag),
-      ...rows.briefings.map(episodeTag),
-    ].filter(([id]) => id === titleId).length;
+  const isShown = new Set(
+    [visible.entities, visible.facts, visible.edges, visible.beats, visible.briefings].flat().map((row) => row.id),
+  );
+  const tagsOfHidden = <T extends { id: string }>(rows: readonly T[], tagOf: (row: T) => Tag) =>
+    rows.filter((row) => !isShown.has(row.id)).map(tagOf);
+  const hidden = [
+    ...tagsOfHidden(content.entities, debutTag),
+    ...tagsOfHidden(content.facts, sourceTag),
+    ...tagsOfHidden(content.edges, edgeTag),
+    ...tagsOfHidden(content.beats, episodeTag),
+    ...tagsOfHidden(content.briefings, episodeTag),
+  ];
+  const byEpisode = new Map<string, VisibleSpace['lockedEpisodes'][number]>();
+  for (const [titleId, season, episode] of inStoryOrder(hidden, (tag) => tag)) {
+    const key = `${titleId} ${season} ${episode}`;
+    const count = (byEpisode.get(key)?.count ?? 0) + 1;
+    byEpisode.set(key, { titleId, season, episode, count });
+  }
 
   return {
     progress,
-    locked: titles.map(({ id }) => ({ titleId: id, count: count(content, id) - count(visible, id) })),
+    locked: titles.map(({ id }) => ({ titleId: id, count: hidden.filter(([titleId]) => titleId === id).length })),
+    lockedEpisodes: [...byEpisode.values()],
     entities,
     facts,
     edges: inStoryOrder(visible.edges, sourceTag),
