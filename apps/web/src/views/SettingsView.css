@@ -21,6 +21,36 @@
   padding: 0 var(--space-6);
 }
 
+.settings-section + .settings-section {
+  margin-top: var(--space-6);
+}
+
+.settings-tmdb > p {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+}
+
+.settings-tmdb a {
+  color: var(--text-primary);
+}
+
+.settings-load-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.settings-load-error .auth-banner {
+  flex: 1;
+}
+
+/* As high as the row without a key, so nothing jumps. */
+.settings-skeleton {
+  height: 72px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+}
+
 .settings-section h2 {
   margin: 0;
   padding: var(--space-4) 0;
@@ -68,7 +98,11 @@
 }
 
 .settings-credits p {
-  margin: var(--space-2) 0 0;
+  margin: 0;
+}
+
+.settings-credits * + p {
+  margin-top: var(--space-2);
 }
 
 @media (max-width: 767px) {

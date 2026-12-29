@@ -1,0 +1,70 @@
+@import './ui.css';
+
+.key-row {
+  gap: var(--space-3);
+}
+
+.key-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.key-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.key-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-strong);
+}
+
+.key-status--ok::before {
+  background-color: var(--status-confirmed);
+}
+
+.key-status--error::before {
+  background-color: var(--status-error);
+}
+
+.key-row-entry {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.key-row-entry .auth-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-row-entry .btn {
+  height: 40px;
+}
+
+.key-row-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 767px) {
+  .key-row-entry {
+    flex-direction: column;
+  }
+
+  .key-row-entry .auth-input {
+    flex: none;
+  }
+
+  .key-row-entry .btn {
+    height: 44px;
+  }
+}

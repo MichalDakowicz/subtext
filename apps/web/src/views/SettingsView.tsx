@@ -1,16 +1,77 @@
-import { useId, useState, type FormEvent } from 'react';
-import { RegisterRequestSchema } from '@subtext/shared';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { RegisterRequestSchema, type KeyStatus } from '@subtext/shared';
 import { useApi } from '../api/useApi';
 import { Banner } from '../components/Banner';
 import { LogOutIcon } from '../components/Icons';
+import { KeyConfigRow } from '../components/KeyConfigRow';
 import { LibraryRail } from '../components/LibraryRail';
 import { Modal } from '../components/Modal';
 import { SculptedFrame } from '../components/SculptedFrame';
 import { TopBar } from '../components/TopBar';
 import { useAuth } from '../lib/auth-context';
 import { useRouter } from '../lib/router-context';
-import { useAction } from '../lib/useAction';
+import { errorMessage, useAction } from '../lib/useAction';
 import './SettingsView.css';
+
+function TmdbSection() {
+  const api = useApi();
+  const [status, setStatus] = useState<KeyStatus | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      api.listKeys().then(
+        ({ keys }) => {
+          setStatus(keys.find((key) => key.provider === 'tmdb') ?? null);
+          setLoadError(null);
+        },
+        (error: unknown) => setLoadError(errorMessage(error)),
+      ),
+    [api],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <section className="settings-section" aria-labelledby="tmdb-heading">
+      <h2 id="tmdb-heading">TMDB Integration</h2>
+      <div className="settings-row settings-tmdb">
+        <p>
+          Finds titles with their seasons and episodes. Takes the API key or the read access token from the{' '}
+          <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
+            API page of your TMDB account
+          </a>
+          .
+        </p>
+        {loadError ? (
+          <div className="settings-load-error">
+            <Banner message={loadError} />
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setLoadError(null);
+                void load();
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+        {status ? (
+          <KeyConfigRow api={api} label="TMDB key" status={status} onChange={setStatus} />
+        ) : loadError ? null : (
+          <div className="settings-skeleton" role="status" aria-label="Loading keys" />
+        )}
+      </div>
+      <div className="settings-row settings-credits">
+        <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      </div>
+    </section>
+  );
+}
 
 function PasswordForm() {
   const { changePassword } = useAuth();
@@ -149,6 +210,7 @@ export function SettingsView() {
     >
       <div className="settings">
         <h1>Settings</h1>
+        <TmdbSection />
         <section className="settings-section" aria-labelledby="account-heading">
           <h2 id="account-heading">Account &amp; Credits</h2>
 

@@ -6,9 +6,12 @@ import { fail, handleError } from './http.js';
 import { createTokenVerifier, requireAuth, type TokenVerifier } from './middleware/auth.js';
 import { accountRoutes, publicAuthRoutes } from './routes/auth.js';
 import { contentRoutes } from './routes/content.js';
+import { keyRoutes } from './routes/keys.js';
 import { spaceRoutes } from './routes/spaces.js';
+import { tmdbRoutes } from './routes/tmdb.js';
 import { securityHeaders } from './security.js';
 import { announceWrites } from './services/events.js';
+import { createTmdbClient } from './services/tmdb.js';
 import { serveWebApp } from './static.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -46,6 +49,9 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
   app.use('/api/spaces/:id/*', announceWrites);
   app.route('/api/spaces', spaceRoutes(config));
   app.route('/api/spaces', contentRoutes(config));
+  const tmdb = createTmdbClient();
+  app.route('/api/settings/keys', keyRoutes(config, tmdb));
+  app.route('/api/tmdb', tmdbRoutes(config, tmdb));
 
   serveWebApp(app, config.webDistDir);
   return app;

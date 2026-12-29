@@ -66,3 +66,4 @@ export type {
 } from './spoiler-gate.js';
 
 export * from './api.js';
+export * from './settings.js';

@@ -201,13 +201,17 @@ describe('createScopedServiceClient', () => {
     await scoped.select('entities').eq('space_id', ROW_ID);
     await scoped.insert('entities', [{ name: 'A', user_id: OTHER_USER_ID }]);
     await scoped.update('entities', ROW_ID, { name: 'B', user_id: OTHER_USER_ID });
+    await scoped.upsert('entities', { name: 'C', user_id: OTHER_USER_ID }, 'dedup_key');
     await scoped.delete('entities', ROW_ID);
 
-    const [read, insert, update, remove] = calls;
+    const [read, insert, update, upsert, remove] = calls;
     for (const call of [read, update, remove]) {
       expect(call?.query.getAll('user_id'), call?.route).toEqual([`eq.${USER_ID}`]);
     }
     expect(insert?.body).toEqual([{ name: 'A', user_id: USER_ID }]);
+    expect(upsert?.body).toEqual({ name: 'C', user_id: USER_ID });
+    // Without the user in it, the row of somebody else could be the one that is changed.
+    expect(upsert?.query.get('on_conflict')).toBe('user_id,dedup_key');
     expect(update?.body).toEqual({ name: 'B', user_id: USER_ID });
     expect(update?.query.get('id')).toBe(`eq.${ROW_ID}`);
     expect(remove?.query.get('id')).toBe(`eq.${ROW_ID}`);

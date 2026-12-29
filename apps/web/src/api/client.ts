@@ -2,17 +2,26 @@ import {
   AddTitleResponseSchema,
   ApiErrorSchema,
   DeletedResponseSchema,
+  KeyResponseSchema,
+  ListKeysResponseSchema,
   ListSpacesResponseSchema,
   SpaceResponseSchema,
+  TestKeyResponseSchema,
   TitleResponseSchema,
+  TmdbSearchResponseSchema,
+  TmdbTitleResponseSchema,
   type CreateSpaceRequest,
+  type MediaType,
   type NewTitle,
+  type ProviderId,
+  type SaveKeyRequest,
   type UpdateSpaceRequest,
   type UpdateTitleRequest,
 } from '@subtext/shared';
 import { UNREACHABLE } from '../lib/auth-config';
 
 const TIMEOUT_MS = 20_000;
+const KEYS = '/api/settings/keys';
 
 export class ApiRequestError extends Error {
   constructor(
@@ -86,6 +95,14 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
       call(TitleResponseSchema, 'PATCH', title(spaceId, titleId), body),
     deleteTitle: (spaceId: string, titleId: string) =>
       call(DeletedResponseSchema, 'DELETE', title(spaceId, titleId)),
+    listKeys: () => call(ListKeysResponseSchema, 'GET', KEYS),
+    saveKey: (provider: ProviderId, body: SaveKeyRequest) => call(KeyResponseSchema, 'PUT', `${KEYS}/${provider}`, body),
+    deleteKey: (provider: ProviderId) => call(DeletedResponseSchema, 'DELETE', `${KEYS}/${provider}`),
+    testKey: (provider: ProviderId) => call(TestKeyResponseSchema, 'POST', `${KEYS}/${provider}/test`),
+    searchTmdb: (query: string) =>
+      call(TmdbSearchResponseSchema, 'GET', `/api/tmdb/search?query=${encodeURIComponent(query)}`),
+    getTmdbTitle: (mediaType: MediaType, tmdbId: number) =>
+      call(TmdbTitleResponseSchema, 'GET', `/api/tmdb/titles/${mediaType}/${tmdbId}`),
     deleteAccount: () => call(DeletedResponseSchema, 'DELETE', '/api/auth/account', { confirmation: 'DELETE' }),
   };
 }

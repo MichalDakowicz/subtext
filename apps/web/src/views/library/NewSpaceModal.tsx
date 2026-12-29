@@ -5,16 +5,18 @@ import { Banner } from '../../components/Banner';
 import { PlusIcon } from '../../components/Icons';
 import { Modal } from '../../components/Modal';
 import { useAction } from '../../lib/useAction';
-import { TitleFields } from './TitleFields';
+import { TitleEntry, TitleSearchNote } from './TitleEntry';
+import type { TitleSearch } from './title-search';
 import { draftFrom, parseDraft } from './titles';
 
 export interface NewSpaceModalProps {
   api: Api;
+  search: TitleSearch;
   onClose: () => void;
   onCreated: (spaceId: string) => void;
 }
 
-export function NewSpaceModal({ api, onClose, onCreated }: NewSpaceModalProps) {
+export function NewSpaceModal({ api, search, onClose, onCreated }: NewSpaceModalProps) {
   const nameId = useId();
   const [name, setName] = useState('');
   const nextKey = useRef(1);
@@ -78,9 +80,13 @@ export function NewSpaceModal({ api, onClose, onCreated }: NewSpaceModalProps) {
                 </button>
               ) : null}
             </div>
-            <TitleFields
+            <TitleEntry
+              api={api}
+              search={search}
               draft={draft}
-              onChange={(next) => setDrafts(drafts.map((item) => (item.key === key ? { key, draft: next } : item)))}
+              onChange={(next) =>
+                setDrafts((current) => current.map((item) => (item.key === key ? { key, draft: next } : item)))
+              }
             />
           </section>
         ))}
@@ -93,6 +99,8 @@ export function NewSpaceModal({ api, onClose, onCreated }: NewSpaceModalProps) {
           <PlusIcon size={14} />
           Add another title
         </button>
+
+        <TitleSearchNote search={search} />
 
         {error ? <Banner message={error} /> : null}
 

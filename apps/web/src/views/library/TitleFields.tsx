@@ -31,7 +31,7 @@ export function TitleFields({ draft, onChange, previous, autoFocus }: TitleField
         />
       </div>
 
-      {previous ? null : (
+      {previous || draft.tmdb ? null : (
         <fieldset className="type-choice">
           <legend className="auth-label">Type</legend>
           {(['movie', 'tv'] as const).map((type) => (

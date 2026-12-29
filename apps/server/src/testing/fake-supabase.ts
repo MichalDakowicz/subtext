@@ -13,6 +13,7 @@ export function testConfig(env: Record<string, string> = {}): ServerConfig {
     SUPABASE_PUBLIC_URL: 'https://public.supabase.test',
     SUPABASE_ANON_KEY: 'anon-key',
     SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+    VAULT_MASTER_KEY: 'ab'.repeat(32),
     INVITE_CODE: 'let-me-in-please',
     WEB_DIST_DIR: '/does-not-exist',
     ...env,

@@ -1,4 +1,11 @@
-import { NewTitleSchema, type MediaType, type NewTitle, type ProgressCoord, type SpaceTitle } from '@subtext/shared';
+import {
+  NewTitleSchema,
+  type MediaType,
+  type NewTitle,
+  type ProgressCoord,
+  type SpaceTitle,
+  type TmdbTitle,
+} from '@subtext/shared';
 
 /** One input per season, so the form stops somewhere. A longer series made elsewhere keeps its length. */
 export const MAX_SEASON_FIELDS = 100;
@@ -10,6 +17,8 @@ export interface TitleDraft {
   /** Index 0 is season 1. */
   episodes: string[];
   wikipediaSlug: string;
+  /** Where a new title was filled in from. Its type is fixed then. */
+  tmdb: TmdbTitle | null;
 }
 
 export function draftFrom(title?: SpaceTitle): TitleDraft {
@@ -21,12 +30,24 @@ export function draftFrom(title?: SpaceTitle): TitleDraft {
       String(title?.episodeCounts[String(i + 1)] ?? ''),
     ),
     wikipediaSlug: title?.wikipediaSlug ?? '',
+    tmdb: null,
+  };
+}
+
+export function draftFromTmdb(tmdb: TmdbTitle): TitleDraft {
+  return {
+    ...draftFrom(),
+    title: tmdb.title,
+    mediaType: tmdb.mediaType,
+    seasons: tmdb.totalSeasons ? String(tmdb.totalSeasons) : '',
+    episodes: Array.from({ length: tmdb.totalSeasons }, (_, i) => String(tmdb.episodeCounts[String(i + 1)] ?? '')),
+    tmdb,
   };
 }
 
 export const seasonCount = (draft: TitleDraft, previous?: SpaceTitle) => {
   const count = Number(draft.seasons);
-  const max = Math.max(MAX_SEASON_FIELDS, previous?.totalSeasons ?? 0);
+  const max = Math.max(MAX_SEASON_FIELDS, previous?.totalSeasons ?? 0, draft.tmdb?.totalSeasons ?? 0);
   return Number.isInteger(count) && count >= 0 && count <= max ? count : null;
 };
 
@@ -36,6 +57,7 @@ export function parseDraft(draft: TitleDraft, previous?: SpaceTitle): { value: N
     title: draft.title,
     mediaType: draft.mediaType,
     wikipediaSlug: draft.wikipediaSlug.trim() || null,
+    ...(draft.tmdb ? { tmdbId: draft.tmdb.tmdbId, releaseYear: draft.tmdb.releaseYear } : {}),
   };
   if (draft.mediaType === 'tv') {
     const seasons = seasonCount(draft, previous);

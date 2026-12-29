@@ -12,12 +12,14 @@ import { ManageTitlesModal } from './ManageTitlesModal';
 import { NewSpaceModal } from './NewSpaceModal';
 import { SpaceCard, type SpaceAction } from './SpaceCard';
 import { DeleteSpaceModal, RenameSpaceModal } from './SpaceDialogs';
+import { useTitleSearch } from './title-search';
 import './library.css';
 
 type Dialog = { kind: 'new' } | { kind: SpaceAction; spaceId: string } | null;
 
 export function LibraryView() {
   const api = useApi();
+  const titleSearch = useTitleSearch(api);
   const { navigate } = useRouter();
   const [spaces, setSpaces] = useState<SpaceSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -147,6 +149,7 @@ export function LibraryView() {
       {dialog?.kind === 'new' ? (
         <NewSpaceModal
           api={api}
+          search={titleSearch}
           onClose={close}
           onCreated={(id) => navigate(`/spaces/${encodeURIComponent(id)}`)}
         />
@@ -154,6 +157,7 @@ export function LibraryView() {
       {selected && dialog?.kind === 'titles' ? (
         <ManageTitlesModal
           api={api}
+          search={titleSearch}
           space={selected}
           onChange={(next) => update(next.id, () => next)}
           onClose={() => {
