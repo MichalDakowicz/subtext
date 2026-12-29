@@ -53,6 +53,21 @@ export function otherEnd(edge: Edge, id: string): string {
   return edge.fromEntityId === id ? edge.toEntityId : edge.fromEntityId;
 }
 
+/**
+ * How an edge reads from one of its ends: `label → other` when this end does it, `other → label`
+ * when it is done to it. `sentence` is the full form for screen readers.
+ */
+export function describeEdge(edge: Edge, selfId: string, names: ReadonlyMap<string, string>) {
+  const outgoing = edge.fromEntityId === selfId;
+  const other = names.get(otherEnd(edge, selfId)) ?? '';
+  return {
+    outgoing,
+    other,
+    text: outgoing ? `${edge.label} → ${other}` : `${other} → ${edge.label}`,
+    sentence: `${names.get(edge.fromEntityId)} ${edge.label} ${names.get(edge.toEntityId)}`,
+  };
+}
+
 export function relationsOf(relations: readonly Relation[], id: string): Relation[] {
   return relations.filter(({ edge }) => edge.fromEntityId === id || edge.toEntityId === id);
 }

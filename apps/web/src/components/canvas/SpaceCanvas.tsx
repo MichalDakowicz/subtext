@@ -26,14 +26,12 @@ export interface SpaceCanvasProps {
   facts: readonly EntityFact[];
   edges: readonly Edge[];
   titleOrder?: TitleOrder;
-  /** Shown in the canvas hint, e.g. `S01 E04`. */
-  progressLabel: string;
   onMove?: (id: string, position: Point) => void;
   onWhy: (id: string) => void;
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, progressLabel, onMove, onWhy }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
   const root = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -113,9 +111,6 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, progressLabel,
           onMove={onMove}
           focusRequest={focusRequest}
         />
-        <p className="canvas-hint">
-          Hover a card to trace edges. Click to inspect on the right · Spoiler-filtered to {progressLabel}.
-        </p>
         {drawer}
       </div>
     );

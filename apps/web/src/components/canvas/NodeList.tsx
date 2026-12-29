@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Entity, EntityFact } from '@subtext/shared';
-import { canvasEntities, isInterpretation, LANES, otherEnd, relationsOf, type CanvasLane, type Relation } from './graph';
+import { canvasEntities, describeEdge, isInterpretation, LANES, relationsOf, type CanvasLane, type Relation } from './graph';
 import { NodeSummary } from './NodeSummary';
 import './canvas.css';
 
@@ -48,11 +48,15 @@ export function NodeList({ entities, facts, relations, selectedId, onSelect }: N
                 >
                   <NodeSummary entity={entity} interpretation={interpretation} />
                   <span className="canvas-chips">
-                    {relationsOf(relations, entity.id).map(({ edge }) => (
-                      <span key={edge.id}>
-                        {edge.label} · {names.get(otherEnd(edge, entity.id))}
-                      </span>
-                    ))}
+                    {relationsOf(relations, entity.id).map(({ edge }) => {
+                      const { text, sentence } = describeEdge(edge, entity.id, names);
+                      return (
+                        <span key={edge.id}>
+                          <span aria-hidden="true">{text}</span>
+                          <span className="sr-only">{sentence}. </span>
+                        </span>
+                      );
+                    })}
                   </span>
                 </button>
               );

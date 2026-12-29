@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlow, useReactFlow, ViewportPortal } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import type { Edge, Entity, EntityFact } from '@subtext/shared';
+import { CanvasHint } from './CanvasHint';
 import { GraphEdge, type RoutedEdge } from './GraphEdge';
 import { GraphNodeCard, type CardNode } from './GraphNodeCard';
 import { canvasEntities, isInterpretation, LANES, otherEnd, pairRelations, type TitleOrder } from './graph';
@@ -200,6 +201,7 @@ export function GraphCanvas({
           ))}
         </ViewportPortal>
       </ReactFlow>
+      {selectedId === null && hoveredId === null ? <CanvasHint cards={positions} /> : null}
     </div>
   );
 }

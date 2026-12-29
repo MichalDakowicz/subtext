@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { pairRelations } from './graph';
+import { describeEdge, pairRelations } from './graph';
 import { layoutGraph, NODE_HEIGHT, NODE_WIDTH, overlaps, type Point } from './layout';
 import { routeEdge, separateLabels } from './routing';
 import { LARGE_SAMPLE, sampleEdge, sampleEntity } from './sample';
+import { openingViewport } from './viewport';
 
 const people = ['a', 'b'].map((id) => sampleEntity(id, 'character', id));
 
@@ -31,6 +32,26 @@ describe('pairRelations', () => {
 
   it('drops an edge whose other end is not on the canvas', () => {
     expect(pairRelations(people, [sampleEdge('e', 'a', 'gone', 'knows')])).toEqual([]);
+  });
+});
+
+describe('describeEdge', () => {
+  it('reads the same direction from both ends', () => {
+    const edge = sampleEdge('e', 'a', 'b', 'watches');
+    const names = new Map([['a', 'Ines'], ['b', 'Sable']]);
+    expect(describeEdge(edge, 'a', names).text).toBe('watches → Sable');
+    expect(describeEdge(edge, 'b', names).text).toBe('Ines → watches');
+    expect(describeEdge(edge, 'b', names).sentence).toBe('Ines watches Sable');
+  });
+});
+
+describe('openingViewport', () => {
+  it('stays readable and starts at the left and top when the graph does not fit', () => {
+    const view = openingViewport(900, 500, [{ x: 0, y: 0 }, { x: 1008, y: 2000 }]);
+    expect(view.zoom).toBe(0.9);
+    expect(view.x).toBeGreaterThan(0);
+    expect(view.x).toBeLessThan(150);
+    expect(view.y).toBeLessThan(100);
   });
 });
 

@@ -34,7 +34,18 @@ export default function DevCanvasPage() {
   return (
     <ReactFlowProvider>
       <SculptedFrame
-        topBar={<TopBar brandHref="/dev/canvas" right={<ZoomControls />} />}
+        topBar={
+          <TopBar
+            brandHref="/dev/canvas"
+            center={
+              <span className="canvas-progress">
+                <span className="canvas-dot" aria-hidden="true" />
+                Watched through <span className="mono">S01 E04</span>
+              </span>
+            }
+            right={<ZoomControls />}
+          />
+        }
         subHeader={<ViewTabs items={TABS} activeId="graph" onSelect={() => {}} />}
         leftRail={<IconRail items={RAIL} />}
         bottomDock={<AskDock disabled />}
@@ -42,7 +53,6 @@ export default function DevCanvasPage() {
       >
         <SpaceCanvas
           {...sample}
-          progressLabel="S01 E04"
           onWhy={() => {}}
           onMove={(id, { x, y }) =>
             setSample((current) => ({

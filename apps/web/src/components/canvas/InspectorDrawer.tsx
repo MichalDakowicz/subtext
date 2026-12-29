@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Edge, Entity, EntityFact, EntityKind } from '@subtext/shared';
 import { CloseIcon } from '../Icons';
-import { episodeTag, isInterpretation, otherEnd, relationsOf, type Relation } from './graph';
+import { describeEdge, episodeTag, isInterpretation, otherEnd, relationsOf, type Relation } from './graph';
 import { Confidence } from './NodeSummary';
 import { Portrait } from './Portrait';
 import './canvas.css';
@@ -63,7 +63,8 @@ export function InspectorDrawer({
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scroller.current?.scrollTo(0, 0);
-    if (takeFocus) title.current?.focus();
+    // No scrolling: the phone sheet is still sliding in, and the browser would shift the frame to chase it.
+    if (takeFocus) title.current?.focus({ preventScroll: true });
   }, [entity.id, takeFocus]);
 
   const own = facts.filter((fact) => fact.entityId === entity.id).sort(byEpisode);
@@ -71,6 +72,7 @@ export function InspectorDrawer({
   const onScreen = own.filter((fact) => fact.layer === 'on_screen');
   const subtext = own.filter((fact) => fact.layer === 'subtext');
   const connections = relationsOf(relations, entity.id);
+  const names = new Map(entities.map((item) => [item.id, item.name]));
 
   return (
     <aside className="canvas-inspector" aria-label={`Details: ${entity.name}`}>
@@ -91,14 +93,16 @@ export function InspectorDrawer({
           {entity.subtitle ? <p className="canvas-inspector-sub">{entity.subtitle}</p> : null}
         </div>
 
-        {entity.kind === 'character' ? (
+        {entity.actorName || entity.actorProfilePath || cues.length > 0 ? (
           <div className="canvas-actor">
             <Portrait entity={entity} large />
             <div className="canvas-actor-text">
-              <div className="canvas-head">
-                <strong>{entity.actorName ?? entity.name}</strong>
-                {entity.actorProfilePath ? <span className="canvas-cite mono">TMDB</span> : null}
-              </div>
+              {entity.actorName || entity.actorProfilePath ? (
+                <div className="canvas-head">
+                  <strong>{entity.actorName}</strong>
+                  {entity.actorProfilePath ? <span className="canvas-cite mono">TMDB</span> : null}
+                </div>
+              ) : null}
               {cues.map((fact) => (
                 <p key={fact.id}>{fact.content}</p>
               ))}
@@ -135,18 +139,20 @@ export function InspectorDrawer({
             </div>
             <ul className="canvas-connections">
               {connections.map(({ edge, history }) => {
-                const id = otherEnd(edge, entity.id);
+                const { outgoing, other, sentence } = describeEdge(edge, entity.id, names);
                 return (
                   <li key={edge.id}>
-                    <button type="button" onClick={() => onSelect(id)}>
-                      <span>{entities.find((item) => item.id === id)?.name}</span>
-                      <span className="canvas-relation">{edge.label}</span>
+                    <button type="button" aria-label={sentence} onClick={() => onSelect(otherEnd(edge, entity.id))}>
+                      {outgoing ? <span className="canvas-relation">{edge.label} →</span> : null}
+                      <span>{other}</span>
+                      {outgoing ? null : <span className="canvas-relation">→ {edge.label}</span>}
                     </button>
                     {history.length > 0 ? (
                       <ul className="canvas-history" aria-label="Earlier">
                         {history.map((older) => (
                           <li key={older.id}>
-                            <span>Earlier: {older.label}</span>
+                            <span aria-hidden="true">Earlier: {describeEdge(older, entity.id, names).text}</span>
+                            <span className="sr-only">Earlier: {describeEdge(older, entity.id, names).sentence}</span>
                             <span className="mono">{tag(older)}</span>
                           </li>
                         ))}
