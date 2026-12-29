@@ -14,6 +14,7 @@ import {
 } from './graph';
 import { Confidence } from './NodeSummary';
 import { Portrait } from './Portrait';
+import type { EditTarget } from './edit-target';
 import './canvas.css';
 
 const KIND_LABELS: Record<EntityKind, string> = {
@@ -36,6 +37,8 @@ export interface InspectorDrawerProps {
   onFocus: (id: string) => void;
   /** Without it there is no "Why does this matter?": it comes with Ask. */
   onWhy?: (id: string) => void;
+  /** Without it nothing can be changed. */
+  onEdit?: (target: EditTarget) => void;
   /** Move keyboard focus into the drawer when it opens or changes entity. */
   takeFocus?: boolean;
 }
@@ -45,18 +48,40 @@ function useSourceTag() {
   return (item: CanvasEdge | CanvasFact) => tag(item.sourceTitleId, item.sourceSeason, item.sourceEpisode);
 }
 
+function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="canvas-edit" aria-label={label} onClick={onClick}>
+      Edit
+    </button>
+  );
+}
+
 function byEpisode(a: CanvasFact, b: CanvasFact): number {
   return a.sourceSeason - b.sourceSeason || a.sourceEpisode - b.sourceEpisode;
 }
 
-function FactText({ fact, children }: { fact: CanvasFact; children?: ReactNode }) {
+interface FactTextProps {
+  fact: CanvasFact;
+  onEdit?: (target: EditTarget) => void;
+  children?: ReactNode;
+}
+
+function FactText({ fact, onEdit, children }: FactTextProps) {
   const tag = useSourceTag();
   return (
     <div className={`canvas-fact${fact.confidence === 'interpretation' ? ' canvas-fact--interpretation' : ''}`}>
       <p>{fact.content}</p>
-      <span className="canvas-cite mono">
-        {tag(fact)}
-        {fact.sourceTimestamp ? ` · ${fact.sourceTimestamp}` : ''}
+      <span className="canvas-cite-row">
+        <span className="canvas-cite mono">
+          {tag(fact)}
+          {fact.sourceTimestamp ? ` · ${fact.sourceTimestamp}` : ''}
+        </span>
+        {onEdit ? (
+          <EditButton
+            label={`Edit fact: ${fact.content}`}
+            onClick={() => onEdit({ type: 'fact', entityId: fact.entityId, record: fact })}
+          />
+        ) : null}
       </span>
       {children}
     </div>
@@ -72,6 +97,7 @@ export function InspectorDrawer({
   onClose,
   onFocus,
   onWhy,
+  onEdit,
   takeFocus = false,
 }: InspectorDrawerProps) {
   const title = useRef<HTMLHeadingElement>(null);
@@ -120,7 +146,15 @@ export function InspectorDrawer({
                 </div>
               ) : null}
               {cues.map((fact) => (
-                <p key={fact.id}>{fact.content}</p>
+                <div key={fact.id}>
+                  <p>{fact.content}</p>
+                  {onEdit ? (
+                    <EditButton
+                      label={`Edit visual cue: ${fact.content}`}
+                      onClick={() => onEdit({ type: 'fact', entityId: entity.id, record: fact })}
+                    />
+                  ) : null}
+                </div>
               ))}
             </div>
           </div>
@@ -130,7 +164,7 @@ export function InspectorDrawer({
           <section className="canvas-section">
             <h3>On screen</h3>
             {onScreen.map((fact) => (
-              <FactText key={fact.id} fact={fact} />
+              <FactText key={fact.id} fact={fact} onEdit={onEdit} />
             ))}
           </section>
         ) : null}
@@ -139,12 +173,18 @@ export function InspectorDrawer({
           <section className="canvas-section canvas-section--subtext">
             <h3>Subtext</h3>
             {subtext.map((fact) => (
-              <FactText key={fact.id} fact={fact}>
+              <FactText key={fact.id} fact={fact} onEdit={onEdit}>
                 {fact.sourceLabel ? <span className="canvas-cite">{fact.sourceLabel}</span> : null}
                 {fact.confidence === 'interpretation' ? <Confidence interpretation /> : null}
               </FactText>
             ))}
           </section>
+        ) : null}
+
+        {onEdit ? (
+          <button type="button" className="canvas-btn canvas-add" onClick={() => onEdit({ type: 'fact', entityId: entity.id })}>
+            Add fact
+          </button>
         ) : null}
 
         {connections.length > 0 ? (
@@ -158,11 +198,16 @@ export function InspectorDrawer({
                 const { outgoing, other, sentence } = describeEdge(edge, entity.id, names);
                 return (
                   <li key={edge.id}>
-                    <button type="button" aria-label={sentence} onClick={() => onSelect(otherEnd(edge, entity.id))}>
-                      {outgoing ? <span className="canvas-relation">{edge.label} →</span> : null}
-                      <span>{other}</span>
-                      {outgoing ? null : <span className="canvas-relation">→ {edge.label}</span>}
-                    </button>
+                    <div className="canvas-connection">
+                      <button type="button" aria-label={sentence} onClick={() => onSelect(otherEnd(edge, entity.id))}>
+                        {outgoing ? <span className="canvas-relation">{edge.label} →</span> : null}
+                        <span>{other}</span>
+                        {outgoing ? null : <span className="canvas-relation">→ {edge.label}</span>}
+                      </button>
+                      {onEdit ? (
+                        <EditButton label={`Edit connection: ${sentence}`} onClick={() => onEdit({ type: 'edge', record: edge })} />
+                      ) : null}
+                    </div>
                     {history.length > 0 ? (
                       <ul className="canvas-history" aria-label="Earlier">
                         {history.map((older) => (
@@ -170,6 +215,12 @@ export function InspectorDrawer({
                             <span aria-hidden="true">Earlier: {describeEdge(older, entity.id, names).text}</span>
                             <span className="sr-only">Earlier: {describeEdge(older, entity.id, names).sentence}</span>
                             <span className="mono">{tag(older)}</span>
+                            {onEdit ? (
+                              <EditButton
+                                label={`Edit earlier connection: ${describeEdge(older, entity.id, names).sentence}`}
+                                onClick={() => onEdit({ type: 'edge', record: older })}
+                              />
+                            ) : null}
                           </li>
                         ))}
                       </ul>
@@ -180,8 +231,19 @@ export function InspectorDrawer({
             </ul>
           </section>
         ) : null}
+
+        {onEdit ? (
+          <button type="button" className="canvas-btn canvas-add" onClick={() => onEdit({ type: 'edge', from: entity.id })}>
+            Connect
+          </button>
+        ) : null}
       </div>
       <div className="canvas-actions">
+        {onEdit ? (
+          <button type="button" className="canvas-btn" onClick={() => onEdit({ type: 'note', record: entity })}>
+            Edit note
+          </button>
+        ) : null}
         <button type="button" className="canvas-btn" onClick={() => onFocus(entity.id)}>
           Focus on canvas
         </button>

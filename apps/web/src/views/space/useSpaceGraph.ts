@@ -60,6 +60,9 @@ export function useSpaceGraph(spaceId: string) {
   const writes = useRef(0);
   const queue = useRef(Promise.resolve());
   const version = useRef<string | null>(null);
+  /** The request of the load on its way, and the last version heard of while it was. */
+  const loading = useRef(0);
+  const heard = useRef<string | null>(null);
   const wanted = useRef(new Set<Extra>());
   const fetching = useRef(new Set<Extra>());
   /** Positions on their way to the server, and where those nodes were before. */
@@ -81,24 +84,33 @@ export function useSpaceGraph(spaceId: string) {
   );
 
   const load = useCallback(async () => {
-    const mine = ++request.current;
-    try {
-      // First the version: a change that comes in between makes the next event differ, and is loaded then.
-      const { updatedAt } = await api.getVersion(spaceId);
-      const [{ space }, graph, extras] = await Promise.all([
-        api.getSpace(spaceId),
-        api.getGraph(spaceId),
-        fetchExtras([...wanted.current]),
-      ]);
-      if (mine !== request.current || writes.current > 0) return;
-      version.current = updatedAt;
-      setData({ space, graph: placed(graph, unsaved.current), ...extras });
-      setChoices({});
-      setStale(false);
-      setError(null);
-    } catch (cause) {
-      if (mine !== request.current || writes.current > 0) return;
-      setError({ message: errorMessage(cause), gone: gone(cause) });
+    // Again when another version was heard of meanwhile. Usually it is this tab's own save, which the load covers.
+    for (;;) {
+      const mine = ++request.current;
+      loading.current = mine;
+      heard.current = null;
+      try {
+        // First the version: a change that comes in between makes the next event differ, and is loaded then.
+        const { updatedAt } = await api.getVersion(spaceId);
+        const [{ space }, graph, extras] = await Promise.all([
+          api.getSpace(spaceId),
+          api.getGraph(spaceId),
+          fetchExtras([...wanted.current]),
+        ]);
+        if (mine !== request.current || writes.current > 0) return;
+        loading.current = 0;
+        version.current = updatedAt;
+        setData({ space, graph: placed(graph, unsaved.current), ...extras });
+        setChoices({});
+        setStale(false);
+        setError(null);
+        if (heard.current === null || heard.current === updatedAt) return;
+      } catch (cause) {
+        if (mine !== request.current || writes.current > 0) return;
+        loading.current = 0;
+        setError({ message: errorMessage(cause), gone: gone(cause) });
+        return;
+      }
     }
   }, [api, spaceId, fetchExtras]);
 
@@ -121,7 +133,9 @@ export function useSpaceGraph(spaceId: string) {
         ),
       onVersion: (updatedAt) => {
         // While this tab is saving, its own load after the save covers the event.
-        if (writes.current === 0 && updatedAt !== version.current) void load();
+        if (writes.current > 0) return;
+        if (loading.current === request.current) heard.current = updatedAt;
+        else if (updatedAt !== version.current) void load();
       },
     });
   }, [api, spaceId, load, ready]);
@@ -228,6 +242,11 @@ export function useSpaceGraph(spaceId: string) {
       });
   }
 
+  /** A manual edit, in turn with the other writes. A failure is the caller's to show. */
+  function edit<T>(send: () => Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => write(() => send().then(resolve, reject)));
+  }
+
   function setProgress(titleId: string, marker: SetProgressRequest) {
     setChoices((current) => ({ ...current, [titleId]: marker }));
     setStale(true);
@@ -251,5 +270,5 @@ export function useSpaceGraph(spaceId: string) {
     void load();
   }
 
-  return { api, data, error, saveError, choices, stale, need, retry, move, resetLayout, setProgress, setMode, titlesChanged };
+  return { api, data, error, saveError, choices, stale, need, retry, move, resetLayout, setProgress, setMode, titlesChanged, edit };
 }

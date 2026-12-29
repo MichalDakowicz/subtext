@@ -1,0 +1,69 @@
+.edit-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+}
+
+.edit-textarea {
+  height: auto;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+@media (max-width: 767px) {
+  .edit-textarea {
+    height: auto;
+  }
+}
+
+.edit-optional {
+  font-weight: var(--font-regular);
+  color: var(--text-muted);
+}
+
+.edit-hint {
+  font-size: var(--text-sm);
+}
+
+.edit-ahead {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.edit-ask p {
+  margin: 0 0 var(--space-3);
+}
+
+.edit-delete {
+  margin-right: auto;
+}
+
+.edit-linked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  max-height: 160px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.edit-linked label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+@media (max-width: 767px) {
+  .edit-linked label {
+    min-height: 44px;
+  }
+}

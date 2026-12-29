@@ -20,9 +20,11 @@ export interface TimelineViewProps {
   only: string;
   onOnly: (titleId: string) => void;
   onOpen: (entityId: string) => void;
+  /** Without a beat: a new one. */
+  onEdit: (beat?: VisibleBeat) => void;
 }
 
-export function TimelineView({ data, titles, markerOf, at, order, onOrder, only, onOnly, onOpen }: TimelineViewProps) {
+export function TimelineView({ data, titles, markerOf, at, order, onOrder, only, onOnly, onOpen, onEdit }: TimelineViewProps) {
   const tag = useEpisodeTag();
   const [marked, setMarked] = useState<string | null>(null);
   const several = titles.length > 1;
@@ -96,6 +98,9 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
             ))}
           </select>
         ) : null}
+        <button type="button" className="btn" onClick={() => onEdit()}>
+          Add beat
+        </button>
       </header>
 
       {groups.length === 0 ? <p className="read-empty">No timeline beats yet at {at}.</p> : null}
@@ -149,6 +154,9 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
                     <Confidence interpretation={beat.confidence === 'interpretation'} />
                     <Source url={beat.sourceUrl} label={null} />
                     {node ? <OpenInGraph name={beat.title} onOpen={() => onOpen(node)} /> : null}
+                    <button type="button" className="read-link" aria-label={`Edit ${beat.title}`} onClick={() => onEdit(beat)}>
+                      Edit
+                    </button>
                   </div>
                 </article>
               );

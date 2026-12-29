@@ -190,3 +190,52 @@
     padding-bottom: var(--space-1);
   }
 }
+
+/* The bottom dock holds the canvas tools only, until Ask works. */
+.sculpted-bottom-dock-wrap:has(.space-tools) {
+  width: max-content;
+  max-width: 100%;
+}
+
+.space-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.space-labels--on,
+.space-labels--on:hover:not(:disabled) {
+  background-color: var(--surface-3);
+  border-color: var(--border-selected);
+}
+
+@media (max-width: 767px) {
+  .sculpted-bottom-dock-wrap:has(.space-tools) {
+    width: 100%;
+  }
+
+  .space-tools {
+    flex-wrap: nowrap;
+  }
+
+  .space-tools .view-tabs {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .space-tools .view-tab {
+    flex: 1 1 auto;
+    height: 40px;
+    padding: 0 var(--space-1);
+  }
+
+  .space-add {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    flex-shrink: 0;
+  }
+}
