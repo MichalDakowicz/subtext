@@ -106,6 +106,9 @@ Side-by-side book-vs-screen tables and events pinned onto real or fictional maps
 - 2026-12-28: Visual design locked on `design/monochrome-canvas.html` — monochrome matte `#1B1B1E` continuous 4-sided sculpted control frame merging into the left icon rail and bottom Ask dock with concave fillets, enclosing the recessed `#0B0B0C` dot-grid canvas, zero glassmorphism.
 - 2026-12-28: **v1 plan approved** — build MCP before BYOK AI API in M3; authorized provisioning self-hosted Supabase (`subtext-api.dakowicz.xyz`), compose CD (`subtext.dakowicz.xyz`), and merging M1–M4 PRs automatically on green CI.
 
+- 2026-12-29: additive changes to the live Subtext database may be applied without asking until v1 is done: backup right before, reviewed, with written steps back. Anything that deletes or rewrites saved data still needs a yes.
+- 2026-12-29: account and library accepted as they are.
+
 ## Decided by me
 - React 19 + Vite 8 + TypeScript 7 strict + Hono 5 single-container Node backend in an npm monorepo + dedicated self-hosted Supabase (`subtext`): matches user defaults, avoids Edge Function timeouts during async deep research and Streamable HTTP MCP, and fits compose CD cleanly; expensive to change later.
 - Split `entities` (identity + debut) from `entity_facts` (episode-tagged `on_screen`, `subtext`, `visual_cue` entries) with `dedup_key` and `is_manual`: guarantees rewind safety, multi-title shared characters, and non-destructive incremental research; expensive to change later.
@@ -113,6 +116,8 @@ Side-by-side book-vs-screen tables and events pinned onto real or fictional maps
 - Server-side AES-256-GCM encryption for stored BYOK AI keys and TMDB key using `VAULT_MASTER_KEY` in `secrets.env`: keeps keys out of client bundles and git while supporting mobile/browser use anywhere; moderate to change.
 - Stateless Streamable HTTP MCP with per-user Bearer PATs in v1 plus SSE `/events` for live UI updates: works with Claude web, desktop and mobile (fixed header, checked in Anthropic's docs 2026-12-29), Claude Code, Codex CLI, and Gemini CLI; moderate to change.
 - Multi-provider BYOK adapter using Zod compiled to OpenAI-strict JSON Schema plus a 2-step `web search -> JSON extraction` fallback and curated + custom model IDs: handles Anthropic citation stripping and Gemini 2.5 search+schema limits cleanly; cheap to change.
+- Supabase Auth's audit log in the database is off: it kept the email address of deleted accounts; cheap to change.
+- Nothing that came from TMDB goes to an AI: MCP and API research do not see actors, portraits or characters that only the cast sync created. When an AI or the user writes a character of the same name, it takes over that card instead of making a second one; cheap to change.
 - Interface in English: matches user's prompt language; cheap to change early.
 
 ## Later
