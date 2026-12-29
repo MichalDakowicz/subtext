@@ -260,6 +260,11 @@
     order: 3;
   }
 
+  /* The nav sits in a centring flex row and would otherwise shrink the tabs onto each other. */
+  nav:has(> .view-tabs) {
+    width: 100%;
+  }
+
   .view-tabs {
     width: 100%;
     display: grid;

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { NOT_STARTED_COORD } from '@subtext/shared';
 import { AskDock } from './components/AskDock';
 import { IconRail, type IconRailItem } from './components/IconRail';
@@ -27,6 +27,9 @@ const SPACE_VIEW_TABS: readonly ViewTabItem[] = [
   { id: 'cast', label: 'Cast' },
   { id: 'subtext', label: 'Subtext' },
 ];
+
+// The canvas on sample data. The import sits behind DEV so production builds drop it.
+const DevCanvasPage = import.meta.env.DEV ? lazy(() => import('./components/canvas/DevCanvasPage')) : null;
 
 function AuthenticatedWorkspace() {
   const { user, signOut } = useAuth();
@@ -218,6 +221,14 @@ function AppRoutes() {
 }
 
 export function App() {
+  if (DevCanvasPage && window.location.pathname === '/dev/canvas') {
+    return (
+      <Suspense fallback={null}>
+        <DevCanvasPage />
+      </Suspense>
+    );
+  }
+
   return (
     <RouterProvider>
       <AuthProvider>
