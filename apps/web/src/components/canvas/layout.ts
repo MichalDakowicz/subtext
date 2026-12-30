@@ -157,6 +157,25 @@ class Town {
     }
   }
 
+  /** Cards that stood without a link and have one now leave their place, to get one where they belong. */
+  release(ties: readonly Tie[]): string[] {
+    const linked = new Set(ties.flatMap(({ from, to }) => [from, to]));
+    const plot = this.plots.find(({ region }) => region.id === LOOSE);
+    const free = plot?.region.members.filter((id) => linked.has(id)) ?? [];
+    if (!plot || free.length === 0) return [];
+    plot.region.members = plot.region.members.filter((id) => !linked.has(id));
+    for (const id of free) plot.cards.delete(id);
+    const cells = [...plot.cards.values()];
+    if (cells.length === 0) {
+      this.regions.splice(this.regions.indexOf(plot.region), 1);
+      this.rows[plot.side] = this.rows[plot.side].filter((other) => other !== plot);
+    } else {
+      const columns = cells.map(({ column }) => column);
+      Object.assign(plot, { first: Math.min(...columns), last: Math.max(...columns), depth: Math.max(...cells.map(({ row }) => row)) + 1 });
+    }
+    return free;
+  }
+
   private linksOf(id: string): readonly string[] {
     return this.links.get(id) ?? [];
   }
@@ -360,15 +379,26 @@ export interface Placed extends Point {
 
 export interface Picture {
   cards: Map<string, Placed>;
+  /** The pairs of cards that are linked in it. */
+  links: string[];
   regions: Region[];
   plots: Plot[];
+}
+
+const pairOf = ({ edge }: Relation) => [edge.fromEntityId, edge.toEntityId].sort().join(' ');
+
+/** Whether a picture has a card or a link that is not there any more: its gaps and its regions would still tell of it. */
+export function tellsMore({ cards, links }: Picture, entities: readonly CanvasEntity[], relations: readonly Relation[]): boolean {
+  const there = new Set([...entities.map(({ id }) => id), ...relations.map(pairOf)]);
+  return [...cards.keys(), ...links].some((item) => !there.has(item));
 }
 
 /**
  * A place for every card from what can be seen alone, so the same data gives the same picture. It grows
  * with the story: what is seen first is placed first, and what comes later fits in around it, so a step
- * forward moves nothing. `before` is the picture on screen: its cards stay where they are also when
- * something older is added, such as a note on an episode long seen.
+ * forward moves nothing but a card that nothing was linked to until then. `before` is the picture on
+ * screen: its cards stay where they are also when something older is added, such as a note on an episode
+ * long seen.
  */
 export function arrange(entities: readonly CanvasEntity[], relations: readonly Relation[], order: TitleOrder = {}, before?: Picture): Picture {
   const byId = new Map(entities.map((entity) => [entity.id, entity]));
@@ -387,8 +417,9 @@ export function arrange(entities: readonly CanvasEntity[], relations: readonly R
     })
     .sort((p, q) => p.from.localeCompare(q.from) || p.to.localeCompare(q.to));
 
-  const picture = (town: Town, parts: readonly (readonly [fresh: string[], known: readonly Tie[]])[], leafOf = new Map<string, string | null>()): Picture => {
-    for (const [fresh, known] of parts) {
+  const picture = (town: Town, parts: readonly (readonly [came: string[], known: readonly Tie[]])[], leafOf = new Map<string, string | null>()): Picture => {
+    for (const [came, known] of parts) {
+      const fresh = [...came, ...town.release(known)];
       town.add(byId, known, fresh);
       const linked = (id: string) => known.flatMap(({ from, to }) => (from === id ? [to] : to === id ? [from] : []));
       for (const id of fresh) {
@@ -397,10 +428,11 @@ export function arrange(entities: readonly CanvasEntity[], relations: readonly R
       }
     }
     const cards = new Map(town.plots.flatMap((plot) => [...plot.cards].map(([id, cell]) => [id, { ...pointOf(plot, cell), leafOf: leafOf.get(id) ?? null, region: plot.region.id }] as const)));
-    return { cards, regions: town.regions, plots: town.plots };
+    return { cards, links: relations.map(pairOf), regions: town.regions, plots: town.plots };
   };
 
-  const stages = [...seen.values()].filter((stage, i, all) => i === 0 || compareStages(all[i - 1]!, stage) !== 0);
+  // Also those at which only a link comes: it may tie cards that stood without one.
+  const stages = [...seen.values(), ...links.map(({ stage }) => stage)].sort(compareStages).filter((stage, i, all) => i === 0 || compareStages(all[i - 1]!, stage) !== 0);
   const fromStart = picture(
     new Town(),
     stages.map((stage) => [
@@ -408,9 +440,9 @@ export function arrange(entities: readonly CanvasEntity[], relations: readonly R
       links.filter((link) => compareStages(link.stage, stage) <= 0),
     ]),
   );
-  const isAsBefore = [...(before?.cards ?? [])].every(([id, { x, y }]) => {
+  const isAsBefore = [...(before?.cards ?? [])].every(([id, { x, y, region }]) => {
     const now = fromStart.cards.get(id);
-    return !now || (now.x === x && now.y === y);
+    return !now || (now.x === x && now.y === y) || (region === LOOSE && now.region !== LOOSE);
   });
   if (!before || isAsBefore) return fromStart;
   const town = new Town();

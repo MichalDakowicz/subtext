@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { confidenceOf, describeEdge, matchesConfidence, pairRelations } from './graph';
 import { cardBox, insideBox, insideCard, linesCross, NODE_WIDTH, overlaps, tabBox, type Box, type Point } from './geometry';
 import { focusOn } from './focus';
-import { arrange, nameBox, nameSize, regionBoxes, withMoved } from './layout';
+import { arrange, nameBox, nameSize, regionBoxes, tellsMore, withMoved, type Picture } from './layout';
 import { mapAtRest } from './ranking';
 import { LOOSE } from './regions';
 import { routeEdges } from './routing';
@@ -49,10 +49,10 @@ const DENSE: SampleGraph = (() => {
   return { entities, facts: [], edges };
 })();
 
-/** The map at rest, as the canvas draws it. */
-function mapOf(graph: SampleGraph, episode = 99) {
+/** The map at rest, as the canvas draws it, on top of what is on the screen. */
+function mapOf(graph: SampleGraph, episode = 99, before?: Picture) {
   const { entities, relations } = upTo(graph, episode);
-  const picture = arrange(entities, relations);
+  const picture = arrange(entities, relations, {}, before);
   const { cards } = picture;
   const names = new Map(entities.map((entity) => [entity.id, entity.name]));
   const grounds = regionBoxes(picture, cards).map((ground) => ({ ...ground, name: nameBox(ground, names.get(ground.name)!, nameSize(cards)) }));
@@ -127,10 +127,14 @@ describe('arrange', () => {
     expect(overlapping(cards)).toBe(0);
   });
 
-  it.each(spaces)('leaves every card in its place and its region with each episode watched: %s', (_, graph) => {
+  it.each(spaces)('leaves every card in its place and its region with each episode watched, but for the first link of one: %s', (_, graph) => {
     for (const episode of [1, 2, 3]) {
       const later = pictureOf(graph, episode + 1);
-      for (const [id, place] of pictureOf(graph, episode).cards) expect(later.cards.get(id), id).toEqual(place);
+      for (const [id, place] of pictureOf(graph, episode).cards) {
+        const now = later.cards.get(id)!;
+        if (place.region === LOOSE && now.region !== LOOSE) continue;
+        expect(now, id).toEqual(place);
+      }
     }
   });
 
@@ -178,6 +182,46 @@ describe('arrange', () => {
     expect(arrange(people.slice(0, 1), []).cards.size).toBe(1);
     const many = Array.from({ length: 30 }, (_, i) => sampleEntity(`n${i}`, 'motif', `n${i}`, { debutEpisode: 1 + (i % 3) }));
     expect(overlapping(arrange(many, []).cards)).toBe(0);
+  });
+});
+
+describe('a space that fills while it is open', () => {
+  /** One hub that everybody has their only link to. Of two episodes in one answer the links have the last one. */
+  const star = (count: number): SampleGraph => {
+    const entities = ['hub', ...Array.from({ length: count }, (_, i) => `n${i}`)].map((id) => sampleEntity(id, 'character', id, { debutEpisode: 1 }));
+    return { entities, facts: [], edges: entities.slice(1).map(({ id }) => sampleEdge(id, 'hub', id, 'knows', 2)) };
+  };
+  const first = ({ entities, facts, edges }: SampleGraph, cards: number, links = cards - 1): SampleGraph => ({ entities: entities.slice(0, cards), facts, edges: edges.slice(0, links) });
+
+  const ways: [string, (graph: SampleGraph) => Picture | undefined][] = [
+    ['all at once, as after a reload', () => undefined],
+    ['first the cards, then the links', (graph) => pictureOf(first(graph, 99, 0))],
+    ['in batches', (graph) => [3, 7].reduce<Picture | undefined>((before, cards) => mapOf(first(graph, cards), 99, before).picture, undefined)],
+    ['the links with the next episode watched', (graph) => pictureOf(graph, 1)],
+  ];
+  it.each(ways.flatMap(([way, before]) => [10, 20].map((count) => [way, count, before] as const)))('names a hub and draws its lines: %s, %i cards', (_, count, before) => {
+    const { picture, relations, ranking, more } = mapOf(star(count), 99, before(star(count)));
+    expect(picture.regions.map(({ name, members }) => [name, members.length])).toEqual([['hub', count + 1]]);
+    expect(ranking.drawn.size).toBe(relations.length);
+    expect(more.size).toBe(0);
+    expect(overlapping(picture.cards)).toBe(0);
+  });
+
+  it('moves a card without a link to its region with its first link, and no other card', () => {
+    const lone = ['lone', 'lone2', 'lone3'].map((id) => sampleEntity(id, 'motif', id));
+    const graph = { ...DENSE, entities: [...DENSE.entities, ...lone] };
+    const before = pictureOf(graph);
+    const linked = { ...graph, edges: [...graph.edges, sampleEdge('l', 'lone2', 'h2-0', 'is about')] };
+    const { cards } = mapOf(linked, 99, before).picture;
+    expect(cards.get('lone2')!.region).toBe(cards.get('h2-0')!.region);
+    for (const [id, place] of before.cards) if (id !== 'lone2') expect(cards.get(id), id).toEqual(place);
+    expect(overlapping(cards)).toBe(0);
+  });
+
+  it('knows that a step back has to leave no trace of a link either', () => {
+    const [early, late] = [upTo(star(10), 1), upTo(star(10), 2)];
+    expect(tellsMore(arrange(late.entities, late.relations), early.entities, early.relations)).toBe(true);
+    expect(tellsMore(arrange(early.entities, early.relations), late.entities, late.relations)).toBe(false);
   });
 });
 
