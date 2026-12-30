@@ -8,7 +8,9 @@ const MAX_BYTES = 4_000_000;
 const CACHE_MS = 60 * 60_000;
 const CACHE_BYTES = 30_000_000;
 /** A "too many requests" is waited out once, when it asks for no more than this. */
-const MAX_WAIT_S = 10;
+const MAX_WAIT_S = 60;
+/** A service that ran out of time is left alone this long. */
+const REST_MS = 60_000;
 
 /** Which service did not answer, and nothing else. */
 export class SourceError extends Error {
@@ -46,29 +48,41 @@ export function createSourceHttp(publicHost: string) {
   // One call at a time to each service, as MediaWiki asks.
   const queue = new Map<string, Promise<unknown>>();
 
+  /** Until when a service is left alone. */
+  const resting = new Map<string, number>();
+
   function forget(address: string) {
     cached -= cache.get(address)?.text.length ?? 0;
     cache.delete(address);
   }
 
-  /** Null when there is no such thing (404). */
-  async function get(source: SourceError['source'], url: URL): Promise<unknown> {
+  /** Null when there is no such thing (404). Nothing is asked or waited for past `deadline`. */
+  async function get(source: SourceError['source'], url: URL, deadline: number): Promise<unknown> {
     const address = url.href;
     const load = async () => {
       const hit = cache.get(address);
       if (hit && hit.until > Date.now()) {
         return JSON.parse(hit.text) as unknown;
       }
+      if (Date.now() < (resting.get(source) ?? 0)) {
+        throw new SourceError(source, 'left alone after a timeout');
+      }
+      let limit = 0;
       try {
-        const send = () =>
-          fetch(url, {
+        const send = () => {
+          limit = Math.min(TIMEOUT_MS, deadline - Date.now());
+          if (limit <= 0) {
+            throw new Error('no time left');
+          }
+          return fetch(url, {
             headers: { Accept: 'application/json', 'User-Agent': agent },
             redirect: 'manual',
-            signal: AbortSignal.timeout(TIMEOUT_MS),
+            signal: AbortSignal.timeout(limit),
           });
+        };
         let response = await send();
         const wait = Number(response.headers.get('retry-after') ?? 5);
-        if (response.status === 429 && wait <= MAX_WAIT_S) {
+        if (response.status === 429 && wait <= MAX_WAIT_S && Date.now() + wait * 1000 < deadline) {
           await response.body?.cancel();
           await new Promise((resolve) => setTimeout(resolve, wait * 1000));
           response = await send();
@@ -91,6 +105,10 @@ export function createSourceHttp(publicHost: string) {
         return value;
       } catch (error) {
         const { name, message } = error as Error;
+        // Not when only the load had little time left.
+        if (name === 'TimeoutError' && limit === TIMEOUT_MS) {
+          resting.set(source, Date.now() + REST_MS);
+        }
         throw new SourceError(source, name === 'Error' ? message : name);
       }
     };
@@ -103,12 +121,12 @@ export function createSourceHttp(publicHost: string) {
   }
 
   return {
-    tvmaze(path: `/shows/${number}/episodes` | '/search/shows', params: Record<string, string> = {}) {
+    tvmaze(deadline: number, path: `/shows/${number}/episodes` | '/search/shows', params: Record<string, string> = {}) {
       const url = new URL(TVMAZE + path);
       url.search = new URLSearchParams(params).toString();
-      return get('TVmaze', url);
+      return get('TVmaze', url, deadline);
     },
-    wikipedia(titles: readonly string[]) {
+    wikipedia(deadline: number, titles: readonly string[]) {
       const url = new URL(WIKIPEDIA);
       url.search = new URLSearchParams({
         action: 'query',
@@ -120,7 +138,7 @@ export function createSourceHttp(publicHost: string) {
         formatversion: '2',
         titles: titles.join('|'),
       }).toString();
-      return get('Wikipedia', url);
+      return get('Wikipedia', url, deadline);
     },
   };
 }

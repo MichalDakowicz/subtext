@@ -262,6 +262,7 @@
     "season": 1,
     "number": 1,
     "airdate": "2008-01-20",
+    "airstamp": "2008-01-21T03:00:00+00:00",
     "summary": "<p>A high-school chemistry teacher (Bryan Cranston) is diagnosed with a deadly cancer, so he puts his expertise to use and teams with an ex-student (Aaron Paul) to manufacture top-grade crystal meth in hopes of providing for his family after he's gone.</p>"
    },
    {
@@ -270,6 +271,7 @@
     "season": 1,
     "number": 2,
     "airdate": "2008-01-27",
+    "airstamp": "2008-01-28T03:00:00+00:00",
     "summary": "<p>After the accident in the desert, Walter and Jesse need to dispose of the unfortunate mess in their rolling lab of an RV, and Skyler begins to suspect that Walter and Jesse are involved in some mysterious goings-on.</p>"
    },
    {
@@ -278,6 +280,7 @@
     "season": 1,
     "number": 3,
     "airdate": "2008-02-10",
+    "airstamp": "2008-02-11T03:00:00+00:00",
     "summary": "<p>Walter and Jesse fight about the latter's drug use, so he leaves, forcing Walter to deal with their captive, Krazy-8 (Max Arciniega); Hank uses scared-straight tactics with Walter Jr. when his aunt suspects he's smoking pot; Skyler is furious when Walter stays away from home.</p>"
    },
    {
@@ -286,6 +289,7 @@
     "season": 1,
     "number": 4,
     "airdate": "2008-02-17",
+    "airstamp": "2008-02-18T03:00:00+00:00",
     "summary": "<p>Walter announces to the family that he has cancer; the DEA believes there is a new big-time player in the Albuquerque drug business; a depressed Walter takes his anger out on a worthy recipient; Jesse pays a surprise visit to his parents' house.</p>"
    },
    {
@@ -294,6 +298,7 @@
     "season": 1,
     "number": 5,
     "airdate": "2008-02-24",
+    "airstamp": "2008-02-25T03:00:00+00:00",
     "summary": "<p>At a birthday party for a successful former science colleague, Walter is offered a job; Jesse tries gaining legitimate employment but winds up back cooking meth, and an inferior kind at that; Skyler assembles the family for an intervention to get Walter to agree to chemotherapy, but he's concerned about quality-of-life issues and their financial difficulties.</p>"
    },
    {
@@ -302,6 +307,7 @@
     "season": 1,
     "number": 6,
     "airdate": "2008-03-02",
+    "airstamp": "2008-03-03T03:00:00+00:00",
     "summary": "<p>Walter, in the throes of his chemotherapy treatment and needing money more than ever, agrees to cook more crystal meth with Jesse; Skinny Pete hooks Jesse up with an important new contact, while the DEA intensifies its investigation of Albuquerque's new drug kingpin.</p>"
    },
    {
@@ -310,6 +316,7 @@
     "season": 1,
     "number": 7,
     "airdate": "2008-03-09",
+    "airstamp": "2008-03-10T02:00:00+00:00",
     "summary": "<p>Walter and Jesse do business with a new partner-in-crime, but immediately run into \"production problems,\" which necessitates a nearly impossible mission to knock off a chemical-supply house. Meanwhile, Marie throws a baby shower for Skyler and presents her with an unusual gift that shows a different side of the aunt-to-be.</p>"
    },
    {
@@ -318,6 +325,7 @@
     "season": 2,
     "number": 1,
     "airdate": "2009-03-08",
+    "airstamp": "2009-03-09T02:00:00+00:00",
     "summary": "<p>Season 2 kicks off with Walt and Jesse once again bearing witness to Tuco's incendiary disposition, which leads them to the conclusion that it's time to put an end to their business dealings with him. But the question is how. Meanwhile, Hank serves as a go-between for estranged sisters Skyler and Marie.</p>"
    },
    {
@@ -326,6 +334,7 @@
     "season": 2,
     "number": 2,
     "airdate": "2009-03-15",
+    "airstamp": "2009-03-16T02:00:00+00:00",
     "summary": "<p><br></p><p>Trying to dissociate themselves from the volatile Tuco takes a bad turn when Walt and Jesse get trapped with the dealer, and Skyler, worried about her missing husband, receives comfort from her sister and brother-in-law. Hank, meanwhile, pays a business call on Jesse's mother.</p>"
    },
    {
@@ -334,6 +343,7 @@
     "season": 2,
     "number": 3,
     "airdate": "2009-03-22",
+    "airstamp": "2009-03-23T02:00:00+00:00",
     "summary": "<p>Walt and Jesse attempt to cover their tracks and distance themselves from Tuco, but they soon find that business is taking a hit along with their financial situation. Meanwhile, Hank and his DEA investigation into the meth ring get a major break that just might put Walt and Jesse in their crosshairs.</p>"
    }
   ],
@@ -344,6 +354,7 @@
     "season": 1,
     "number": 1,
     "airdate": "2019-05-06",
+    "airstamp": "2019-05-07T01:00:00+00:00",
     "summary": "<p>April 26, 1986, Ukrainian SSR. Plant workers and firefighters put their lives on the line to control a catastrophic 1986 explosion at a Soviet nuclear power plant.</p>"
    },
    {
@@ -352,6 +363,7 @@
     "season": 1,
     "number": 2,
     "airdate": "2019-05-13",
+    "airstamp": "2019-05-14T01:00:00+00:00",
     "summary": "<p>With untold millions at risk after the Chernobyl explosion, nuclear physicist Ulana Khomyuk makes a desperate attempt to reach Valery Legasov, a leading Soviet nuclear physicist, and warn him about the threat of second explosion that could devastate the continent.</p>"
    },
    {
@@ -360,6 +372,7 @@
     "season": 1,
     "number": 3,
     "airdate": "2019-05-20",
+    "airstamp": "2019-05-21T01:00:00+00:00",
     "summary": "<p>Lyudmilla Ignatenko, a Pripyat resident, ignores warning about her firefighter husband's contamination; Valery Legasov lays out a decontamination plan, complete with human risks.</p>"
    },
    {
@@ -368,6 +381,7 @@
     "season": 1,
     "number": 4,
     "airdate": "2019-05-27",
+    "airstamp": "2019-05-28T01:00:00+00:00",
     "summary": "<p>Valery Legasov and Soviet Deputy Prime Minister Boris Shcherbina consider using lunar rovers to remove radioactive debris, while Ulana Khomyuk faces government hurdles in determining the truth about the cause of the explosion.</p>"
    },
    {
@@ -376,6 +390,7 @@
     "season": 1,
     "number": 5,
     "airdate": "2019-06-03",
+    "airstamp": "2019-06-04T01:00:00+00:00",
     "summary": "<p>Valery Legasov, Boris Shcherbina and Ulana Khomyuk risk their lives and reputations to expose the truth about Chernobyl.</p>"
    }
   ],
@@ -386,6 +401,7 @@
     "season": 1,
     "number": 1,
     "airdate": "2010-07-25",
+    "airstamp": "2010-07-25T20:00:00+00:00",
     "summary": "<p>A war hero, invalided home from Afghanistan, meets a strange but charismatic genius who is looking for a flatmate - it is London in 2010, and Dr Watson and Sherlock Holmes are meeting for the first time. A string of impossible suicides has Scotland Yard baffled - and only one man can help.</p>"
    },
    {
@@ -394,6 +410,7 @@
     "season": 1,
     "number": 2,
     "airdate": "2010-08-01",
+    "airstamp": "2010-08-01T20:00:00+00:00",
     "summary": "<p>A mysterious cipher is being scrawled on the walls around London. The first person to see the cipher is dead within hours of reading it. Sherlock plunges into a world of codes and symbols, consulting with London's best graffiti artists. He soon learns that the city is in the grip a gang of international smugglers, a secret society called the Black Lotus.</p>"
    },
    {
@@ -402,6 +419,7 @@
     "season": 1,
     "number": 3,
     "airdate": "2010-08-08",
+    "airstamp": "2010-08-08T20:00:00+00:00",
     "summary": "<p>A strange clue in an empty room, a blood-soaked car, a priceless Old Master, a deranged bomber. With the clock ticking, the curtain rises on a battle of wits between Sherlock, John and the shadowy stranger who seems to know all the answers...</p>"
    },
    {
@@ -410,6 +428,7 @@
     "season": 2,
     "number": 1,
     "airdate": "2012-01-01",
+    "airstamp": "2012-01-01T21:00:00+00:00",
     "summary": "<p>Rejoin the 21st-century team of Sherlock Holmes and Dr. Watson as they battle the worst that modern criminality has to offer.</p>"
    },
    {
@@ -418,6 +437,7 @@
     "season": 2,
     "number": 2,
     "airdate": "2012-01-08",
+    "airstamp": "2012-01-08T21:00:00+00:00",
     "summary": "<p>Watch Sherlock and Watson pursue information about research on genetically engineered animals for military use.</p>"
    },
    {
@@ -426,6 +446,7 @@
     "season": 2,
     "number": 3,
     "airdate": "2012-01-15",
+    "airstamp": "2012-01-15T21:00:00+00:00",
     "summary": "<p>Watch as Moriarty poses the \"final problem\" and a tabloid reporter reveals the \"shocking truth\" about Sherlock.</p>"
    },
    {
@@ -434,6 +455,7 @@
     "season": 3,
     "number": 1,
     "airdate": "2014-01-01",
+    "airstamp": "2014-01-01T21:00:00+00:00",
     "summary": "<p>'Just one more miracle, Sherlock. Stop being dead.' Two years after the devastating events of The Reichenbach Fall, Dr John Watson has got on with his life. New horizons, romance and a comforting domestic future beckon.</p><p>But with London under threat of a huge terrorist attack, Sherlock Holmes is about to rise from the grave with all the theatricality that comes so naturally to him. It's what his best friend wanted more than anything, but for John Watson it might well be a case of 'be careful what you wish for!'</p><p>If Sherlock thinks everything will be just as he left it, though, he is in for a very big surprise...</p>"
    },
    {
@@ -442,6 +464,7 @@
     "season": 3,
     "number": 2,
     "airdate": "2014-01-05",
+    "airstamp": "2014-01-05T21:00:00+00:00",
     "summary": "<p>Sherlock faces his biggest challenge of all - delivering a best man's speech on John's wedding day.</p>"
    },
    {
@@ -450,6 +473,7 @@
     "season": 3,
     "number": 3,
     "airdate": "2014-01-12",
+    "airstamp": "2014-01-12T22:00:00+00:00",
     "summary": "<p>Sherlock goes after publishing magnate and blackmailer Charles Magnussen, one of the most despicable criminals that he has ever encountered.</p>"
    },
    {
@@ -458,6 +482,7 @@
     "season": 4,
     "number": 1,
     "airdate": "2017-01-01",
+    "airstamp": "2017-01-01T20:30:00+00:00",
     "summary": "<p>While waiting for Moriarty to make good on his beyond-the-grave threat, Sherlock is intrigued by cases of vandalism where the criminal is breaking open busts of Margaret Thatcher. He soon discovers that the vandalism is tied to Mary's past.</p>"
    },
    {
@@ -466,6 +491,7 @@
     "season": 4,
     "number": 2,
     "airdate": "2017-01-08",
+    "airstamp": "2017-01-08T21:00:00+00:00",
     "summary": "<p>To save John, Sherlock takes on the most dangerous case of his career: bring serial killer and milliionaire-philanthropist Culverton Smith to justice. Meanwhile, the mystery of Sherringford Holmes deepens.</p>"
    },
    {
@@ -474,6 +500,7 @@
     "season": 4,
     "number": 3,
     "airdate": "2017-01-15",
+    "airstamp": "2017-01-15T21:00:00+00:00",
     "summary": "<p>Sherlock and John confirm that Eurus is still alive, and go to Sherringford to meet with her. However, they soon discover that it is all part of Eurus' master plan.</p>"
    }
   ],
@@ -484,6 +511,7 @@
     "season": 1,
     "number": 1,
     "airdate": "2005-03-24",
+    "airstamp": "2005-03-25T02:30:00+00:00",
     "summary": "<p>A documentary crew arrives at Dundler Mifflin to observe the workplace. Michael Scott tries to paint a happy picture while facing potential downsizing.</p>"
    },
    {
@@ -492,6 +520,7 @@
     "season": 1,
     "number": 2,
     "airdate": "2005-03-29",
+    "airstamp": "2005-03-30T02:30:00+00:00",
     "summary": "<p>Corporate sends in a consultant after Michael attempts to imitate a Chris Rock routine. Michael ends up staging his own Diversity Day event.</p>"
    },
    {
@@ -500,6 +529,7 @@
     "season": 1,
     "number": 3,
     "airdate": "2005-04-05",
+    "airstamp": "2005-04-06T01:30:00+00:00",
     "summary": "<p>Dwight ends up in charge of picking a new health care plan.</p>"
    },
    {
@@ -508,6 +538,7 @@
     "season": 1,
     "number": 4,
     "airdate": "2005-04-12",
+    "airstamp": "2005-04-13T01:00:00+00:00",
     "summary": "<p>With Dwight worried about downsizing, Jim agrees to an alliance; Michael tries to increase moral be throwing a birthday party for Meredith.</p>"
    },
    {
@@ -516,6 +547,7 @@
     "season": 1,
     "number": 5,
     "airdate": "2005-04-19",
+    "airstamp": "2005-04-20T01:00:00+00:00",
     "summary": "<p>Michael challenges the warehouse staff to a basketball game versus the office staff.</p>"
    },
    {
@@ -524,6 +556,7 @@
     "season": 1,
     "number": 6,
     "airdate": "2005-04-26",
+    "airstamp": "2005-04-27T01:00:00+00:00",
     "summary": "<p>Several male staff members vie for the attention of an attractive purse sales woman.</p>"
    },
    {
@@ -532,6 +565,7 @@
     "season": 2,
     "number": 1,
     "airdate": "2005-09-20",
+    "airstamp": "2005-09-21T01:00:00+00:00",
     "summary": "<p>Michael hosts the annual Dundies awards.</p>"
    },
    {
@@ -540,6 +574,7 @@
     "season": 2,
     "number": 2,
     "airdate": "2005-09-27",
+    "airstamp": "2005-09-28T01:00:00+00:00",
     "summary": "<p>Michael's continual sending of explicit e-mail forwards forces Dunder Mifflin to review it's sexual harassment policy; Pam's mom makes a visit to the office.</p>"
    },
    {
@@ -548,6 +583,7 @@
     "season": 2,
     "number": 3,
     "airdate": "2005-10-04",
+    "airstamp": "2005-10-05T01:00:00+00:00",
     "summary": "<p>With Michael and Dwight out of the house, Jim organizes an office Olympics.</p>"
    },
    {
@@ -556,6 +592,7 @@
     "season": 2,
     "number": 4,
     "airdate": "2005-10-11",
+    "airstamp": "2005-10-12T01:00:00+00:00",
     "summary": "<p>A fire starts in the office kitchen.</p>"
    },
    {
@@ -564,6 +601,7 @@
     "season": 2,
     "number": 5,
     "airdate": "2005-10-18",
+    "airstamp": "2005-10-19T01:00:00+00:00",
     "summary": "<p>Michael has to fire someone on Halloween.</p>"
    },
    {
@@ -572,6 +610,7 @@
     "season": 2,
     "number": 6,
     "airdate": "2005-11-01",
+    "airstamp": "2005-11-02T02:00:00+00:00",
     "summary": "<p>Michael challenges Dwight to a fight at his martial arts studio.</p>"
    },
    {
@@ -580,6 +619,7 @@
     "season": 2,
     "number": 7,
     "airdate": "2005-11-08",
+    "airstamp": "2005-11-09T02:00:00+00:00",
     "summary": "<p>Jan helps Michael with an important pitch for a client; The staff discovers a screenplay in Michael's office.</p>"
    },
    {
@@ -588,6 +628,7 @@
     "season": 2,
     "number": 8,
     "airdate": "2005-11-15",
+    "airstamp": "2005-11-16T02:00:00+00:00",
     "summary": "<p>Michael uses each employee's performance review to discuss his relationship with Jan.</p>"
    },
    {
@@ -596,6 +637,7 @@
     "season": 2,
     "number": 9,
     "airdate": "2005-11-22",
+    "airstamp": "2005-11-23T02:00:00+00:00",
     "summary": "<p>The office staff finds out that Michael has set up e-mail surveillance.</p>"
    },
    {
@@ -604,6 +646,7 @@
     "season": 2,
     "number": 10,
     "airdate": "2005-12-06",
+    "airstamp": "2005-12-07T02:00:00+00:00",
     "summary": "<p>At the office Christmas party, Michael changes secret santa into a gift exchange.</p>"
    },
    {
@@ -612,6 +655,7 @@
     "season": 2,
     "number": 11,
     "airdate": "2006-01-05",
+    "airstamp": "2006-01-06T02:00:00+00:00",
     "summary": "<p>Michael takes the staff on a booze cruise.</p>"
    },
    {
@@ -620,6 +664,7 @@
     "season": 2,
     "number": 12,
     "airdate": "2006-01-12",
+    "airstamp": "2006-01-13T02:00:00+00:00",
     "summary": "<p>Michael accidentally burns his foot on his George Foreman Grill, but insists on coming to work anyway. When none of his employees, except for Dwight , help him, Michael feels under-appreciated. Meanwhile, Dwight starts acting strangely nice to everyone, especially Pam.</p>"
    },
    {
@@ -628,6 +673,7 @@
     "season": 2,
     "number": 13,
     "airdate": "2006-01-19",
+    "airstamp": "2006-01-20T02:00:00+00:00",
     "summary": "<p>Jim is forced into spending time with Michael so that he will not reveal Jim's feelings for Pam. Meanwhile, Oscar takes a \"sick day\" and Dwight investigates whether he is actually sick.</p>"
    },
    {
@@ -636,6 +682,7 @@
     "season": 2,
     "number": 14,
     "airdate": "2006-01-26",
+    "airstamp": "2006-01-27T02:00:00+00:00",
     "summary": "<p>A disgusting \"thing\" – implied to be human feces – is left in Michael's office, and he tries to discover who did it. While his carpet is being replaced, he uses Jim's desk, forcing him to move away from Pam into the annex.</p>"
    },
    {
@@ -644,6 +691,7 @@
     "season": 2,
     "number": 15,
     "airdate": "2006-02-02",
+    "airstamp": "2006-02-03T02:00:00+00:00",
     "summary": "<p>When Jan comes to the office for a women in the office session, Michael stages a men's only session.</p>"
    },
    {
@@ -652,6 +700,7 @@
     "season": 2,
     "number": 16,
     "airdate": "2006-02-09",
+    "airstamp": "2006-02-10T02:00:00+00:00",
     "summary": "<p>Michael has a big meeting in New York with Jan and the companies new CEO; Pam deals with all the Valentine's Day deliveries hoping Roy will remember to send her something.</p>"
    },
    {
@@ -660,6 +709,7 @@
     "season": 2,
     "number": 17,
     "airdate": "2006-03-02",
+    "airstamp": "2006-03-03T02:00:00+00:00",
     "summary": "<p>Dwight has to make a big speech when he is named Salesmen of the Year.</p>"
    },
    {
@@ -668,6 +718,7 @@
     "season": 2,
     "number": 18,
     "airdate": "2006-03-16",
+    "airstamp": "2006-03-17T02:00:00+00:00",
     "summary": "<p>Staff members bring their children to work.</p>"
    },
    {
@@ -676,6 +727,7 @@
     "season": 2,
     "number": 19,
     "airdate": "2006-03-30",
+    "airstamp": "2006-03-31T02:00:00+00:00",
     "summary": "<p>Michael's birthday coincides with Kevin awaiting the news to see if he has skin cancer.</p>"
    },
    {
@@ -684,6 +736,7 @@
     "season": 2,
     "number": 20,
     "airdate": "2006-04-27",
+    "airstamp": "2006-04-28T01:00:00+00:00",
     "summary": "<p>After Dwight finds a joint in the office park, he goes overboard with an investigation.</p>"
    },
    {
@@ -692,6 +745,7 @@
     "season": 2,
     "number": 21,
     "airdate": "2006-05-04",
+    "airstamp": "2006-05-05T01:00:00+00:00",
     "summary": "<p>Michael's attempt to resolve conflict resolution in the office just leads to more conflict.</p>"
    },
    {
@@ -700,6 +754,7 @@
     "season": 2,
     "number": 22,
     "airdate": "2006-05-11",
+    "airstamp": "2006-05-12T01:00:00+00:00",
     "summary": "<p>The office holds a casino night for charity in the warehouse.</p>"
    },
    {
@@ -708,6 +763,7 @@
     "season": 3,
     "number": 1,
     "airdate": "2006-09-21",
+    "airstamp": "2006-09-22T01:00:00+00:00",
     "summary": "<p>Michael finds out that Oscar is gay after Oscar files a complaint when Michael uses a homosexual slur.</p>"
    },
    {
@@ -716,6 +772,7 @@
     "season": 3,
     "number": 2,
     "airdate": "2006-09-28",
+    "airstamp": "2006-09-29T01:00:00+00:00",
     "summary": "<p>Michael and Dwight go to a convention that Jim is also attending; Pam goes on her first date after her engagement.</p>"
    },
    {
@@ -724,6 +781,7 @@
     "season": 3,
     "number": 3,
     "airdate": "2006-10-05",
+    "airstamp": "2006-10-06T01:00:00+00:00",
     "summary": "<p>After Jan discovers Michael has been having \"movie Monday's\", Angela encourages Dwight to make a move for Michael's job.</p>"
    },
    {
@@ -732,6 +790,7 @@
     "season": 3,
     "number": 4,
     "airdate": "2006-10-12",
+    "airstamp": "2006-10-13T01:00:00+00:00",
     "summary": "<p>Michael organizes grief counseling sessions following the death of his old boss, Ed Truck.</p>"
    },
    {
@@ -740,6 +799,7 @@
     "season": 3,
     "number": 5,
     "airdate": "2006-10-19",
+    "airstamp": "2006-10-20T01:00:00+00:00",
     "summary": "<p>Dwight initiates Ryan into his new job as a salesmen at Dunder Mifflin; Pam is tasked with keeping track of everything Michael does during the day by Jan.</p>"
    },
    {
@@ -748,6 +808,7 @@
     "season": 3,
     "number": 6,
     "airdate": "2006-11-02",
+    "airstamp": "2006-11-03T02:00:00+00:00",
     "summary": "<p>Kelly invites the office staff to a Diwali celebration.</p>"
    },
    {
@@ -756,6 +817,7 @@
     "season": 3,
     "number": 7,
     "airdate": "2006-11-09",
+    "airstamp": "2006-11-10T02:00:00+00:00",
     "summary": "<p>Jan gives Michael the news that the Scranton branch is closing.</p>"
    },
    {
@@ -764,6 +826,7 @@
     "season": 3,
     "number": 8,
     "airdate": "2006-11-16",
+    "airstamp": "2006-11-17T02:00:00+00:00",
     "summary": "<p>Jim and other members of the Stamford branch have their first day at Scranton.</p>"
    },
    {
@@ -772,6 +835,7 @@
     "season": 3,
     "number": 9,
     "airdate": "2006-11-30",
+    "airstamp": "2006-12-01T02:00:00+00:00",
     "summary": "<p>The office discovers than one of the new Stamford people is a former convict.</p>"
    },
    {
@@ -780,6 +844,7 @@
     "season": 3,
     "number": 10,
     "airdate": "2006-12-14",
+    "airstamp": "2006-12-15T02:00:00+00:00",
     "summary": "<p>Michael gets dumped by Carol; Pam and Karen start a rival party planning committee.</p>"
    },
    {
@@ -788,6 +853,7 @@
     "season": 3,
     "number": 11,
     "airdate": "2006-12-14",
+    "airstamp": "2006-12-15T02:00:00+00:00",
     "summary": "<p>Michael gets dumped by Carol; Karen and Pam start a rival party planning committee.</p>"
    },
    {
@@ -796,6 +862,7 @@
     "season": 3,
     "number": 12,
     "airdate": "2007-01-04",
+    "airstamp": "2007-01-05T02:00:00+00:00",
     "summary": "<p>Michael returns from his vacation and accidentally sends a picture of Jan sunbathing to everyone in the office.</p>"
    },
    {
@@ -804,6 +871,7 @@
     "season": 3,
     "number": 13,
     "airdate": "2007-01-11",
+    "airstamp": "2007-01-12T02:00:00+00:00",
     "summary": "<p>Dwight does a favor for Angela that puts him in hot water with Michael; The sales team heads out on partner sales calls.</p>"
    },
    {
@@ -812,6 +880,7 @@
     "season": 3,
     "number": 14,
     "airdate": "2007-01-18",
+    "airstamp": "2007-01-19T02:00:00+00:00",
     "summary": "<p>Oscar returns to work; Dwight gets a job at Staples.</p>"
    },
    {
@@ -820,6 +889,7 @@
     "season": 3,
     "number": 15,
     "airdate": "2007-02-01",
+    "airstamp": "2007-02-02T02:00:00+00:00",
     "summary": "<p>The ladies of the office throw a bridal shower for Phyllis; Michael tries to throw a rival bachelor party for Bob.</p>"
    },
    {
@@ -828,6 +898,7 @@
     "season": 3,
     "number": 16,
     "airdate": "2007-02-08",
+    "airstamp": "2007-02-09T02:00:00+00:00",
     "summary": "<p>Michael tries to expand his role at Phyllis' wedding; Pam realizes that Phyllis stole all of her ideas from her canceled wedding to Roy.</p>"
    },
    {
@@ -836,6 +907,7 @@
     "season": 3,
     "number": 17,
     "airdate": "2007-02-15",
+    "airstamp": "2007-02-16T02:00:00+00:00",
     "summary": "<p>Michael is a guest speaker at Ryan's business school class; A bat gets lose in the office; Pam has an art show that she invites the entire office too.</p>"
    },
    {
@@ -844,6 +916,7 @@
     "season": 3,
     "number": 18,
     "airdate": "2007-02-22",
+    "airstamp": "2007-02-23T02:00:00+00:00",
     "summary": "<p>David Wallace hosts a party at his host which Michael, Jan, Dwight, Jim and Karen attend; The rest of the office staff go out for Happy Hour.</p>"
    },
    {
@@ -852,6 +925,7 @@
     "season": 3,
     "number": 19,
     "airdate": "2007-04-05",
+    "airstamp": "2007-04-06T01:00:00+00:00",
     "summary": "<p>Dwight saves Jim when Roy shows up at the office planning to hit him for kissing Pam; Darryl asks Michael for a raise which leads to Michael asking for a raise from Jan.</p>"
    },
    {
@@ -860,6 +934,7 @@
     "season": 3,
     "number": 20,
     "airdate": "2007-04-12",
+    "airstamp": "2007-04-13T01:00:00+00:00",
     "summary": "<p>The office staff undergoes safety training; Andy returns from anger management training.</p>"
    },
    {
@@ -868,6 +943,7 @@
     "season": 3,
     "number": 21,
     "airdate": "2007-04-26",
+    "airstamp": "2007-04-27T01:00:00+00:00",
     "summary": "<p>The office staff deal with a breach in quality control when an obscene water mark ends up their paper. </p>"
    },
    {
@@ -876,6 +952,7 @@
     "season": 3,
     "number": 22,
     "airdate": "2007-05-03",
+    "airstamp": "2007-05-04T01:00:00+00:00",
     "summary": "<p>After Phyllis is flashed in the parking lot, Michael arranges a women's appreciation day.</p>"
    },
    {
@@ -884,6 +961,7 @@
     "season": 3,
     "number": 23,
     "airdate": "2007-05-10",
+    "airstamp": "2007-05-11T01:00:00+00:00",
     "summary": "<p>The office attends beach day which Michael uses to try and determine who would replace him if he gets a job at corporate. </p>"
    },
    {
@@ -892,6 +970,7 @@
     "season": 3,
     "number": 24,
     "airdate": "2007-05-17",
+    "airstamp": "2007-05-18T01:00:00+00:00",
     "summary": "<p>Michael, Jim and Karen interview for a job at corporate; Michael appoints Dwight as regional manager.</p>"
    },
    {
@@ -900,6 +979,7 @@
     "season": 3,
     "number": 25,
     "airdate": "2007-05-17",
+    "airstamp": "2007-05-18T01:00:00+00:00",
     "summary": "<p>Michael, Jim and Karen interview for a job at corporate; Michael appoints Dwight as regional manager.</p>"
    },
    {
@@ -908,6 +988,7 @@
     "season": 4,
     "number": 1,
     "airdate": "2007-09-27",
+    "airstamp": "2007-09-28T01:00:00+00:00",
     "summary": "<p>Michael accidentally runs over Meredith in the parking lot which results in Michael arranging a 5K fun run for her.</p>"
    },
    {
@@ -916,6 +997,7 @@
     "season": 4,
     "number": 2,
     "airdate": "2007-09-27",
+    "airstamp": "2007-09-28T01:00:00+00:00",
     "summary": "<p>Michael accidentally runs over Meredith in the parking lot which results in Michael arranging a 5K fun run for her</p>"
    },
    {
@@ -924,6 +1006,7 @@
     "season": 4,
     "number": 3,
     "airdate": "2007-10-04",
+    "airstamp": "2007-10-05T01:00:00+00:00",
     "summary": "<p>Michael is resistant to the new ideas the Ryan brings to the company; Jim and Pam's relationship is exposed to the entire office.</p>"
    },
    {
@@ -932,6 +1015,7 @@
     "season": 4,
     "number": 4,
     "airdate": "2007-10-04",
+    "airstamp": "2007-10-05T01:00:00+00:00",
     "summary": "<p>Michael sets out to win clients back the old fashion way.</p>"
    },
    {
@@ -940,6 +1024,7 @@
     "season": 4,
     "number": 5,
     "airdate": "2007-10-11",
+    "airstamp": "2007-10-12T01:00:00+00:00",
     "summary": "<p>The Dunder Mifflin website launches; Dwight gets into a paper selling war with the new website.</p>"
    },
    {
@@ -948,6 +1033,7 @@
     "season": 4,
     "number": 6,
     "airdate": "2007-10-11",
+    "airstamp": "2007-10-12T01:00:00+00:00",
     "summary": "<p>Michael is upset when he realizes he wasn't invited to attend the actual launch party in New York; Andy pursues Angela.</p>"
    },
    {
@@ -956,6 +1042,7 @@
     "season": 4,
     "number": 7,
     "airdate": "2007-10-18",
+    "airstamp": "2007-10-19T01:00:00+00:00",
     "summary": "<p>Michael takes a second job as supporting Jan is draining his finances; Jim and Pam stay at Dwight's farm.</p>"
    },
    {
@@ -964,6 +1051,7 @@
     "season": 4,
     "number": 8,
     "airdate": "2007-10-18",
+    "airstamp": "2007-10-19T01:00:00+00:00",
     "summary": "<p>Oscar helps Michael with his finances; Andy continues to pursue Angela.</p>"
    },
    {
@@ -972,6 +1060,7 @@
     "season": 4,
     "number": 9,
     "airdate": "2007-10-25",
+    "airstamp": "2007-10-26T01:00:00+00:00",
     "summary": "<p>Michael believes he can make a better TV ad than the professionals Dunder Mifflin sent.</p>"
    },
    {
@@ -980,6 +1069,7 @@
     "season": 4,
     "number": 10,
     "airdate": "2007-11-01",
+    "airstamp": "2007-11-02T01:00:00+00:00",
     "summary": "<p>Michael and Dwight set out to pull a prank on Utica when they find out that Karen is trying to steal Stanley.</p>"
    },
    {
@@ -988,6 +1078,7 @@
     "season": 4,
     "number": 11,
     "airdate": "2007-11-08",
+    "airstamp": "2007-11-09T02:00:00+00:00",
     "summary": "<p>Michael sets out to survivor in the wilderness after Ryan doesn't invite him on a retreat; Jim is put in charge of the office while Michael is going and he attempts to change the birthday party policy. </p>"
    },
    {
@@ -996,6 +1087,7 @@
     "season": 4,
     "number": 12,
     "airdate": "2007-11-15",
+    "airstamp": "2007-11-16T02:00:00+00:00",
     "summary": "<p>Michael tries to play both sides when he has to give a deposition for Jan's lawsuit against Dunder Mifflin.</p>"
    },
    {
@@ -1004,6 +1096,7 @@
     "season": 4,
     "number": 13,
     "airdate": "2008-04-10",
+    "airstamp": "2008-04-11T01:00:00+00:00",
     "summary": "<p>Michael traps Pam and Jim, Angela and Andy into a dinner party with him and Jan.</p>"
    },
    {
@@ -1012,6 +1105,7 @@
     "season": 4,
     "number": 14,
     "airdate": "2008-04-17",
+    "airstamp": "2008-04-18T01:00:00+00:00",
     "summary": "<p>Michael becomes obsessed with a model in a chair catalog; Kevin and Andy set out to reclaim the office's parking spaces.</p>"
    },
    {
@@ -1020,6 +1114,7 @@
     "season": 4,
     "number": 15,
     "airdate": "2008-04-24",
+    "airstamp": "2008-04-25T01:00:00+00:00",
     "summary": "<p>Michael and Dwight head to New York to party with Ryan; Jim gets the office to work late to avoid coming in on Saturday and they get locked in the parking lot.</p>"
    },
    {
@@ -1028,6 +1123,7 @@
     "season": 4,
     "number": 16,
     "airdate": "2008-05-01",
+    "airstamp": "2008-05-02T01:00:00+00:00",
     "summary": "<p>Michael has to deal with Stanley's open insubordination at a meeting.</p>"
    },
    {
@@ -1036,6 +1132,7 @@
     "season": 4,
     "number": 17,
     "airdate": "2008-05-08",
+    "airstamp": "2008-05-09T01:00:00+00:00",
     "summary": "<p>Michael, Pam, Darryl and Oscar attend a job fair; Jim, Kevin and Andy play a round of golf with a perspective client.</p>"
    },
    {
@@ -1044,6 +1141,7 @@
     "season": 4,
     "number": 18,
     "airdate": "2008-05-15",
+    "airstamp": "2008-05-16T01:00:00+00:00",
     "summary": "<p>Michael becomes infatuated with the woman replacing Toby; Jim plan to propose to Pam is upstaged by Andy; Michael gets a surprise from Jan.</p>"
    },
    {
@@ -1052,6 +1150,7 @@
     "season": 4,
     "number": 19,
     "airdate": "2008-05-15",
+    "airstamp": "2008-05-16T01:00:00+00:00",
     "summary": "<p>Michael becomes infatuated with the woman replacing Toby; Jim plan to propose to Pam is upstaged by Andy; Michael gets a surprise from Jan.</p>"
    }
   ]
