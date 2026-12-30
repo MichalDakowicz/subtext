@@ -28,7 +28,7 @@ export function GraphEdge({ id, data }: EdgeProps<RoutedEdge>) {
         id={id}
         path={route.path}
         interactionWidth={0}
-        className={`canvas-edge${data.interpretation ? ' canvas-edge--interpretation' : ''}${route.farLabel ? ' canvas-edge--between' : ''}${state}`}
+        className={`canvas-edge${data.interpretation ? ' canvas-edge--interpretation' : ''}${route.between ? ' canvas-edge--between' : ''}${state}`}
       />
       <path className={`canvas-arrow${state}`} d={arrowHead(route.points.at(-2)!, route.points.at(-1)!)} />
       <EdgeLabelRenderer>

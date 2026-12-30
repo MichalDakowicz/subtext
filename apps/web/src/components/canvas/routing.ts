@@ -8,6 +8,8 @@ export interface Route {
   label: LabelBox;
   /** Its place far out, where it is written bigger. Only for the lines between regions, when there is room. */
   farLabel: LabelBox | null;
+  /** It ties two regions. */
+  between: boolean;
   /** Nothing else is under the label. One that is not free shows only while its card is looked at. */
   free: boolean;
 }
@@ -192,12 +194,14 @@ const LABEL_PLACES = Array.from({ length: 15 }, (_, step) => (step ? [0.5 - step
 export interface Ground {
   /** The names of the regions, as they are written. */
   names: readonly Box[];
-  /** A line between two regions goes around the others, and its label is read from far away too. */
+  /** A line between two regions goes around the others, and its label is read from far away too. The most important first. */
   between: ReadonlyMap<string, readonly Box[]>;
+  /** What hangs on the cards far out. */
+  tabs: readonly Box[];
 }
 
 /** One line per relation, with its label at a free place on it. */
-export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<string, Point>, { names, between }: Ground = { names: [], between: new Map() }): Map<string, Route> {
+export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<string, Point>, { names, between, tabs }: Ground = { names: [], between: new Map(), tabs: [] }): Map<string, Route> {
   const ends: End[] = [];
   const turnsAt = new Map<string, number>();
   const lines = relations.map(({ edge }) => {
@@ -233,8 +237,9 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
     .map((line) => ({ ...line, length: lengthOf(line.points) }))
     .sort((p, q) => p.length - q.length || p.edge.id.localeCompare(q.edge.id));
   const meet = (a: Box, b: Box, gap: number) => Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap && Math.abs(a.y - b.y) < (a.height + b.height) / 2 + gap;
-  const boxes = [...[...cards.values()].map(cardBox), ...names].map((box) => ({ ...box, x: box.x + box.width / 2, y: box.y + box.height / 2 }));
-  const placeLabel = ({ edge, points }: (typeof lines)[number], sizes: readonly Omit<LabelBox, 'x' | 'y'>[], taken: LabelBox[], gap: number) => {
+  const centred = (box: Box) => ({ ...box, x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  const boxes = [...[...cards.values()].map(cardBox), ...names].map(centred);
+  const placeLabel = ({ edge, points }: (typeof lines)[number], sizes: readonly Omit<LabelBox, 'x' | 'y'>[], taken: Box[], gap: number) => {
     let best: { label: LabelBox; hits: number; score: number } | null = null;
     for (const [size, t] of sizes.flatMap((size) => LABEL_PLACES.map((t) => [size, t] as const))) {
       const label = { ...pointAt(points, t), ...size };
@@ -247,15 +252,21 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
       if (!best || score < best.score) best = { label, hits, score };
       if (best.score < 0.01) break;
     }
-    taken.push(best!.label);
+    if (best!.hits === 0) taken.push(best!.label);
     return best!;
   };
-  const [near, far]: [LabelBox[], LabelBox[]] = [[], []];
+  const [near, far]: [Box[], Box[]] = [[], tabs.map(centred)];
+  // Far out there is little room: the most important ones choose first.
+  const farLabels = new Map<string, LabelBox>();
+  for (const id of between.keys()) {
+    const line = lines.find(({ edge }) => edge.id === id);
+    const placed = line && placeLabel(line, FAR_WIDTHS.map((width) => labelSize(line.edge.label, width, FAR_LABEL)), far, 0);
+    if (placed?.hits === 0) farLabels.set(id, placed.label);
+  }
   for (const line of shortestFirst) {
     const { edge, points } = line;
     const { label, hits } = placeLabel(line, [labelSize(edge.label, LABEL_WIDTH, LABEL)], near, 3);
-    const farLabel = between.has(edge.id) ? placeLabel(line, FAR_WIDTHS.map((width) => labelSize(edge.label, width, FAR_LABEL)), far, 0) : null;
-    routes.set(edge.id, { points, path: draw(points), label, farLabel: farLabel?.hits === 0 ? farLabel.label : null, free: hits === 0 });
+    routes.set(edge.id, { points, path: draw(points), label, farLabel: farLabels.get(edge.id) ?? null, between: between.has(edge.id), free: hits === 0 });
   }
   return routes;
 }

@@ -14,6 +14,12 @@ export interface Box extends Point {
 /** What a card takes. */
 export const cardBox = ({ x, y }: Point): Box => ({ x, y, width: NODE_WIDTH, height: NODE_HEIGHT });
 
+/** The tab with the number of lines not drawn, which hangs on a card far out. As in the styles. */
+export function tabBox({ x, y }: Point, count: number): Box {
+  const width = 20 + 14.4 * `+${count}`.length;
+  return { x: x + NODE_WIDTH - 36 - width, y: y + NODE_HEIGHT, width, height: 29 };
+}
+
 /** The box around all of these cards. */
 export function boxOf(cards: readonly Point[]) {
   const left = Math.min(...cards.map((card) => card.x));

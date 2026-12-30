@@ -4,7 +4,7 @@ import '@xyflow/react/dist/base.css';
 import { CanvasHint } from './CanvasHint';
 import { DotGrid } from './DotGrid';
 import { focusOn } from './focus';
-import { NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { NODE_HEIGHT, NODE_WIDTH, tabBox, type Point } from './geometry';
 import { GraphEdge, type RoutedEdge } from './GraphEdge';
 import { GraphNodeCard, type CardNode } from './GraphNodeCard';
 import {
@@ -117,7 +117,8 @@ export function GraphCanvas({
       if (allLines || ranking.drawn.has(edge.id)) continue;
       for (const id of [edge.fromEntityId, edge.toEntityId]) more.set(id, (more.get(id) ?? 0) + 1);
     }
-    return { drawn, more, settledRoutes: routeEdges(drawn, settled, { names, between: ranking.between }) };
+    const tabs = [...more].map(([id, count]) => tabBox(settled.get(id)!, count));
+    return { drawn, more, settledRoutes: routeEdges(drawn, settled, { names, between: ranking.between, tabs }) };
   }, [relations, picture, settled, grounds, allLines]);
 
   // A drag on top of the data it was made on. Until it ends only the cards that move get new lines.
@@ -151,7 +152,7 @@ export function GraphCanvas({
   const extra = useMemo(() => {
     const own = active === null || focus ? [] : relationsOf(relations, active).filter(({ edge }) => !settledRoutes.has(edge.id));
     const names = grounds.map((ground) => ground.name);
-    return { relations: own, routes: routeEdges(own, positions, { names, between: new Map() }) };
+    return { relations: own, routes: routeEdges(own, positions, { names, between: new Map(), tabs: [] }) };
   }, [active, focus, relations, settledRoutes, positions, grounds]);
 
   const byId = useMemo(
