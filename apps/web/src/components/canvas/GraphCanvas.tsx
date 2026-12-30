@@ -23,7 +23,7 @@ import { OverviewMap } from './OverviewMap';
 import { mapAtRest } from './ranking';
 import { RegionNames } from './RegionNames';
 import { routeEdges } from './routing';
-import { densestPart, DISTANT_ZOOM, FAR_ZOOM, firstViewport, frame, INSPECTOR_SPACE, isInView, MIN_NAMES_ZOOM, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
+import { densestPart, DISTANT_ZOOM, FAR_ZOOM, firstViewport, frame, INSPECTOR_SPACE, isInView, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
 import './canvas.css';
 
 const nodeTypes = { card: GraphNodeCard };
@@ -287,11 +287,14 @@ export function GraphCanvas({
   /** Where all cards of the answer can be read, or at least the most of them. Null when they can already. */
   function answerView(room: Size, view: Viewport): Viewport | null {
     const cards = [...(cited ?? [])].flatMap((id) => positions.get(id) ?? []);
-    if (cards.length === 0 || (view.zoom >= MIN_NAMES_ZOOM && cards.every((card) => isInView(view, room, card)))) return null;
-    const all = frame(room, cards[0]!, cards, MIN_NAMES_ZOOM, 0);
-    if (all.zoom > 0) return all;
-    const part = densestPart(room, cards);
-    return frame(room, part[0]!, part);
+    // Not under the status line either.
+    const free = { width: room.width, height: room.height - top };
+    const canRead = view.zoom >= DISTANT_ZOOM && cards.every((card) => isInView({ ...view, y: view.y - top }, free, card));
+    if (cards.length === 0 || canRead) return null;
+    const all = frame(free, cards[0]!, cards, DISTANT_ZOOM, 0);
+    const part = densestPart(free, cards);
+    const next = all.zoom > 0 ? all : frame(free, part[0]!, part);
+    return { ...next, y: next.y + top };
   }
 
   function showAnswer() {

@@ -115,17 +115,15 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The same on the phone for an answer and for a source of it.
+  // The same on the phone for a new answer and for a source of it, but not for the ones it was opened with.
+  const seen = useRef({ answer: openAt === null ? null : answer, pick });
   useEffect(() => {
-    const first = lit && [...lit][0];
-    if (isPhone && first) cardOf(first)?.scrollIntoView({ block: 'start' });
-    // Only for a new answer, not for every refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answer]);
-  useEffect(() => {
-    if (isPhone && pick) cardOf(pick.id)?.scrollIntoView({ block: 'center' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pick]);
+    const { current } = seen;
+    seen.current = { answer, pick };
+    if (!isPhone) return;
+    if (pick && pick !== current.pick) cardOf(pick.id)?.scrollIntoView({ block: 'center' });
+    else if (lit && answer !== current.answer) cardOf([...lit][0]!)?.scrollIntoView({ block: 'start' });
+  }, [isPhone, lit, answer, pick]);
 
   function leaveFocus() {
     const id = focusId!;

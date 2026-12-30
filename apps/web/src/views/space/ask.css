@@ -116,6 +116,20 @@ button.ask-source:hover {
   }
 }
 
+/* Beside the small map too, or instead of it. */
+@media (min-width: 1280px) {
+  .sculpted-canvas:has(.canvas-inspector) .ask-answer {
+    left: 268px;
+    width: min(660px, 100% - 620px);
+  }
+}
+
+@media (max-width: 1279px) {
+  .sculpted-canvas:has(.ask-answer) .canvas-map {
+    display: none;
+  }
+}
+
 @media (max-width: 767px) {
   .ask-answer {
     position: static;
