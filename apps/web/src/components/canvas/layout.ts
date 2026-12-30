@@ -379,15 +379,26 @@ export interface Placed extends Point {
 
 export interface Picture {
   cards: Map<string, Placed>;
+  /** The pairs of cards that are linked in it. */
+  links: string[];
   regions: Region[];
   plots: Plot[];
+}
+
+const pairOf = ({ edge }: Relation) => [edge.fromEntityId, edge.toEntityId].sort().join(' ');
+
+/** Whether a picture has a card or a link that is not there any more: its gaps and its regions would still tell of it. */
+export function tellsMore({ cards, links }: Picture, entities: readonly CanvasEntity[], relations: readonly Relation[]): boolean {
+  const there = new Set([...entities.map(({ id }) => id), ...relations.map(pairOf)]);
+  return [...cards.keys(), ...links].some((item) => !there.has(item));
 }
 
 /**
  * A place for every card from what can be seen alone, so the same data gives the same picture. It grows
  * with the story: what is seen first is placed first, and what comes later fits in around it, so a step
- * forward moves nothing. `before` is the picture on screen: its cards stay where they are also when
- * something older is added, such as a note on an episode long seen.
+ * forward moves nothing but a card that nothing was linked to until then. `before` is the picture on
+ * screen: its cards stay where they are also when something older is added, such as a note on an episode
+ * long seen.
  */
 export function arrange(entities: readonly CanvasEntity[], relations: readonly Relation[], order: TitleOrder = {}, before?: Picture): Picture {
   const byId = new Map(entities.map((entity) => [entity.id, entity]));
@@ -417,7 +428,7 @@ export function arrange(entities: readonly CanvasEntity[], relations: readonly R
       }
     }
     const cards = new Map(town.plots.flatMap((plot) => [...plot.cards].map(([id, cell]) => [id, { ...pointOf(plot, cell), leafOf: leafOf.get(id) ?? null, region: plot.region.id }] as const)));
-    return { cards, regions: town.regions, plots: town.plots };
+    return { cards, links: relations.map(pairOf), regions: town.regions, plots: town.plots };
   };
 
   // Also those at which only a link comes: it may tie cards that stood without one.
