@@ -342,6 +342,10 @@
   border-radius: 28px;
 }
 
+.canvas-region-area + .canvas-region .canvas-region-name {
+  background: none;
+}
+
 /* As large on the screen from far away as close by. */
 .canvas-region-name {
   position: absolute;

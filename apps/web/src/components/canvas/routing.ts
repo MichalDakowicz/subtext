@@ -27,7 +27,7 @@ const LABEL = { letter: 6.1, line: 14, padding: 14, spare: 4 };
 const FAR_LABEL = { letter: 12.6, line: 28, padding: 16, spare: 4 };
 /** In letters: about as wide as the room between two columns, so that a label fits between two rows of cards. */
 const LABEL_WIDTH = 20;
-const FAR_WIDTHS = [18, 14, 11];
+const FAR_WIDTHS = [18, 15, 12];
 
 /** The text in as few lines as `width` letters allow, all about as long. */
 function labelSize(text: string, width: number, { letter, line, padding, spare }: typeof LABEL): Omit<LabelBox, 'x' | 'y'> {

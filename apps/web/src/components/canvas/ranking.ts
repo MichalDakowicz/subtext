@@ -28,7 +28,10 @@ export function rankLines(relations: readonly Relation[], regions: readonly Regi
     const [from, to] = [edge.fromEntityId, edge.toEntityId];
     const [a, b] = [cardCentre(cards.get(from)!), cardCentre(cards.get(to)!)];
     const isBlocked = [...cards].some(([id, card]) => id !== from && id !== to && insideCard(a, b, card));
-    return { edge, from, to, a, b, isBlocked, length: Math.hypot(b.x - a.x, b.y - a.y), weight: links.get(from)! + links.get(to)! + Number(edge.confidence === 'confirmed') };
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    // Well connected cards, a fact before a reading, near each other and in few words: it has to be read from far away.
+    const weight = links.get(from)! + links.get(to)! + 2 * Number(edge.confidence === 'confirmed') - edge.label.length / 3 - length / 150;
+    return { edge, from, to, a, b, isBlocked, length, weight };
   });
   const byId = (p: { edge: { id: string } }, q: { edge: { id: string } }) => p.edge.id.localeCompare(q.edge.id);
 
