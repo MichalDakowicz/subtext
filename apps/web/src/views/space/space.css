@@ -57,8 +57,19 @@
   margin: 0;
 }
 
-.space-status .btn,
-.space-status .icon-btn {
+/* One ground for text and buttons: the map goes on under it. */
+.research-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--bg-canvas);
+  border-radius: var(--radius-sm);
+}
+
+.research-line .btn,
+.research-line .icon-btn {
   flex-shrink: 0;
 }
 
@@ -233,11 +244,12 @@
     min-height: 0;
   }
 
-  .space-status:has(.auth-banner) {
+  .research-line:has(.auth-banner) {
     flex-wrap: wrap;
+    justify-content: center;
   }
 
-  .space-status .auth-banner {
+  .research-line .auth-banner {
     width: 100%;
   }
 

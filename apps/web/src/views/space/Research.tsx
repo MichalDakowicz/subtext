@@ -155,16 +155,16 @@ export function ResearchStatus({ run, title, onStop, onContinue, onSettings, onM
   const text = runText(run, title);
   if (run.status === 'running') {
     return (
-      <>
+      <div className="research-line">
         <p role="status">{stop.error ?? text}</p>
         <button type="button" className="btn" disabled={run.stopping || stop.busy} onClick={() => void stop.run(onStop)}>
           Stop
         </button>
-      </>
+      </div>
     );
   }
   return (
-    <>
+    <div className="research-line">
       {run.error ? <Banner message={text} /> : <p role="status">{text}</p>}
       {run.fix ? (
         <button type="button" className="btn" onClick={run.fix === 'settings' ? onSettings : onManageTitles}>
@@ -179,6 +179,6 @@ export function ResearchStatus({ run, title, onStop, onContinue, onSettings, onM
       <button type="button" className="icon-btn" aria-label="Close" onClick={onDismiss}>
         <CloseIcon />
       </button>
-    </>
+    </div>
   );
 }
