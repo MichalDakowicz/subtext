@@ -31,7 +31,7 @@
 ### F4 Monochrome Knowledge Graph & Inspector (v1)
 **Screens:** S3
 **Done when:**
-- The canvas renders inside the sculpted `#1B1B1E` matte perimeter frame with left-docked icon rail and bottom Ask dock, showing an open map placed by its connections: linked cards near each other, groups as islands, kinds told apart by shape or icon, lines with labels that can be followed without hovering, zoom/pan/fit, and a confidence (`Confirmed` / `Interpretation`) filter. Cards already there do not move when the marker goes forward.
+- The canvas renders inside the sculpted `#1B1B1E` matte perimeter frame with left-docked icon rail and bottom Ask dock, showing an open map placed by its connections: cards that belong together stand in named regions, kinds told apart by shape or icon, the lines that explain the map can be followed without hovering and the rest appears on hover or select, a focus view shows one card with everything it is linked to, a real space of about 50 cards can be read as a whole, a dot grid that moves with the map, zoom/pan/fit, and a confidence (`Confirmed` / `Interpretation`) filter. Cards already there do not move when the marker goes forward.
 - Clicking a node highlights connected edges and opens the right Knowledge Card Inspector showing the actor portrait & visible visual cues (for characters), spoiler-gated On-screen facts, Subtext interpretations, confidence badges, source + episode citations, connected entities, and `"Why does this matter?"`.
 - Users can manually add, edit, or delete entities, facts, and edges (marked `is_manual = true` so AI/MCP runs never overwrite them) with inline validation.
 
@@ -108,8 +108,9 @@ Side-by-side book-vs-screen tables and events pinned onto real or fictional maps
 
 - 2026-12-29: additive changes to the live Subtext database may be applied without asking until v1 is done: backup right before, reviewed, with written steps back. Anything that deletes or rewrites saved data still needs a yes.
 - 2026-12-29: account and library accepted as they are.
-- 2026-12-29: Timeline and Subtext views accepted as they are.
+- 2026-12-29: Timeline and Subtext views, the rebuilt graph and editing by hand accepted as they are.
 - 2026-12-29: canvas with four fixed columns rejected ("its hard to read, can you improve the graph placements connectors given, use the fact that the canvas is a limitless space"): the columns go, connections decide the placement (slice 2.9).
+- 2026-12-29: that graph rejected on the first real, dense space ("this is not readable at all, also why is the background a solid color and not thje proper dot grid"): named regions, ranked lines, focus view, visible dot grid (slice 2.11). It is judged on that space.
 
 ## Decided by me
 - React 19 + Vite 8 + TypeScript 7 strict + Hono 5 single-container Node backend in an npm monorepo + dedicated self-hosted Supabase (`subtext`): matches user defaults, avoids Edge Function timeouts during async deep research and Streamable HTTP MCP, and fits compose CD cleanly; expensive to change later.

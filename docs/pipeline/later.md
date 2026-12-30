@@ -5,6 +5,8 @@
 - [ ] Sign-up: an error to retry instead of "already exists", when the same email registers twice at the same moment.
 - [ ] Removing a title: a character is deleted too, when only a link (no note) ties them to the titles that stay.
 - [x] Library: title search stays off until a reload, when the key status failed to load once.
+- [ ] Cast: TMDB allows keeping its data for 6 months; nothing refreshes or removes older entries.
+- [ ] Cast: a role name of TMDB can give away a surname that is told only later.
 - [ ] Canvas: the overview map and the hint can lie on a card or a line in the first view.
 - [ ] Canvas: a very big space (150 cards, 300 lines) is hard to read as a whole and blocks for half a second on load.
 - [ ] Canvas: the map may rearrange on a reload, when a late note belongs to an old episode or two titles are in progress.

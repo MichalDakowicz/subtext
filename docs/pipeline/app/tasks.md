@@ -6,13 +6,18 @@ status: active
 ## Now
 | Slice | Role | Brief | Branch or worktree | Waits for |
 |---|---|---|---|---|
-| 2.5 | senior `a1c55c65317216889` | briefs/2.5-senior.md | local branch `feat/2.5-cast-restored`, pushed as `origin/feat/2.5-cast` at a095fae, `.claude/worktrees/agent-a1c55c65317216889` | pictures, rebase onto e6ccd61, PR; then review (spoiler gate, MCP) |
-| 3.3 | senior `afb6862eaffcbad2e` | briefs/3.3-senior.md | PR #19, head `a7736b7`, `.claude/worktrees/agent-afb6862eaffcbad2e` | built (359 tests); security review runs, findings go to the senior |
+| 2.5 | senior `a1c55c65317216889` | briefs/2.5-senior.md | PR #22, head `67d48bf`, `.claude/worktrees/agent-a1c55c65317216889` | second review: OK to merge. Author makes three small fixes and tries the library query on a real Supabase; then merge without another review, open the live library at once, card to the user (`evidence/2.5/card/`) |
+| 4.2 part 1 | builder `a5a4ad3805ec77c55` | briefs/4.2a-builder.md | PR #23, `.claude/worktrees/agent-a5a4ad3805ec77c55` | done and looked at; a last small fix (old sign-in message in a restored dialog), then merge. It edits `screens.md`, `tech.md`, `later.md`: compare with the uncommitted plan files. Backup restore and the final proof stay for the end |
+| 3.4 | builder `a74c6c6d8b8eba3c9` | briefs/3.4-builder.md | `feat/3.4-sources`, `.claude/worktrees/agent-a74c6c6d8b8eba3c9` | stopped by the usage limit, resume when a slot is free |
+| 2.11 | senior `a1d42135834348bf2` | briefs/2.11-senior.md | `feat/2.11-dense-graph` (`9df4084`, not pushed), `.claude/worktrees/agent-a1d42135834348bf2` | step 1 done and good (`evidence/2.11/step1/`). Chosen: B, regions with a ground; dock button becomes "All lines". Step 2 running. **First priority: the user's complaint** |
 
-Next: merge 2.10, 2.5, 3.3 as they come; then 2.7 (M2 proof), 3.4, 3.5. The server's runbook still has to list `0004` as applied.
+2026-12-30: all agents had been stopped by the usage limit and were resumed (2.5, 4.2 part 1 = `a5a4ad3805ec77c55`).
+Next: merge 2.5 and 2.11 as they come; then 2.7 (M2 proof), 3.5.
 A crash on 2026-12-29 zeroed some files (branch ref of 2.5, three files each of 2.5 and 3.3); all repaired and checked.
 Database changes: standing yes for additive ones (product.md).
-Waiting for the user, only 3.2 is blocked by it: an account on the live site, the MCP connector in their Claude (3.2), the TMDB key in Settings.
+2026-12-29: the user has an account and a token; the server `subtext` is set up in T3 Code for all agents (a fresh agent could list their one space) and in Claude Code's normal profile (connected; whether the desktop app's chats see it is not known yet). Open for 3.2: fill it (asked in the chat, their yes is needed, it is their data), and the Claude app on the phone.
+The user got the prompt for it on 2026-12-29 and may run it themselves. The cards for the graph, Timeline and Subtext, and editing are accepted.
+Waiting for the user: the first real fill of their space, the TMDB key in Settings.
 
 ## User-only steps
 - Slice 1.8 (M1, ~1 min): create your account on the live site with the invite code.
@@ -44,15 +49,16 @@ Waiting for the user, only 3.2 is blocked by it: an account on the live site, th
 - [x] 2.4 (PR #17, merged and live; proof: evidence/2.4/, 227 tests; left for 2.7: several titles, a film, moving a locked first appearance) Space Canvas editing: manual entity/fact/edge CRUD modal (`is_manual`), `Manage titles` popover, `AskDock` canvas tools (F2, F4, S3; after 2.8)
 - [ ] 2.5 (also: MCP refuses a new card whose `known_from` is later than a fact on it in the same call, `mcp/notes.ts`, otherwise its later name shows early; the sync fills in portraits again after an AI sent a hidden card anew) Cast & Character Look (`S4`): TMDB cast sync (portraits, `(0,0)` movie/S1 debut tags), manual visual-cue & department editor, department filters, and `Open in graph` jump (F5, S4; after 2.2, 2.8)
 - [x] 2.6 (PR #15; proof: evidence/2.6/, 222 tests; left for 2.7: error and retry, live updates on the new views, keyboard; "Add beat" comes with 2.4) Story Timeline (`S5`) and Subtext & Briefing (`S6`) views with fractional chronology order, `SpoilerCurtain`, `Prepare` briefing/glossary vs `Debrief` motifs (F6, S5, S6; after 2.8)
-- [ ] 2.7 M2 end-to-end visual and spoiler-gate advance/rewind proof across `S2–S6` on desktop and mobile (F3, F4, F5, F6; after 2.4, 2.5, 2.6)
+- [ ] 2.11 The graph stays readable on a real, dense space: named regions, ranked lines, focus on one card, a dot grid that can be seen and moves with the map (F4, S3; after 2.10; the user rejected the graph of 2.9 on their own Dune space)
+- [ ] 2.7 M2 end-to-end visual and spoiler-gate advance/rewind proof across `S2–S6` on desktop and mobile (F3, F4, F5, F6; after 2.4, 2.5, 2.6, 2.11)
 
 ## M3 MCP First, Then BYOK AI Research & Ask
 **Proves:** First, populate and read a space live via Streamable HTTP MCP from Claude Code/Codex/Gemini CLI; then add BYOK Anthropic/OpenAI/Gemini Deep Research and Ask the Graph with cited canvas highlights and zero spoilers.
 - [x] 3.1 (PR #14, merged and live with `0004`; proof: evidence/3.1/live/, two review rounds, a real MCP client and Claude Code over the public address, accounts isolated) Stateless Streamable HTTP MCP server (`/mcp`) and Personal Access Token management in `S7`: Bearer PAT auth via scoped service client, batched spoiler-gated read/write tools, and live SSE UI refresh (F8, F9, S7; after 1.5, 2.1)
 - [ ] 3.2 (Claude Code part passed on 2026-12-29 with a made-up series; open: a real title, and the Claude app with the user's connector) MCP integration proof: Claude Code fills a real title's space while it is open in the browser, and the Claude app connects with the header; the gate holds (F8, F9; after 2.8, 3.1)
-- [ ] 3.3 Multi-provider BYOK adapter (Anthropic, OpenAI, Google Gemini) with OpenAI-strict JSON schema compiler, 2-step search-to-extraction fallback, curated + custom model IDs, and live `Test key` (F7, F9; after 2.2)
+- [x] 3.3 (PR #19; proof: evidence/3.3/, 389 tests, security review with one fix round, wrong keys refused by the three real services; no answer with a valid key seen yet, that is 3.7) Multi-provider BYOK adapter (Anthropic, OpenAI, Google Gemini) with OpenAI-strict JSON schema compiler, 2-step search-to-extraction fallback, curated + custom model IDs, and live `Test key` (F7, F9; after 2.2)
 - [ ] 3.4 Spoiler-safe external episode fetcher (TVmaze per-episode API, pre-sliced Wikipedia episode/lead-only parser, TMDB cast merger) with unit tests proving zero post-marker text leaks (F7; after 2.1, 2.2)
-- [ ] 3.5 Async Deep Research worker (`202` job queue, `dedup_key` upsert preserving `is_manual`, visual-cue & briefing population, SSE progress updates) and `ResearchProgressBanner` UI (F5, F7; after 2.8, 3.3, 3.4)
+- [ ] 3.5 (also, in `services/ai/`: plan about 50,000 output tokens for a question with search; let only `[a-z_]` codes from OpenAI into the log; take our own source marks out of texts; never repeat `answer_lost` by itself) Async Deep Research worker (`202` job queue, `dedup_key` upsert preserving `is_manual`, visual-cue & briefing population, SSE progress updates) and `ResearchProgressBanner` UI (F5, F7; after 2.8, 3.3, 3.4)
 - [ ] 3.6 Ask the Graph API and wired `AskDock` + `AskAnswerPopover` (`S3–S6`): spoiler-gated context Q&A, `"Why does this matter?"` trigger, source citations, and live canvas node highlighting (F7, S3; after 2.4, 2.5, 2.6, 3.3)
 - [ ] 3.7 M3 BYOK integration proof: real BYOK research run and Ask the Graph citation flow on `S3–S6` (F7; after 3.2, 3.5, 3.6)
 
