@@ -47,6 +47,7 @@
 }
 
 .canvas-graph .canvas-card {
+  position: relative;
   height: 100%;
   overflow: hidden;
   cursor: pointer;
@@ -150,8 +151,12 @@
 
 .canvas-graph--far .canvas-name {
   -webkit-line-clamp: 3;
-  font-size: var(--text-xl);
-  line-height: 28px;
+  font-size: clamp(20px, calc(12px / var(--zoom)), 27px);
+  line-height: 1.12;
+}
+
+.canvas-graph--far .canvas-portrait {
+  display: none;
 }
 
 .canvas-graph--far .canvas-sub,
@@ -268,17 +273,17 @@
 /* Sits in a gap of its own line: the canvas shows behind it. */
 .canvas-edge-label {
   position: absolute;
-  padding: 0 var(--space-2);
+  padding: 1px var(--space-2);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--text-xs);
   font-weight: var(--font-medium);
-  line-height: 18px;
+  line-height: 14px;
+  text-align: center;
+  text-wrap: balance;
   color: var(--text-secondary);
   background-color: var(--bg-canvas);
   border: 1px solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
 }
 
 .canvas-edge-label.is-lit {
@@ -293,8 +298,74 @@
   color: var(--text-muted);
 }
 
-.canvas-graph--far .canvas-edge-label {
+.canvas-graph--far .canvas-edge-label:not(.canvas-edge-label--far),
+.canvas-graph:not(.canvas-graph--far) .canvas-edge-label--far {
   display: none;
+}
+
+.canvas-edge-label--far {
+  font-size: 24px;
+  line-height: 28px;
+}
+
+.canvas-dots {
+  position: absolute;
+  /* Under the bars too: one field of dots over the whole canvas, which the frame cuts off. */
+  inset: -160px -40px -100px -80px;
+}
+
+.sculpted-canvas:has(.canvas-dots) {
+  background-image: none;
+}
+
+.sculpted-body--fixed:has(.canvas-dots) {
+  overflow: visible;
+}
+
+.canvas-region {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.canvas-region--area::before {
+  content: '';
+  position: absolute;
+  inset: -4px -28px -28px;
+  background-color: rgb(20 20 22 / 0.6);
+  border: 1px solid var(--border-subtle);
+  border-radius: 28px;
+}
+
+/* As large on the screen from far away as close by. */
+.canvas-region-name {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% - 64px);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(24px, calc(21px / var(--zoom)), 56px);
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text-secondary);
+}
+
+.canvas-more {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.canvas-graph--far .canvas-more {
+  bottom: 6px;
+  font-size: 18px;
 }
 
 /* Drawn bigger far out, so that they stay visible there. */

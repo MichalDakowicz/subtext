@@ -78,7 +78,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const [synced, setSynced] = useState(false);
   const scroll = useRef(new Map<string, number>());
   const [confidence, setConfidence] = useState<Confidence | null>(null);
-  const [allLabels, setAllLabels] = useState(true);
+  const [allLabels, setAllLabels] = useState(false);
   /** As it was when the form opened: a refresh behind it changes nothing in it. */
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [linking, setLinking] = useState<SpaceTitle | null>(null);

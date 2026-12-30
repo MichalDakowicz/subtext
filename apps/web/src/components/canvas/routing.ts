@@ -5,16 +5,27 @@ export interface Route {
   /** From the card that acts to the one it is done to, with the corners it goes around. */
   points: Point[];
   path: string;
-  label: Point & { width: number };
+  label: LabelBox;
+  /** Its place far out, where it is written bigger. Only for the lines between regions. */
+  farLabel: LabelBox | null;
   /** Nothing else is under the label. One that is not free shows only while its card is looked at. */
   free: boolean;
 }
 
-export const LABEL_HEIGHT = 20;
-export const LABEL_MAX = 190;
-/** Average width of a letter of the label, and its padding. */
-const LETTER = 6.3;
-const LABEL_PADDING = 20;
+export interface LabelBox extends Point {
+  width: number;
+  height: number;
+}
+
+/** A label is broken into lines, so that it fits between two rows of cards. `letter` is the average width of one. */
+const LABEL = { letter: 6.3, padding: 16, max: 136, line: 14, spare: 4 };
+export const FAR_LABEL = { letter: 13, padding: 16, max: 240, line: 29, spare: 4 };
+
+function labelSize(text: string, { letter, padding, max, line, spare }: typeof LABEL) {
+  // Breaking at words wastes some of each line.
+  const lines = Math.ceil((text.length * letter) / (max - padding - (text.length * letter > max - padding ? 2 * letter : 0)));
+  return { width: lines > 1 ? max : Math.ceil(text.length * letter) + padding, height: lines * line + spare };
+}
 
 /** A line keeps this far from cards that are not its own. */
 const CLEARANCE = 8;
@@ -153,11 +164,11 @@ function pointAt(points: readonly Point[], t: number): Point {
 }
 
 /** Whether a line runs through the box of a label. */
-function crossesLabel(a: Point, b: Point, label: Route['label']): boolean {
+function crossesLabel(a: Point, b: Point, label: LabelBox): boolean {
   const left = label.x - label.width / 2;
   const right = label.x + label.width / 2;
-  const top = label.y - LABEL_HEIGHT / 2;
-  const bottom = label.y + LABEL_HEIGHT / 2;
+  const top = label.y - label.height / 2;
+  const bottom = label.y + label.height / 2;
   if ((a.x < left && b.x < left) || (a.x > right && b.x > right) || (a.y < top && b.y < top) || (a.y > bottom && b.y > bottom)) return false;
   return (
     linesCross(a, b, { x: left, y: top }, { x: right, y: bottom }) || linesCross(a, b, { x: left, y: bottom }, { x: right, y: top })
@@ -167,8 +178,13 @@ function crossesLabel(a: Point, b: Point, label: Route['label']): boolean {
 /** From the middle outwards. */
 const LABEL_PLACES = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((step) => (step ? [0.5 - step * 0.05, 0.5 + step * 0.05] : [0.5]));
 
-/** One line per relation, with its label at a free place on it. */
-export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<string, Point>): Map<string, Route> {
+/** One line per relation, with its label at a free place on it. `between`: the lines whose label is read from far away too; `names`: what else is written on the map. */
+export function routeEdges(
+  relations: readonly Relation[],
+  cards: ReadonlyMap<string, Point>,
+  between: ReadonlySet<string> = new Set(),
+  names: readonly LabelBox[] = [],
+): Map<string, Route> {
   const ends: End[] = [];
   const turnsAt = new Map<string, number>();
   const lines = relations.map(({ edge }) => {
@@ -199,24 +215,17 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
   }
 
   const routes = new Map<string, Route>();
-  const taken: Route['label'][] = [];
   // The shortest first: they have the fewest places to choose from.
   const shortestFirst = lines
     .map((line) => ({ ...line, length: lengthOf(line.points) }))
     .sort((p, q) => p.length - q.length || p.edge.id.localeCompare(q.edge.id));
-  for (const { edge, points } of shortestFirst) {
-    const width = Math.min(LABEL_MAX, Math.ceil(edge.label.length * LETTER) + LABEL_PADDING);
-    let best: { label: Route['label']; hits: number; score: number } | null = null;
+  const meet = (a: LabelBox, b: LabelBox, gap: number) => Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap && Math.abs(a.y - b.y) < (a.height + b.height) / 2 + gap;
+  const boxes = [...[...cards.values()].map((card) => ({ ...cardCentre(card), width: NODE_WIDTH, height: NODE_HEIGHT })), ...names];
+  const placeLabel = ({ edge, points }: (typeof lines)[number], size: { width: number; height: number }, taken: LabelBox[], gap: number) => {
+    let best: { label: LabelBox; hits: number; score: number } | null = null;
     for (const t of LABEL_PLACES) {
-      const label = { ...pointAt(points, t), width };
-      let hits = 0;
-      for (const card of cards.values()) {
-        const centre = cardCentre(card);
-        if (Math.abs(centre.x - label.x) < (NODE_WIDTH + width) / 2 + 4 && Math.abs(centre.y - label.y) < (NODE_HEIGHT + LABEL_HEIGHT) / 2 + 4) hits += 1;
-      }
-      for (const other of taken) {
-        if (Math.abs(other.x - label.x) < (other.width + width) / 2 + 4 && Math.abs(other.y - label.y) < LABEL_HEIGHT + 2) hits += 1;
-      }
+      const label = { ...pointAt(points, t), ...size };
+      const hits = [...boxes, ...taken].filter((box) => meet(box, label, gap)).length;
       let score = hits * 1000 + Math.abs(t - 0.5);
       if (best && score >= best.score) continue;
       for (const line of lines) {
@@ -226,7 +235,14 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
       if (best.score < 0.01) break;
     }
     taken.push(best!.label);
-    routes.set(edge.id, { points, path: draw(points), label: best!.label, free: best!.hits === 0 });
+    return best!;
+  };
+  const [near, far]: [LabelBox[], LabelBox[]] = [[], []];
+  for (const line of shortestFirst) {
+    const { edge, points } = line;
+    const { label, hits } = placeLabel(line, labelSize(edge.label, LABEL), near, 3);
+    const farLabel = between.has(edge.id) ? placeLabel(line, labelSize(edge.label, FAR_LABEL), far, 0).label : null;
+    routes.set(edge.id, { points, path: draw(points), label, farLabel, free: hits === 0 });
   }
   return routes;
 }

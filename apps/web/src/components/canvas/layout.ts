@@ -1,19 +1,21 @@
-import { along, cardCentre, insideCard, linesCross, NODE_HEIGHT, NODE_WIDTH, overlaps, type Point } from './geometry';
+import { NODE_HEIGHT, NODE_WIDTH, overlaps, type Point } from './geometry';
 import { canvasEntities, type CanvasEntity, type Relation, type TitleOrder } from './graph';
+import { joinRegions, LOOSE, type Region, type Tie } from './regions';
 
-/** Cards stand on this grid, so that neighbours line up. Four steps sideways leave room for a label. */
-const STEP_X = 106;
-const STEP_Y = 68;
-/** How far from what it is linked to a card looks for a place, in steps. */
-const REACH = 9;
-const GAP = { x: 40, y: 32 };
-/** Cards of different groups. */
-const GROUP_GAP = { x: 180, y: 110 };
-/** Cards that nothing links: room for both islands to grow. */
-const ISLAND_GAP = { x: 420, y: 260 };
-/** What the label of a line takes. The same for all: a card must not move because a relation got another name. */
-const LABEL = { width: 150, height: 20 };
-const COST = { crossing: 400, behind: 700, label: 140, short: 5, stranger: 70 };
+/** Cards of a region stand in rows and columns. The room between two rows takes a label of two lines. */
+const STEP = { x: NODE_WIDTH + 40, y: NODE_HEIGHT + 52 };
+const REGION_GAP = 130;
+/** Above a region, for its name. */
+export const TITLE_HEIGHT = 76;
+/** Between the two rows of regions, without the names of the lower one. */
+const STREET = 150;
+/** What a map is seen in: a screen is wide. */
+const SCREEN = { width: 1316, height: 676 };
+/** New regions make the map wider than a screen: what comes later makes it higher. */
+const FOUNDING = 1.15;
+
+/** What it costs when all cards were in regions between two others. */
+const CLOSED_IN = 3000;
 
 type Stage = readonly number[];
 
@@ -27,304 +29,369 @@ function stageOf(order: TitleOrder, titleId: string, season: number, episode: nu
   return [order[titleId] ?? 0, Number(season === 0 && episode > 0), season, episode];
 }
 
-interface Link {
-  a: string;
-  b: string;
-  stage: Stage;
+/**
+ * The ground a region stands on. Regions stand in two rows along a street and grow away from it, so
+ * that none is ever closed in: later cards find a place at the edge of theirs and nothing has to move.
+ */
+interface Plot {
+  region: Region;
+  /** Above the street or below it. */
+  side: -1 | 1;
+  /** Where column 0 begins. Columns go from `first` to `last`, rows from 0, at the street, to `depth` - 1. */
+  left: number;
+  first: number;
+  last: number;
+  depth: number;
+  cards: Map<string, Cell>;
 }
 
-interface Line {
-  a: Point;
-  b: Point;
-  label: Point;
+interface Cell {
+  column: number;
+  row: number;
 }
 
-function lineBetween(from: Point, to: Point): Line {
-  const a = cardCentre(from);
-  const b = cardCentre(to);
-  const start = insideCard(a, b, from)?.[1] ?? 0;
-  const end = insideCard(a, b, to)?.[0] ?? 1;
-  return { a, b, label: along(a, b, (start + end) / 2) };
+const startOf = (plot: Plot) => plot.left + plot.first * STEP.x;
+const endOf = (plot: Plot) => plot.left + plot.last * STEP.x + NODE_WIDTH;
+const depthOf = (plot: Plot) => plot.depth * STEP.y - (STEP.y - NODE_HEIGHT) + TITLE_HEIGHT;
+const capacityOf = (plot: Plot) => (plot.last - plot.first + 1) * plot.depth;
+
+function pointOf({ left, side }: Plot, { column, row }: Cell): Point {
+  return { x: left + column * STEP.x, y: side > 0 ? STREET / 2 + TITLE_HEIGHT + row * STEP.y : -STREET / 2 - NODE_HEIGHT - row * STEP.y };
 }
 
-function labelsMeet(a: Point, b: Point): boolean {
-  return Math.abs(a.x - b.x) < LABEL.width && Math.abs(a.y - b.y) < LABEL.height;
+/** How wide the map is, or would be in the form of a screen when it is higher than that. */
+function widthOnScreen(plots: readonly Plot[], stretch = 1): number {
+  const width = Math.max(...plots.map(endOf)) - Math.min(...plots.map(startOf));
+  const height = [-1, 1].reduce((sum, side) => sum + Math.max(0, ...plots.filter((plot) => plot.side === side).map(depthOf)), STREET);
+  return Math.max(width, (height * stretch * SCREEN.width) / SCREEN.height);
 }
 
-/** What a line costs that runs behind a card or has its label on it. */
-function costOver(line: Line, card: Point): number {
-  if (insideCard(line.a, line.b, card, 12)) return COST.behind;
-  const { x, y } = cardCentre(card);
-  const labelled =
-    Math.abs(line.label.x - x) < (LABEL.width + NODE_WIDTH) / 2 && Math.abs(line.label.y - y) < (LABEL.height + NODE_HEIGHT) / 2;
-  return labelled ? COST.label : 0;
-}
+class Town {
+  readonly regions: Region[] = [];
+  /** From left to right. */
+  private readonly rows: Record<-1 | 1, Plot[]> = { [-1]: [], 1: [] };
+  private links: ReadonlyMap<string, readonly string[]> = new Map();
 
-/** The length of the line between two cards, and more when its label does not fit. `ends`: links the less connected one has besides. */
-function costOfLength(from: Point, to: Point, ends: number): number {
-  const dx = Math.abs(to.x - from.x) || 1e-9;
-  const dy = Math.abs(to.y - from.y) || 1e-9;
-  const length = Math.hypot(dx, dy);
-  const visible = length * (1 - Math.min(NODE_WIDTH / dx, NODE_HEIGHT / dy, 1));
-  const label = Math.min((LABEL.width * length) / dx, (LABEL.height * length) / dy);
-  // Two cards that both have others around them stand further apart.
-  const wanted = label + 84 + 40 * Math.min(4, ends);
-  // Up and down counts double: a screen is wide.
-  return visible * (1 + dy / length) + COST.short * Math.max(0, wanted - visible);
-}
+  get plots(): Plot[] {
+    return [...this.rows[-1], ...this.rows[1]];
+  }
 
-class Board {
-  readonly at = new Map<string, Point>();
-  private readonly links: Link[];
-  private readonly linked = new Map<string, string[]>();
-
-  constructor(links: Link[]) {
+  add(entities: ReadonlyMap<string, CanvasEntity>, ties: readonly Tie[], fresh: readonly string[]) {
+    const links = new Map<string, string[]>();
+    for (const { from, to } of ties) {
+      links.set(from, [...(links.get(from) ?? []), to]);
+      links.set(to, [...(links.get(to) ?? []), from]);
+    }
     this.links = links;
-    for (const { a, b } of links) {
-      this.linked.set(a, [...this.neighbours(a), b]);
-      this.linked.set(b, [...this.neighbours(b), a]);
-    }
+    joinRegions(this.regions, entities, ties, fresh);
+    this.widen();
+    this.found(this.regions.filter((region) => !this.plots.some((plot) => plot.region === region)));
+    for (const plot of this.plots.sort((p, q) => q.region.members.length - p.region.members.length)) this.settle(plot);
   }
 
-  neighbours(id: string): readonly string[] {
-    return this.linked.get(id) ?? [];
+  private linksOf(id: string): readonly string[] {
+    return this.links.get(id) ?? [];
   }
 
-  degree(id: string): number {
-    return this.neighbours(id).length;
-  }
-
-  /** The best connected card next to this one, or itself: cards with the same one belong together. */
-  private group(id: string): string {
-    return this.neighbours(id).reduce((best, other) => (this.degree(other) > this.degree(best) ? other : best), id);
-  }
-
-  lines(without?: string): (Line & { ends: [string, string] })[] {
-    return this.links.flatMap(({ a, b }) => {
-      const from = this.at.get(a);
-      const to = this.at.get(b);
-      return a === without || b === without || !from || !to ? [] : [{ ends: [a, b], ...lineBetween(from, to) }];
-    });
-  }
-
-  /** Puts a card at the best free place near what it is linked to. Says whether it moved. */
-  place(id: string): boolean {
-    const near = this.neighbours(id).flatMap((other) => {
-      const card = this.at.get(other);
-      return card ? [{ other, card, ends: Math.min(this.degree(id), this.degree(other)) - 1 }] : [];
-    });
-    const now = this.at.get(id);
-    if (near.length === 0) {
-      if (!now) this.at.set(id, { x: 0, y: 0 });
-      return !now;
-    }
-    const group = this.group(id);
-    const related = new Set([id, ...this.neighbours(id)]);
-    const others = [...this.at]
-      .filter(([other]) => other !== id)
-      .map(([other, card]) => ({ other, card, stranger: !related.has(other) && this.group(other) !== group }));
-    const lines = this.lines(id);
-
-    const lengths = (point: Point) => near.reduce((sum, { card, ends }) => sum + costOfLength(point, card, ends), 0);
-    /** Infinity as soon as it is not better than `limit`. */
-    const costAt = (point: Point, limit: number, base: number): number => {
-      let cost = base;
-      for (const { card } of others) if (overlaps(point, card, GAP.x, GAP.y)) return Infinity;
-      const own = near.map(({ other, card }) => ({ other, ...lineBetween(point, card) }));
-      own.forEach((line, i) => {
-        for (const second of own.slice(i + 1)) if (labelsMeet(line.label, second.label)) cost += COST.label;
-      });
-      for (const { other, card, stranger } of others) {
-        if (stranger && overlaps(point, card, GROUP_GAP.x, GROUP_GAP.y)) cost += COST.stranger;
-        for (const line of own) if (line.other !== other) cost += costOver(line, card);
-        if (cost >= limit) return Infinity;
-      }
-      for (const line of lines) {
-        cost += costOver(line, point);
-        for (const mine of own) {
-          if (!line.ends.includes(mine.other) && linesCross(line.a, line.b, mine.a, mine.b)) cost += COST.crossing;
-          if (labelsMeet(line.label, mine.label)) cost += COST.label;
+  /** Makes room for fresh cards: rows, or columns for a region at an end of its row, whatever keeps the map in the form of a screen. */
+  private widen() {
+    const full = this.plots.filter((plot) => capacityOf(plot) < plot.region.members.length);
+    const deepen = (plot: Plot) => {
+      plot.depth = Math.max(plot.depth, Math.ceil(plot.region.members.length / (plot.last - plot.first + 1)));
+    };
+    const deep = new Map(full.map((plot) => [plot, plot.depth]));
+    full.forEach(deepen);
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const plot of full) {
+        const row = this.rows[plot.side];
+        const { first, last, depth } = plot;
+        // Of two sides the one that leaves the best connected card more in the middle.
+        const [hub] = [...plot.cards].sort(([a], [b]) => this.linksOf(b).length - this.linksOf(a).length);
+        const ways = [...(plot === row.at(-1) ? [{ first, last: last + 1 }] : []), ...(plot === row[0] ? [{ first: first - 1, last }] : [])];
+        if (hub && hub[1].column * 2 < first + last) ways.reverse();
+        const now = widthOnScreen(this.plots);
+        for (const way of ways) {
+          Object.assign(plot, way, { depth: deep.get(plot) });
+          deepen(plot);
+          if (plot.depth < depth && widthOnScreen(this.plots) < now) {
+            changed = true;
+            break;
+          }
+          Object.assign(plot, { first, last, depth });
         }
-        if (cost >= limit) return Infinity;
       }
+    }
+  }
+
+  /** Finds the places of new regions together: tied ones near each other, and the map in the form of a screen. */
+  private found(regions: readonly Region[]) {
+    if (regions.length === 0) return;
+    const bySize = [...regions].sort((p, q) => q.members.length - p.members.length);
+    const regionOf = new Map(this.regions.flatMap((region) => region.members.map((id) => [id, region.id] as const)));
+    const pulls = new Map<string, number>();
+    for (const [id, others] of this.links) {
+      for (const other of others) {
+        const pair = `${regionOf.get(id)} ${regionOf.get(other)}`;
+        if (regionOf.has(id) && regionOf.has(other)) pulls.set(pair, (pulls.get(pair) ?? 0) + 1);
+      }
+    }
+    interface Plan {
+      side: -1 | 1;
+      atEnd: boolean;
+      region: Region;
+    }
+    const build = (plan: readonly Plan[], rows: number): Record<-1 | 1, Plot[]> => {
+      const result = { [-1]: [...this.rows[-1]], 1: [...this.rows[1]] };
+      for (const { side, atEnd, region } of plan) {
+        const row = result[side];
+        const columns = Math.max(region.id === LOOSE ? 1 : 2, Math.ceil(region.members.length / rows));
+        const width = columns * STEP.x - (STEP.x - NODE_WIDTH);
+        const left = row.length === 0 ? 0 : atEnd ? endOf(row.at(-1)!) + REGION_GAP : startOf(row[0]!) - REGION_GAP - width;
+        const plot: Plot = { region, side, left, first: 0, last: columns - 1, depth: Math.ceil(region.members.length / columns), cards: new Map() };
+        if (atEnd) row.push(plot);
+        else row.unshift(plot);
+      }
+      // On an empty map both rows are new, and stand in the middle of each other.
+      if (this.plots.length === 0 && result[1].length > 0 && result[-1].length > 0) {
+        const middle = (row: Plot[]) => (startOf(row[0]!) + endOf(row.at(-1)!)) / 2;
+        const shift = middle(result[-1]) - middle(result[1]);
+        for (const plot of result[1]) plot.left += shift;
+      }
+      return result;
+    };
+    const costOf = (rows: Record<-1 | 1, Plot[]>) => {
+      const plots = [...rows[-1], ...rows[1]];
+      let far = 0;
+      let count = 0;
+      plots.forEach((p, i) => {
+        for (const q of plots.slice(i + 1)) {
+          const weight = pulls.get(`${p.region.id} ${q.region.id}`) ?? 0;
+          const x = Math.abs(startOf(p) + endOf(p) - startOf(q) - endOf(q)) / 2;
+          far += weight * (x + (p.side === q.side ? 0 : STREET + STEP.y));
+          count += weight;
+        }
+      });
+      // A region between two others can only grow away from the street: the large ones go to the ends.
+      const closedIn = [-1, 1].flatMap((side) => plots.filter((plot) => plot.side === side).slice(1, -1));
+      const crowd = closedIn.reduce((sum, { region }) => sum + (region.id === LOOSE ? 0 : region.members.length), 0) / plots.reduce((sum, { region }) => sum + region.members.length, 0);
+      return widthOnScreen(plots, FOUNDING) + far / (count || 1) + crowd * CLOSED_IN;
+    };
+    let best: { plan: Plan[]; rows: number; cost: number } | null = null;
+    for (const rows of [2, 3, 4, 5, 6]) {
+      let plan: Plan[] = [];
+      let cost = Infinity;
+      const better = (next: Plan[]) => {
+        const price = costOf(build(next, rows));
+        if (price >= cost - 0.01) return false;
+        [plan, cost] = [next, price];
+        return true;
+      };
+      for (const region of bySize) {
+        const before = plan;
+        cost = Infinity;
+        for (const side of [-1, 1] as const) for (const atEnd of [true, false]) better([...before, { side, atEnd, region }]);
+      }
+      const ends = ([-1, 1] as const).flatMap((side) => [true, false].map((atEnd) => ({ side, atEnd })));
+      for (let round = 0; round < 12; round++) {
+        const tries = plan.flatMap((item, i) => {
+          const rest = plan.filter((other) => other !== item);
+          return [...rest, null].flatMap((_, to) => ends.filter((end) => to !== i || end.side !== item.side || end.atEnd !== item.atEnd).map((end) => [...rest.slice(0, to), { ...item, ...end }, ...rest.slice(to)]));
+        });
+        if (!tries.map(better).includes(true)) break;
+      }
+      if (!best || cost < best.cost - 0.01) best = { plan, rows, cost };
+    }
+    const built = build(best!.plan, best!.rows);
+    this.rows[-1] = built[-1];
+    this.rows[1] = built[1];
+  }
+
+  /** Gives the fresh cards of a region the free cells where their lines are short and cross little. */
+  private settle(plot: Plot) {
+    const fresh = plot.region.members.filter((id) => !plot.cards.has(id));
+    if (fresh.length === 0) return;
+    const inside = new Set(plot.region.members);
+    const near = (id: string) => this.linksOf(id).filter((other) => inside.has(other));
+    const where = new Map(this.plots.flatMap((other) => other.region.members.map((id) => {
+      const cell = other.cards.get(id);
+      return [id, cell ? pointOf(other, cell) : { x: (startOf(other) + endOf(other) - NODE_WIDTH) / 2, y: pointOf(other, { column: 0, row: (other.depth - 1) / 2 }).y }] as const;
+    })));
+    const outside = new Map(fresh.map((id) => [id, this.linksOf(id).filter((other) => !inside.has(other)).map((other) => where.get(other)!)]));
+    const keyOf = ({ column, row }: Cell) => `${column} ${row}`;
+    const taken = new Set([...plot.cards.values()].map(keyOf));
+    const cells: Cell[] = [];
+    for (let row = 0; row < plot.depth; row++) {
+      for (let column = plot.first; column <= plot.last; column++) if (!taken.has(keyOf({ column, row }))) cells.push({ column, row });
+    }
+
+    const at = new Map<string, Cell>();
+    const cardAt = new Map<string, string>();
+    const put = (id: string, cell: Cell | undefined) => {
+      const now = at.get(id);
+      if (now && cardAt.get(keyOf(now)) === id) cardAt.delete(keyOf(now));
+      if (!cell) return void at.delete(id);
+      at.set(id, cell);
+      cardAt.set(keyOf(cell), id);
+    };
+    const costAt = (id: string): number => {
+      const { column, row } = at.get(id)!;
+      let cost = row * 0.06;
+      const own = near(id);
+      for (const other of own) {
+        const cell = at.get(other);
+        if (!cell) continue;
+        const x = Math.abs(cell.column - column);
+        const y = Math.abs(cell.row - row);
+        // A card with few links has to stand at one of them.
+        const weight = 1 + 2 / Math.min(own.length, near(other).length);
+        // Beside each other there is no room for a label.
+        cost += weight * (x > 1 || y > 1 ? 2.5 + Math.hypot(x, y) : y === 0 ? 1.8 : x === 0 ? 1 : 1.25);
+        if (x !== 1 || y !== 1) continue;
+        const [p, q] = [cardAt.get(keyOf({ column, row: cell.row })), cardAt.get(keyOf({ column: cell.column, row }))];
+        if (p && q && this.linksOf(p).includes(q)) cost += 1;
+      }
+      const point = pointOf(plot, at.get(id)!);
+      for (const other of outside.get(id) ?? []) cost += (Math.abs(other.x - point.x) / STEP.x + Math.abs(other.y - point.y) / STEP.y) * 0.12;
       return cost;
     };
 
-    const places = new Map<string, { point: Point; base: number }>();
-    for (const { card } of near) {
-      for (let column = -REACH; column <= REACH; column++) {
-        for (let row = -REACH; row <= REACH; row++) {
-          const point = { x: card.x + column * STEP_X, y: card.y + row * STEP_Y };
-          const key = `${point.x} ${point.y}`;
-          if (!places.has(key)) places.set(key, { point, base: lengths(point) });
+    let best: { places: Map<string, Cell>; cost: number } | null = null;
+    let random = 7;
+    const next = () => (random = (random * 16807) % 2147483647) / 2147483647;
+    for (let start = 0; start < (fresh.length > 40 ? 2 : 14); start++) {
+      at.clear();
+      cardAt.clear();
+      for (const [id, cell] of plot.cards) put(id, cell);
+      const left = new Map(fresh.map((id) => [id, start === 0 ? 0 : next() * 3]));
+      while (left.size > 0) {
+        const placed = (id: string) => near(id).filter((other) => at.has(other)).length;
+        const id = [...left.keys()].reduce((p, q) => (placed(q) * 3 + near(q).length + left.get(q)! > placed(p) * 3 + near(p).length + left.get(p)! ? q : p));
+        left.delete(id);
+        let [place, least]: [Cell | undefined, number] = [undefined, Infinity];
+        for (const cell of cells) {
+          if (cardAt.has(keyOf(cell))) continue;
+          put(id, cell);
+          // The first one goes to the middle.
+          const middle = placed(id) > 0 ? 0 : Math.abs(cell.column - (plot.first + plot.last) / 2) + Math.abs(cell.row - (plot.depth - 1) / 2);
+          const cost = costAt(id) + middle;
+          if (cost < least) [place, least] = [cell, cost];
         }
+        put(id, place);
       }
+      for (let round = 0; round < 40; round++) {
+        let changed = false;
+        for (const id of fresh) {
+          for (const cell of cells) {
+            const from = at.get(id)!;
+            if (cell === from) continue;
+            const other = cardAt.get(keyOf(cell));
+            const before = costAt(id) + (other ? costAt(other) : 0);
+            put(id, undefined);
+            if (other) put(other, from);
+            put(id, cell);
+            if (costAt(id) + (other ? costAt(other) : 0) < before - 1e-6) {
+              changed = true;
+              continue;
+            }
+            put(id, undefined);
+            if (other) put(other, cell);
+            put(id, from);
+          }
+        }
+        if (!changed) break;
+      }
+      const cost = fresh.reduce((sum, id) => sum + costAt(id), 0);
+      if (!best || cost < best.cost - 1e-6) best = { places: new Map(at), cost };
     }
-    const nearest = [...places.values()].sort((p, q) => p.base - q.base || p.point.y - q.point.y || p.point.x - q.point.x);
-    let best = now;
-    let limit = now ? costAt(now, Infinity, lengths(now)) - 1 : Infinity;
-    for (const { point, base } of nearest) {
-      if (base >= limit) break;
-      const cost = costAt(point, limit, base);
-      if (cost < limit) [best, limit] = [point, cost];
-    }
-    // Everything around is taken. Below the lowest card there is always room.
-    best ??= { x: near[0]!.card.x, y: Math.max(...others.map(({ card }) => card.y)) + 3 * STEP_Y };
-    this.at.set(id, best);
-    return best !== now;
+    for (const id of fresh) plot.cards.set(id, best!.places.get(id)!);
   }
-
-  /** Places these cards, the best connected first and then what is linked to it, and goes over them until none finds a better place. */
-  grow(ids: readonly string[]) {
-    const left = new Set([...ids].sort((a, b) => this.degree(b) - this.degree(a) || a.localeCompare(b)));
-    const placed: string[] = [];
-    while (left.size > 0) {
-      const links = (id: string) => this.neighbours(id).filter((other) => this.at.has(other)).length;
-      const next = [...left].reduce((best, id) => (links(id) > links(best) ? id : best));
-      this.place(next);
-      placed.push(next);
-      left.delete(next);
-    }
-    for (let round = 0; round < 4; round++) {
-      if (!placed.map((id) => this.place(id)).includes(true)) break;
-    }
-  }
-
-  /** Whether the cards can stand there: not near another card, and not on a line. */
-  isFree(cards: readonly Point[], gap: Point): boolean {
-    const lines = this.lines();
-    return cards.every(
-      (card) =>
-        [...this.at.values()].every((other) => !overlaps(card, other, gap.x, gap.y)) &&
-        lines.every((line) => costOver(line, card) === 0),
-    );
-  }
-}
-
-/** Cards that are linked to each other, directly or through others: the largest group first. */
-function islandsOf(ids: readonly string[], board: Board): string[][] {
-  const left = new Set(ids);
-  const islands: string[][] = [];
-  for (const id of ids) {
-    if (!left.delete(id)) continue;
-    const island = [id];
-    for (const member of island) {
-      for (const other of board.neighbours(member)) if (left.delete(other)) island.push(other);
-    }
-    islands.push(island);
-  }
-  return islands.sort((a, b) => b.length - a.length);
-}
-
-function boxOf(cards: Iterable<Point>) {
-  const all = [...cards];
-  const left = Math.min(...all.map((card) => card.x));
-  const top = Math.min(...all.map((card) => card.y));
-  const right = Math.max(...all.map((card) => card.x)) + NODE_WIDTH;
-  const bottom = Math.max(...all.map((card) => card.y)) + NODE_HEIGHT;
-  return { left, top, right, bottom, x: (left + right) / 2, y: (top + bottom) / 2 };
-}
-
-/** The first place that `fits`, going outwards from `from`. */
-function nearestPlace(from: Point, step: Point, fits: (point: Point) => boolean, leftOnly = false): Point {
-  for (let ring = 0; ; ring++) {
-    const places: Point[] = [];
-    for (let column = -ring; column <= (leftOnly ? 0 : ring); column++) {
-      const row = ring - Math.abs(column);
-      for (const y of row ? [row, -row] : [0]) places.push({ x: from.x + column * step.x, y: from.y + y * step.y });
-    }
-    const place = places.find(fits);
-    if (place) return place;
-  }
-}
-
-function addIsland(board: Board, island: ReadonlyMap<string, Point>) {
-  let shift = { x: 0, y: 0 };
-  if (board.at.size > 0) {
-    const [map, own] = [boxOf(board.at.values()), boxOf(island.values())];
-    const from = {
-      x: Math.round((map.x - own.x) / STEP_X) * STEP_X,
-      y: Math.round((map.y - own.y) / STEP_Y) * STEP_Y,
-    };
-    const moved = ({ x, y }: Point) => [...island.values()].map((card) => ({ x: card.x + x, y: card.y + y }));
-    shift = nearestPlace(from, { x: 2 * STEP_X, y: 2 * STEP_Y }, (point) => board.isFree(moved(point), ISLAND_GAP));
-  }
-  for (const [id, card] of island) board.at.set(id, { x: card.x + shift.x, y: card.y + shift.y });
 }
 
 /** Where a card stands, and the only card it was linked to when it came, if there was just one. */
 export interface Placed extends Point {
   leafOf: string | null;
+  /** The region it is in. */
+  region: string;
+}
+
+export interface Picture {
+  cards: Map<string, Placed>;
+  regions: Region[];
 }
 
 /**
- * A place for every card from its links alone, so the same data gives the same picture. It grows with
- * the story: what is seen first is placed first, and what comes later fits in around it, so a step
- * forward moves nothing. `before` keeps the cards of the picture on screen in place also when
- * something older is added, such as a note on an episode long seen.
+ * A place for every card from what can be seen alone, so the same data gives the same picture. It grows
+ * with the story: what is seen first is placed first, and what comes later fits in around it, so a step
+ * forward moves nothing.
  */
-export function arrange(
-  entities: readonly CanvasEntity[],
-  relations: readonly Relation[],
-  order: TitleOrder = {},
-  before: ReadonlyMap<string, Point> = new Map(),
-): Map<string, Placed> {
+export function arrange(entities: readonly CanvasEntity[], relations: readonly Relation[], order: TitleOrder = {}): Picture {
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
   const seen = new Map(
     canvasEntities(entities)
       .map((entity) => [entity.id, stageOf(order, entity.debutTitleId, entity.debutSeason, entity.debutEpisode)] as const)
       .sort(([a, p], [b, q]) => compareStages(p, q) || a.localeCompare(b)),
   );
   const links = relations
-    .map(({ edge, history }): Link => {
-      const [a, b] = edge.fromEntityId < edge.toEntityId ? [edge.fromEntityId, edge.toEntityId] : [edge.toEntityId, edge.fromEntityId];
+    .map(({ edge, history }) => {
       const [first] = [edge, ...history]
-        .map((item) => stageOf(order, item.sourceTitleId, item.sourceSeason, item.sourceEpisode))
-        .sort(compareStages);
-      return { a, b, stage: [first!, seen.get(a)!, seen.get(b)!].sort(compareStages)[2]! };
+        .map((item) => ({ item, stage: stageOf(order, item.sourceTitleId, item.sourceSeason, item.sourceEpisode) }))
+        .sort((p, q) => compareStages(p.stage, q.stage));
+      const { fromEntityId: from, toEntityId: to, confidence } = first!.item;
+      return { from, to, confirmed: confidence === 'confirmed', stage: [first!.stage, seen.get(from)!, seen.get(to)!].sort(compareStages)[2]! };
     })
-    .sort((p, q) => p.a.localeCompare(q.a) || p.b.localeCompare(q.b));
+    .sort((p, q) => p.from.localeCompare(q.from) || p.to.localeCompare(q.to));
 
-  const at = new Map<string, Point>();
-  for (const [id, point] of before) if (seen.has(id)) at.set(id, point);
-  const loose: string[] = [];
+  const town = new Town();
   const leafOf = new Map<string, string>();
+  const before = new Set<string>();
   const stages = [...seen.values()].filter((stage, i, all) => i === 0 || compareStages(all[i - 1]!, stage) !== 0);
   for (const stage of stages) {
     const known = links.filter((link) => compareStages(link.stage, stage) <= 0);
-    const board = new Board(known);
-    for (const [id, point] of at) board.at.set(id, point);
-    const ids = [...seen].filter(([, own]) => compareStages(own, stage) === 0).map(([id]) => id);
-    const fresh = ids.filter((id) => !at.has(id));
-
-    const linked = fresh.filter((id) => board.degree(id) > 0);
-    const islands = islandsOf(linked, board);
-    const touches = (island: string[]) => island.some((id) => board.neighbours(id).some((other) => at.has(other)));
-    board.grow(islands.filter(touches).flat());
-    for (const island of islands.filter((item) => !touches(item))) {
-      const own = new Board(known);
-      own.grow(island);
-      addIsland(board, own.at);
+    const fresh = [...seen].filter(([, own]) => compareStages(own, stage) === 0).map(([id]) => id);
+    town.add(byId, known, fresh);
+    for (const id of fresh) {
+      const own = known.filter(({ from, to }) => from === id || to === id).map(({ from, to }) => (from === id ? to : from));
+      if (own.length === 1 && (before.has(own[0]!) || known.filter(({ from, to }) => from === own[0] || to === own[0]).length > 1)) leafOf.set(id, own[0]!);
     }
-
-    // Without a link: together, to the left of what was there when the first of them came.
-    for (const id of ids.filter((item) => board.degree(item) === 0)) {
-      if (!board.at.has(id)) {
-        const first = loose.map((item) => board.at.get(item)).find(Boolean);
-        const box = boxOf(board.at.values());
-        const from = first ?? (board.at.size > 0 ? { x: Math.floor((box.left - NODE_WIDTH - GROUP_GAP.x) / STEP_X) * STEP_X, y: Math.round(box.y / STEP_Y) * STEP_Y } : { x: 0, y: 0 });
-        board.at.set(id, nearestPlace(from, { x: 3 * STEP_X, y: 2 * STEP_Y }, (point) => board.isFree([point], GAP), true));
-      }
-      loose.push(id);
-    }
-
-    for (const [id, point] of board.at) at.set(id, point);
-    const rank = new Map([...at.keys()].map((id, index) => [id, index]));
-    for (const id of ids) {
-      const [only, ...more] = board.neighbours(id);
-      if (only && more.length === 0 && rank.get(only)! < rank.get(id)!) leafOf.set(id, only);
-    }
+    fresh.forEach((id) => before.add(id));
   }
-  return new Map([...at].map(([id, { x, y }]) => [id, { x, y, leafOf: leafOf.get(id) ?? null }]));
+  const cards = new Map(town.plots.flatMap((plot) => [...plot.cards].map(([id, cell]) => [id, { ...pointOf(plot, cell), leafOf: leafOf.get(id) ?? null, region: plot.region.id }] as const)));
+  return { cards, regions: town.regions };
+}
+
+export interface RegionBox extends Point {
+  id: string;
+  /** The card it is named after. */
+  name: string;
+  width: number;
+  height: number;
+}
+
+/** The ground of the named regions, with the room for the name at the top. A card the user took elsewhere does not stretch it. */
+export function regionBoxes({ regions, cards }: Picture, at: ReadonlyMap<string, Point>): RegionBox[] {
+  return regions.flatMap(({ id, name, members }) => {
+    const own = members.filter((member) => at.get(member)!.x === cards.get(member)!.x && at.get(member)!.y === cards.get(member)!.y);
+    if (name === null || own.length === 0) return [];
+    const x = Math.min(...own.map((member) => at.get(member)!.x));
+    const y = Math.min(...own.map((member) => at.get(member)!.y)) - TITLE_HEIGHT;
+    const width = Math.max(...own.map((member) => at.get(member)!.x)) + NODE_WIDTH - x;
+    const height = Math.max(...own.map((member) => at.get(member)!.y)) + NODE_HEIGHT - y;
+    return [{ id, name, x, y, width, height }];
+  });
+}
+
+/** The first place that `fits`, going outwards from `from`. */
+function nearestPlace(from: Point, step: Point, fits: (point: Point) => boolean): Point {
+  for (let ring = 0; ; ring++) {
+    const places: Point[] = [];
+    for (let column = -ring; column <= ring; column++) {
+      const row = ring - Math.abs(column);
+      for (const y of row ? [row, -row] : [0]) places.push({ x: from.x + column * step.x, y: from.y + y * step.y });
+    }
+    const place = places.find(fits);
+    if (place) return place;
+  }
 }
 
 /**
@@ -353,7 +420,7 @@ export function withMoved(
   const taken: Point[] = [];
   for (const { id, point, rank } of targets.sort((a, b) => a.rank - b.rank)) {
     const fits = (place: Point) => taken.every((other) => !overlaps(place, other, 16));
-    const place = rank === 0 ? point : nearestPlace(point, { x: STEP_X / 2, y: STEP_Y / 2 }, fits);
+    const place = rank === 0 ? point : nearestPlace(point, { x: STEP.x / 2, y: STEP.y / 2 }, fits);
     taken.push(place);
     result.set(id, place);
   }
