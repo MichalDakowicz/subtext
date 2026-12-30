@@ -1,0 +1,523 @@
+import { compareNumericCoords, progressToNumericCoord, type ProgressCoord, type SpaceTitle } from '@subtext/shared';
+import { z } from 'zod';
+import { errorFacts } from '../../log.js';
+import { createSourceHttp, SourceError } from './http.js';
+import { plain, sections, sentences, stripComments, templates, type Section, type Template } from './wikitext.js';
+
+// Texts about a title for the research, never past the point asked for (docs/pipeline/app/tech.md, "Outside
+// services"). Whatever is not surely about an episode up to that point is left out, so it never reaches an AI.
+
+export interface SourceText {
+  /** (0, 0) is what one knows before watching, a film that was watched is (1, 1). */
+  readonly season: number;
+  readonly episode: number;
+  readonly source: 'TVmaze' | 'Wikipedia';
+  readonly url: string;
+  readonly licence: 'CC BY-SA 4.0';
+  readonly text: string;
+}
+
+export interface Sources {
+  readonly texts: SourceText[];
+  /** Services that did not answer: the texts may be fewer than there are. */
+  readonly unavailable: SourceError['source'][];
+}
+
+export type SourceTitle = Pick<
+  SpaceTitle,
+  'mediaType' | 'title' | 'releaseYear' | 'tvmazeId' | 'wikipediaSlug' | 'totalSeasons' | 'episodeCounts'
+>;
+
+type Http = ReturnType<typeof createSourceHttp>;
+
+const BATCH = 10;
+/** A season before the marker may have a double episode or two split up. More means seasons are counted another way. */
+const SPLIT_SLACK = 2;
+
+const EpisodesSchema = z.array(
+  z.object({
+    url: z.string(),
+    name: z.string(),
+    season: z.number().int(),
+    number: z.number().int().nullable(),
+    airdate: z.string().nullish(),
+    summary: z.string().nullish(),
+  }),
+);
+const SearchSchema = z.array(
+  z.object({ show: z.object({ id: z.number().int().positive(), name: z.string(), premiered: z.string().nullish() }) }),
+);
+const PagesSchema = z.object({
+  query: z
+    .object({
+      normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+      redirects: z.array(z.object({ from: z.string(), to: z.string(), tofragment: z.string().optional() })).optional(),
+      pages: z.array(
+        z.object({
+          title: z.string(),
+          revisions: z.array(z.object({ slots: z.object({ main: z.object({ content: z.string() }) }) })).optional(),
+        }),
+      ),
+    })
+    .optional(),
+});
+
+type Episode = z.infer<typeof EpisodesSchema>[number] & { number: number };
+
+function parse<T extends z.ZodType>(source: SourceError['source'], schema: T, body: unknown): z.infer<T> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    throw new SourceError(source, 'unexpected answer');
+  }
+  return parsed.data;
+}
+
+/** For comparing names: without case, accents and punctuation. "Part 1" and "(1)" stay, they are other episodes. */
+const same = (name: string) =>
+  name
+    .normalize('NFKD')
+    .replace(/&/g, 'and')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .toLowerCase();
+
+// ---- TVmaze
+
+async function findShow(http: Http, title: SourceTitle): Promise<number | null> {
+  if (title.tvmazeId) {
+    return title.tvmazeId;
+  }
+  // Without the year, two series of one name cannot be told apart.
+  if (!title.releaseYear) {
+    return null;
+  }
+  const found = parse('TVmaze', SearchSchema, await http.tvmaze('/search/shows', { q: title.title })).filter(
+    ({ show }) => same(show.name) === same(title.title) && Number(show.premiered?.slice(0, 4)) === title.releaseYear,
+  );
+  return found.length === 1 ? found[0]!.show.id : null;
+}
+
+interface Cut {
+  readonly episodes: Episode[];
+  /** Names of the episodes after the cut. Only to keep them out of the texts, never handed on. */
+  readonly later: ReadonlySet<string>;
+}
+
+const NOTHING: Cut = { episodes: [], later: new Set() };
+
+/** The regular episodes up to the marker that have aired. Cut here, so that nothing later goes on. */
+async function episodesUpTo(http: Http, title: SourceTitle, upTo: Marker): Promise<Cut> {
+  const show = await findShow(http, title);
+  if (show === null) {
+    return NOTHING;
+  }
+  const body = await http.tvmaze(`/shows/${show}/episodes`);
+  if (body === null) {
+    return NOTHING;
+  }
+  const all = parse('TVmaze', EpisodesSchema, body).filter(
+    (episode): episode is Episode => episode.number !== null && episode.season > 0 && episode.number > 0,
+  );
+
+  const inSeason = (season: number) => all.filter((episode) => episode.season === season).length;
+  const known = new Map(
+    Object.entries(title.episodeCounts)
+      .filter(([, count]) => count > 0)
+      .map(([season, count]) => [Number(season), count]),
+  );
+  const lastKnown = Math.max(title.totalSeasons, ...known.keys());
+  const limit = progressToNumericCoord(upTo, title.mediaType);
+
+  // TVmaze counts otherwise than the title does: a number could then mean a later episode.
+  let firstDoubtful = Infinity;
+  if (upTo.status === 'in_progress') {
+    for (const [season, count] of known) {
+      const doubtful =
+        season < upTo.season ? inSeason(season) > count + SPLIT_SLACK : season === upTo.season && inSeason(season) < count;
+      if (doubtful) {
+        firstDoubtful = Math.min(firstDoubtful, season);
+      }
+    }
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const episodes = all.filter(
+    ({ season, number, airdate }) =>
+      compareNumericCoords([season, number], limit) <= 0 &&
+      season < firstDoubtful &&
+      // A series that got new episodes since the title was saved: "watched" does not mean those.
+      (lastKnown === 0 || season <= lastKnown) &&
+      (upTo.status !== 'watched' || !known.has(season) || number <= known.get(season)!) &&
+      !!airdate &&
+      airdate <= today,
+  );
+  const names = new Set(episodes.map((episode) => same(episode.name)));
+  return {
+    episodes,
+    later: new Set(all.map((episode) => same(episode.name)).filter((name) => !names.has(name))),
+  };
+}
+
+// A summary of one episode sometimes says what only a later one shows.
+const LOOKS_AHEAD =
+  /\b(later|future|subsequent|next|upcoming) (episodes?|seasons?)\b|\b(later|eventually) (\w+ )?(revealed|shown|evidenced|established|confirmed|seen)\b|\b(revealed|shown|seen|confirmed) later\b|\bwill (later|eventually)\b|\b(seasons?|episodes?) later\b/i;
+
+/** Without the sentences that point past this episode: in words, by a season number or by a later episode's name. */
+function withoutLookingAhead(text: string, season: number, later: ReadonlySet<string>): string {
+  const ahead = (sentence: string) =>
+    LOOKS_AHEAD.test(sentence) ||
+    [...sentence.matchAll(/\b(?:season|series) (\d+)\b/gi)].some((match) => Number(match[1]) > season) ||
+    [...sentence.matchAll(/["“]([^"“”]{2,100}?)[,.]?["”]/g)].some((match) => later.has(same(match[1]!)));
+  return text
+    .split('\n')
+    .map((paragraph) => sentences(paragraph).filter((sentence) => !ahead(sentence)).join(' '))
+    .filter(Boolean)
+    .join('\n');
+}
+
+// ---- Wikipedia
+
+interface Page {
+  readonly title: string;
+  readonly text: string;
+  /** Asked for a section of a page, which is not a page about the thing. */
+  readonly section: boolean;
+}
+
+/** By the name that was asked for. Names without a page are not in it. */
+async function loadPages(http: Http, names: readonly string[]): Promise<Map<string, Page>> {
+  const wanted = [...new Set(names)].filter((name) => name && name.length <= 250 && !/[|#<>[\]{}]/.test(name));
+  const found = new Map<string, Page>();
+  for (let from = 0; from < wanted.length; from += BATCH) {
+    const batch = wanted.slice(from, from + BATCH);
+    const { query } = parse('Wikipedia', PagesSchema, await http.wikipedia(batch));
+    for (const name of batch) {
+      const normalized = query?.normalized?.find((entry) => entry.from === name)?.to ?? name;
+      const redirect = query?.redirects?.find((entry) => entry.from === normalized);
+      const page = query?.pages.find((entry) => entry.title === (redirect?.to ?? normalized));
+      const content = page?.revisions?.[0]?.slots.main.content;
+      if (page && content) {
+        found.set(name, { title: page.title, text: stripComments(content), section: !!redirect?.tofragment });
+      }
+    }
+  }
+  return found;
+}
+
+const address = (page: string) =>
+  `https://en.wikipedia.org/wiki/${encodeURIComponent(page.replaceAll(' ', '_')).replaceAll('%2F', '/').replaceAll('%3A', ':')}`;
+
+const infobox = (text: string, kind: 'film' | 'television' | 'television episode') =>
+  templates(text).find((template) => template.name === `infobox ${kind}`);
+
+/** The page of the film or series itself: the one that is stored, or one whose box says the kind and the year. */
+async function findPage(http: Http, title: SourceTitle): Promise<Page | null> {
+  const { wikipediaSlug: slug, title: name, releaseYear: year, mediaType } = title;
+  if (slug) {
+    const stored = slug.replaceAll('_', ' ');
+    return (await loadPages(http, [stored])).get(stored) ?? null;
+  }
+  if (!year) {
+    return null;
+  }
+  const kind = mediaType === 'movie' ? 'film' : 'television';
+  const names =
+    mediaType === 'movie'
+      ? [`${name} (${year} film)`, `${name} (film)`, name]
+      : [`${name} (${year} TV series)`, `${name} (TV series)`, `${name} (miniseries)`, name];
+  const pages = await loadPages(http, names);
+  for (const candidate of names) {
+    const page = pages.get(candidate);
+    const box = page && !page.section && infobox(page.text, kind);
+    const date = box && (box.params.get('released') ?? box.params.get('first_aired') ?? '');
+    if (date && date.includes(String(year))) {
+      return page;
+    }
+  }
+  return null;
+}
+
+// What a lead says about how things go on or how they were received.
+const BEYOND_PREMISE =
+  /\b(seasons?|episodes?|finale|final|finally|later|eventual(ly)?|ultimate(ly)?|end(s|ed|ing)?|until|dea(d|th)s?|die[sd]?|dying|kill(s|ed|ing|er)?|murder(s|ed)?|reveal(s|ed|ing)?|twist|becom(es?|ing)|became|sequels?|prequels?|spin-?offs?|franchise|renew(ed|al)?|cancel(l?ed)?|conclud\w+|award\w*|nominat\w+|acclaim\w*|critics?|gross(ed|ing)?|ratings?|legacy)\b/i;
+const PREMISE =
+  /\b(follows?|following the|cent(er|re)s? (on|around)|revolv(es?|ing) around|tells the story|story of|set in|takes place|chronicles|depicts|focus(es)? on|premise)\b/i;
+
+/** The first sentence says what it is, the others are kept only when they say what it is about. */
+function premise(lead: string): string {
+  return sentences(plain(lead))
+    .filter((sentence, index) => (index === 0 || PREMISE.test(sentence)) && !BEYOND_PREMISE.test(sentence))
+    .join(' ');
+}
+
+const FILM_SECTION = /^(plot|synopsis|themes?\b|.*\banalysis|production|reception|critical (response|reception))/i;
+const AFTER_THE_FILM = /sequel|prequel|future|legacy|franchise|home (media|video)|re-?release|related|spin-?off|popular culture|merchandis|video game|television series|box office|accolades|awards|top ten|lists/i;
+const NAMES_WHAT_CAME_AFTER = /\b(sequels?|prequels?|follow-?up|spin-?offs?|successor|instal?lments?|franchise|trilogy|(two|three|multi)[- ](part|film|picture)|(second|third|next) (film|movie|part|chapter)|part (two|three|ii|iii|2|3))\b/i;
+
+/** Plot, themes, production and reception of a film that was watched, without what came after it. */
+function filmText(wikitext: string, year: number | null): string {
+  const parts: string[] = [];
+  /** Level of the heading under which everything is taken, or left out. */
+  let taken = 0;
+  let skipped = 0;
+  for (const { level, heading, body } of sections(wikitext).slice(1)) {
+    if (skipped && level > skipped) {
+      continue;
+    }
+    skipped = 0;
+    if (level <= taken) {
+      taken = 0;
+    }
+    if (AFTER_THE_FILM.test(heading)) {
+      skipped = level;
+      continue;
+    }
+    if (!taken && FILM_SECTION.test(heading)) {
+      taken = level;
+    }
+    if (!taken) {
+      continue;
+    }
+    const isPlot = /^(plot|synopsis)/i.test(heading);
+    const text = isPlot
+      ? plain(body)
+      : sentences(plain(body))
+          .filter(
+            (sentence) =>
+              !NAMES_WHAT_CAME_AFTER.test(sentence) &&
+              !(year && [...sentence.matchAll(/\b(19|20)\d\d\b/g)].some((match) => Number(match[0]) > year + 1)),
+          )
+          .join(' ');
+    if (text) {
+      parts.push(`${heading}\n${text}`);
+    }
+  }
+  return parts.join('\n\n');
+}
+
+interface Row {
+  /** Numbers in the season. Several when one row or page tells several episodes. */
+  readonly numbers: number[];
+  readonly titles: string[];
+  readonly links: string[];
+  readonly season: number;
+  readonly summary: string;
+  readonly page: string;
+}
+
+const numbersIn = (value: string) => (value.match(/\d+/g) ?? []).map(Number);
+
+/** Which season a row belongs to, or null when the page does not say. */
+function seasonAt(page: Page, headings: readonly Section[], start: number, oneSeason: boolean): number | null {
+  const ofPage = / (?:season|series) (\d+)$/i.exec(page.title);
+  if (ofPage) {
+    return Number(ofPage[1]);
+  }
+  for (const { heading } of headings.filter((section) => section.start < start).reverse()) {
+    const match = /\b(?:season|series) (\d+)\b/i.exec(heading);
+    if (match) {
+      return Number(match[1]);
+    }
+  }
+  return oneSeason ? 1 : null;
+}
+
+function toRow(template: Template, page: Page, headings: readonly Section[], oneSeason: boolean): Row | null {
+  const { params } = template;
+  const season = seasonAt(page, headings, template.start, oneSeason);
+  const all = (name: string) =>
+    [...params].filter(([key]) => new RegExp(`^${name}(_\\d+)?$`).test(key)).map(([, value]) => value);
+  let numbers = all('episodenumber2').flatMap((value) => numbersIn(plain(value)));
+  // Without a number in the season, the overall one is the same, but only in season 1.
+  if (numbers.length === 0 && season === 1) {
+    numbers = all('episodenumber').flatMap((value) => numbersIn(plain(value)));
+  }
+  const raw = [...all('title'), ...all('rtitle')];
+  if (season === null || numbers.length === 0) {
+    return null;
+  }
+  return {
+    season,
+    numbers,
+    titles: raw.map((value) => same(plain(value).replace(/^"|"$/g, ''))),
+    links: raw.flatMap((value) => /\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]/.exec(value)?.[1]?.trim() ?? []),
+    summary: plain(params.get('shortsummary') ?? ''),
+    page: page.title,
+  };
+}
+
+/** Only an episode's own page whose box agrees on season and number, and of it only what happens in it. */
+function episodePlot(page: Page, episode: Episode, row: Row): string {
+  const box = !page.section && infobox(page.text, 'television episode');
+  if (!box) {
+    return '';
+  }
+  const season = numbersIn(plain(box.params.get('season') ?? ''));
+  const numbers = numbersIn(plain(box.params.get('episode') ?? ''));
+  // A page that also tells a later episode is not read.
+  if (season[0] !== episode.season || !numbers.includes(episode.number) || Math.max(...numbers) > Math.max(...row.numbers)) {
+    return '';
+  }
+  const all = sections(page.text);
+  const at = all.findIndex((section) => /^(plot|synopsis|plot summary|summary)$/i.test(section.heading));
+  if (at < 0) {
+    return '';
+  }
+  const rest = all.slice(at + 1);
+  const end = rest.findIndex((section) => section.level <= all[at]!.level);
+  return [all[at]!, ...rest.slice(0, end < 0 ? rest.length : end)]
+    .map((section) => plain(section.body))
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function wikipediaEpisodes(http: Http, title: SourceTitle, episodes: Episode[]): Promise<SourceText[]> {
+  if (episodes.length === 0) {
+    return [];
+  }
+  const show = await findPage(http, title);
+  if (!show) {
+    return [];
+  }
+  const name = show.title.replace(/ \([^)]*\)$/, '');
+  // Only the pages of seasons that have an episode up to the marker are asked for.
+  const seasons = [...new Set(episodes.map((episode) => episode.season))];
+  const pages = await loadPages(http, [
+    ...seasons.flatMap((season) => [
+      `${show.title} season ${season}`,
+      `${show.title} series ${season}`,
+      `${name} season ${season}`,
+    ]),
+    `List of ${name} episodes`,
+  ]);
+  const oneSeason = title.totalSeasons === 1;
+  const unique = new Map([show, ...pages.values()].map((page) => [page.title, page]));
+  const rows = [...unique.values()]
+    // A season page first: it has the longer summaries.
+    .sort((a, b) => Number(/ (season|series) \d+$/i.test(b.title)) - Number(/ (season|series) \d+$/i.test(a.title)))
+    .flatMap((page) => {
+      const headings = sections(page.text).slice(1);
+      return templates(page.text)
+        .filter((template) => /^episode list(\/sublist)?$/.test(template.name))
+        .flatMap((template) => toRow(template, page, headings, oneSeason) ?? []);
+    });
+
+  const released = new Set(episodes.map((episode) => `${episode.season} ${episode.number}`));
+  const titleCount = new Map<string, number>();
+  for (const episode of episodes) {
+    const key = `${episode.season} ${same(episode.name)}`;
+    titleCount.set(key, (titleCount.get(key) ?? 0) + 1);
+  }
+  const matched = episodes.flatMap((episode) => {
+    // Two episodes of one name: a row could tell both.
+    if (titleCount.get(`${episode.season} ${same(episode.name)}`)! > 1) {
+      return [];
+    }
+    const fitting = rows.filter(
+      (row) =>
+        row.season === episode.season &&
+        row.numbers.includes(episode.number) &&
+        row.titles.includes(same(episode.name)) &&
+        row.numbers.every((number) => released.has(`${row.season} ${number}`)),
+    );
+    return fitting.length > 0 ? [{ episode, fitting }] : [];
+  });
+
+  const linked = await loadPages(
+    http,
+    matched.flatMap(({ fitting }) => fitting.flatMap((row) => row.links)),
+  );
+
+  const texts = new Map<string, SourceText>();
+  for (const { episode, fitting } of matched) {
+    let found: { text: string; page: string; row: Row } | null = null;
+    for (const row of fitting) {
+      for (const link of row.links) {
+        const page = linked.get(link);
+        const text = page ? episodePlot(page, episode, row) : '';
+        if (text) {
+          found ??= { text, page: page!.title, row };
+        }
+      }
+    }
+    const withSummary = fitting.find((row) => row.summary);
+    if (!found && withSummary) {
+      found = { text: withSummary.summary, page: withSummary.page, row: withSummary };
+    }
+    if (found) {
+      // A text about two episodes belongs to the later one.
+      const number = Math.max(...found.row.numbers);
+      texts.set(`${episode.season} ${number}`, {
+        season: episode.season,
+        episode: number,
+        source: 'Wikipedia',
+        url: address(found.page),
+        licence: 'CC BY-SA 4.0',
+        text: found.text,
+      });
+    }
+  }
+  return [...texts.values()];
+}
+
+// ----
+
+type Marker = Pick<ProgressCoord, 'status' | 'season' | 'episode'>;
+
+export function createSources({ publicHost }: { publicHost: string }) {
+  const http = createSourceHttp(publicHost);
+
+  return {
+    /** `upTo` is the marker of the title. Specials are not read: nothing says when they are seen. */
+    async loadSources(title: SourceTitle, upTo: Marker): Promise<Sources> {
+      const unavailable = new Set<SourceError['source']>();
+      const attempt = async (load: () => Promise<SourceText[]>): Promise<SourceText[]> => {
+        try {
+          return await load();
+        } catch (error) {
+          if (!(error instanceof SourceError)) {
+            throw error;
+          }
+          console.error(JSON.stringify({ level: 'error', message: 'research source', ...errorFacts(error) }));
+          unavailable.add(error.source);
+          return [];
+        }
+      };
+
+      /** One text of the page of the title itself. `point` is its season and its episode: (0, 0) or (1, 1). */
+      const ofPage = async (point: 0 | 1, read: (page: Page) => string): Promise<SourceText[]> => {
+        const page = await findPage(http, title);
+        const text = page && !page.section ? read(page) : '';
+        return text
+          ? [{ season: point, episode: point, source: 'Wikipedia', url: address(page!.title), licence: 'CC BY-SA 4.0', text }]
+          : [];
+      };
+
+      let texts: SourceText[] = [];
+      if (upTo.status === 'not_started') {
+        texts = await attempt(() => ofPage(0, (page) => premise(sections(page.text)[0]!.body)));
+      } else if (title.mediaType === 'movie') {
+        if (upTo.status === 'watched') {
+          texts = await attempt(() => ofPage(1, (page) => filmText(page.text, title.releaseYear)));
+        }
+      } else {
+        let cut = NOTHING;
+        const fromTvmaze = await attempt(async () => {
+          cut = await episodesUpTo(http, title, upTo);
+          return cut.episodes.flatMap((episode) => {
+            const text = plain((episode.summary ?? '').replace(/<\/p>/gi, '\n'));
+            return text
+              ? [{ season: episode.season, episode: episode.number, source: 'TVmaze', url: episode.url, licence: 'CC BY-SA 4.0', text } as const]
+              : [];
+          });
+        });
+        // Without the list of TVmaze nothing says which episode a row of Wikipedia is.
+        const found = [...fromTvmaze, ...(await attempt(() => wikipediaEpisodes(http, title, cut.episodes)))];
+        texts = found
+          .map((source) => ({ ...source, text: withoutLookingAhead(source.text, source.season, cut.later) }))
+          .filter((source) => source.text)
+          .sort((a, b) => a.season - b.season || a.episode - b.episode);
+      }
+      return { texts, unavailable: [...unavailable] };
+    },
+  };
+}
