@@ -1,8 +1,10 @@
 import type { HealthResponse, VersionResponse } from '@subtext/shared';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { isSupabaseConfigured, type ServerConfig } from './config.js';
+import { type ServerConfig } from './config.js';
+import { supabaseHealth } from './health.js';
 import { fail, handleError } from './http.js';
+import { logFailures } from './log.js';
 import { mcpRoutes } from './mcp/route.js';
 import { createTokenVerifier, requireAuth, type TokenVerifier } from './middleware/auth.js';
 import { accountRoutes, publicAuthRoutes } from './routes/auth.js';
@@ -22,6 +24,7 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
   const app = new Hono();
   app.onError(handleError);
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
+  app.use(logFailures);
   app.use(securityHeaders(config));
 
   app.get('/version.json', (c) => {
@@ -36,12 +39,10 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
       onError: () => fail(413, 'The request is too large'),
     }),
   );
-  app.get('/api/health', (c) =>
-    c.json<HealthResponse>({
-      ok: true,
-      commit: config.deployCommit,
-      supabase: isSupabaseConfigured(config) ? 'configured' : 'unconfigured',
-    }),
+  const supabase = supabaseHealth(config);
+  // Always 200 while the app runs: a Supabase that is away for a moment must not make a deploy go back.
+  app.get('/api/health', async (c) =>
+    c.json<HealthResponse>({ ok: true, commit: config.deployCommit, supabase: await supabase() }),
   );
   app.route('/api/auth', publicAuthRoutes(config));
 

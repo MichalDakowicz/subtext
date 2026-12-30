@@ -93,7 +93,7 @@ export class AiError extends HTTPException {
     const [status, message] = PROBLEMS[problem];
     super(status, {
       message: message(PROVIDER_NAMES[provider]),
-      cause: Object.assign(new Error(`${PROVIDER_NAMES[provider]}: ${detail}`), { name: 'AiError', code: problem }),
+      cause: Object.assign(new Error(`${PROVIDER_NAMES[provider]}: ${detail}`), { name: 'AiError', code: problem, detail }),
     });
   }
 }
