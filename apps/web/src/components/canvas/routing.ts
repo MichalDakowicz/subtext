@@ -41,7 +41,7 @@ function labelSize(text: string, width: number, { letter, line, padding, spare }
 }
 
 /** A line keeps this far from cards that are not its own. */
-const CLEARANCE = 8;
+export const CLEARANCE = 8;
 /** How far from the corner of a card a line turns, and how much further out the next one that turns there. */
 const CORNER = 13;
 const CORNER_STEP = 5;

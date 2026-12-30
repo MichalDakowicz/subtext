@@ -20,7 +20,7 @@ import {
 } from './graph';
 import { arrange, nameBox, nameSize, regionBoxes, withMoved } from './layout';
 import { OverviewMap } from './OverviewMap';
-import { rankLines } from './ranking';
+import { countUndrawn, rankLines } from './ranking';
 import { RegionNames } from './RegionNames';
 import { routeEdges } from './routing';
 import { densestPart, DISTANT_ZOOM, FAR_ZOOM, frame, INSPECTOR_SPACE, isInView, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
@@ -112,11 +112,7 @@ export function GraphCanvas({
     const names = grounds.map((ground) => ground.name);
     const ranking = rankLines(relations, picture.regions, settled, grounds);
     const drawn = allLines ? relations : relations.filter(({ edge }) => ranking.drawn.has(edge.id));
-    const more = new Map<string, number>();
-    for (const { edge } of relations) {
-      if (allLines || ranking.drawn.has(edge.id)) continue;
-      for (const id of [edge.fromEntityId, edge.toEntityId]) more.set(id, (more.get(id) ?? 0) + 1);
-    }
+    const more = countUndrawn(drawn === relations ? [] : relations, ranking.drawn);
     const tabs = [...more].map(([id, count]) => tabBox(settled.get(id)!, count));
     return { drawn, more, settledRoutes: routeEdges(drawn, settled, { names, between: ranking.between, tabs }) };
   }, [relations, picture, settled, grounds, allLines]);

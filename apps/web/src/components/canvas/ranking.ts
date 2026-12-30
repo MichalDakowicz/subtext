@@ -15,6 +15,16 @@ export interface Ranking {
   between: Map<string, readonly Box[]>;
 }
 
+/** How many lines of each card are not drawn, for the cards that have such. */
+export function countUndrawn(relations: readonly Relation[], drawn: ReadonlySet<string>): Map<string, number> {
+  const more = new Map<string, number>();
+  for (const { edge } of relations) {
+    if (drawn.has(edge.id)) continue;
+    for (const id of [edge.fromEntityId, edge.toEntityId]) more.set(id, (more.get(id) ?? 0) + 1);
+  }
+  return more;
+}
+
 /** The lines that explain the map: the short ones that hold each region together, and the strongest between them. The others wait for a look at their card. */
 export function rankLines(
   relations: readonly Relation[],

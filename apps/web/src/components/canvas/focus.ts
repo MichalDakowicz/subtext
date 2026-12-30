@@ -1,5 +1,6 @@
-import { cardCentre, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { cardCentre, insideCard, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
 import { otherEnd, relationsOf, type Relation } from './graph';
+import { CLEARANCE } from './routing';
 
 const STEP = { x: NODE_WIDTH + 32, y: NODE_HEIGHT + 24 };
 /** The form of the canvas beside the inspector. */
@@ -25,19 +26,26 @@ export function focusOn(id: string, relations: readonly Relation[], at: Readonly
   let best: { places: Point[]; size: number } | null = null;
   for (let columns = 1; columns <= Math.max(1, around.length); columns++) {
     const rows = Math.max(0, Math.ceil(around.length / 2) - columns);
-    const beside = Math.max(NODE_WIDTH + ROOM.x, ((columns - 1) * STEP.x) / 2);
+    const nearest = Math.max(NODE_WIDTH + ROOM.x, ((columns - 1) * STEP.x) / 2);
     const above = Math.max(NODE_HEIGHT + ROOM.y, ((rows - 1) * STEP.y) / 2 + STEP.y);
     const line = (count: number, step: number) => Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * step);
     // An odd one leaves its gap at the bottom, or at the left when nothing stands there.
     const missing = 2 * (columns + rows) - around.length;
-    const places = [
-      ...line(columns, STEP.x).map((x) => ({ x, y: -above })),
-      ...line(columns - missing, STEP.x).map((x) => ({ x, y: above })),
-      ...line(rows, STEP.y).flatMap((y) => [{ x: -beside, y }, { x: beside, y }]),
-    ];
-    const width = (rows > 0 ? 2 * beside : (columns - 1) * STEP.x) + NODE_WIDTH;
-    const size = Math.max(width / ROOM_RATIO, 2 * above + NODE_HEIGHT);
-    if (!best || size < best.size - 1) best = { places, size };
+    // Further out at the sides until no card is in the way of the line to another one.
+    for (let beside = nearest; beside < nearest + 10 * STEP.x; beside += 32) {
+      const places = [
+        ...line(columns, STEP.x).map((x) => ({ x, y: -above })),
+        ...line(columns - missing, STEP.x).map((x) => ({ x, y: above })),
+        ...line(rows, STEP.y).flatMap((y) => [{ x: -beside, y }, { x: beside, y }]),
+      ];
+      const width = (rows > 0 ? 2 * beside : (columns - 1) * STEP.x) + NODE_WIDTH;
+      const size = Math.max(width / ROOM_RATIO, 2 * above + NODE_HEIGHT);
+      if (best && size >= best.size - 1) break;
+      const middle = cardCentre({ x: 0, y: 0 });
+      if (places.some((place) => places.some((other) => other !== place && insideCard(middle, cardCentre(place), other, CLEARANCE)))) continue;
+      best = { places, size };
+      break;
+    }
   }
   const places = best!.places.sort((p, q) => Math.atan2(p.y, p.x) - Math.atan2(q.y, q.x));
 

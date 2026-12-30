@@ -87,9 +87,9 @@ export function joinRegions(regions: Region[], entities: ReadonlyMap<string, Can
       const faction = links(id)
         .map(({ other }) => regionOf.get(other))
         .find((item) => item && kind(item.id) === 'faction' && links(item.id).some(({ other }) => other === id));
-      if (region) join(id, region);
-      else if (members.length === 1 && faction) join(id, faction);
-      else join(id, regions.find((item) => item.team === team) ?? start(id, team));
+      const own = region ?? (members.length === 1 ? faction : regions.find((item) => item.team === team));
+      if (own) join(id, own);
+      else start(id, team);
     }
   }
 
