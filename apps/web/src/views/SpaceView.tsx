@@ -132,6 +132,8 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const locked = shown?.graph.locked.reduce((sum, item) => sum + item.count, 0) ?? 0;
   const lockedText = locked === 1 ? '1 item unlocks as you watch' : `${locked} items unlock as you watch`;
   const hasCanvas = entities.length > 0;
+  const [wasEmpty, setWasEmpty] = useState(false);
+  if (shown && !hasCanvas && !wasEmpty) setWasEmpty(true);
 
   function setMarker(marker: SetProgressRequest) {
     const from = markerOf(title!.id);
@@ -442,6 +444,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                 onEdit={setEditing}
                 confidence={confidence}
                 allLines={allLines}
+                filling={wasEmpty}
                 top={mapTop}
                 marker={JSON.stringify(shown.graph.progress)}
               />

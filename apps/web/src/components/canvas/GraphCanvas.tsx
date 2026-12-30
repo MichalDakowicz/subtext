@@ -18,7 +18,7 @@ import {
   type CanvasFact,
   type TitleOrder,
 } from './graph';
-import { arrange, nameBox, nameSize, regionBoxes, withMoved } from './layout';
+import { arrange, nameBox, nameSize, regionBoxes, tellsMore, withMoved } from './layout';
 import { OverviewMap } from './OverviewMap';
 import { mapAtRest } from './ranking';
 import { RegionNames } from './RegionNames';
@@ -50,6 +50,8 @@ export interface GraphCanvasProps {
   confidence?: 'confirmed' | 'interpretation' | null;
   /** Every line, not only the ones that explain the map. */
   allLines?: boolean;
+  /** There was no card when the space was opened: the whole map stays in view while it fills, until the user looks elsewhere. */
+  filling?: boolean;
   /** Height of what covers the canvas at the top. */
   top?: number;
 }
@@ -78,6 +80,7 @@ export function GraphCanvas({
   marker = '',
   confidence = null,
   allLines = false,
+  filling = false,
   top = 28,
 }: GraphCanvasProps) {
   const flow = useReactFlow<CardNode, RoutedEdge>();
@@ -94,9 +97,8 @@ export function GraphCanvas({
   const [last, setLast] = useState(() => ({ content, marker, picture: arrange(entities, relations, titleOrder) }));
   let { picture } = last;
   if (last.content !== content) {
-    // But the gaps of cards that a changed progress hides would show that there is something.
-    const isThere = new Set(entities.map(({ id }) => id));
-    const hides = last.marker !== marker && [...picture.cards.keys()].some((id) => !isThere.has(id));
+    // But what a changed progress hides must leave no trace.
+    const hides = last.marker !== marker && tellsMore(picture, entities, relations);
     picture = arrange(entities, relations, titleOrder, hides ? undefined : picture);
     setLast({ content, marker, picture });
   }
@@ -127,17 +129,18 @@ export function GraphCanvas({
     return { drawn: relations, settledRoutes: routeEdges(relations, settled, { names, between: atRest.between, tabs: [] }), more: new Map<string, number>() };
   }, [relations, settled, grounds, atRest, allLines]);
 
-  // A drag on top of the data it was made on. Until it ends only the cards that move get new lines.
-  const [drag, setDrag] = useState<{ base: typeof entities; id: string; to: Point } | null>(null);
+  // Until a drag ends only the cards that move get new lines. New data does not end it, unless the card is gone.
+  const [drag, setDrag] = useState<{ id: string; to: Point } | null>(null);
+  if (drag && !placed.has(drag.id)) setDrag(null);
   const map = useMemo(() => {
-    if (drag?.base !== entities) return { positions: settled, routes: settledRoutes };
+    if (!drag || !placed.has(drag.id)) return { positions: settled, routes: settledRoutes };
     const rest = withMoved(placed, saved, false);
     const moving = withMoved(placed, new Map([...saved, [drag.id, drag.to]]), false);
     const moves = (id: string) => moving.get(id)!.x !== rest.get(id)!.x || moving.get(id)!.y !== rest.get(id)!.y;
     const at = new Map([...settled].map(([id, point]) => [id, moves(id) ? moving.get(id)! : point]));
     const touched = drawn.filter(({ edge }) => [edge.fromEntityId, edge.toEntityId].some((id) => at.get(id) !== settled.get(id)));
     return { positions: at, routes: new Map([...settledRoutes, ...routeEdges(touched, at)]) };
-  }, [drag, entities, placed, saved, settled, settledRoutes, drawn]);
+  }, [drag, placed, saved, settled, settledRoutes, drawn]);
 
   const focus = useMemo(() => {
     if (focusId === null || !settled.has(focusId)) return null;
@@ -247,7 +250,7 @@ export function GraphCanvas({
   }
 
   /** After a step: to the cards that came, unless they can be seen already, and never to an empty place. */
-  function follow(before: ReadonlySet<string>) {
+  function follow(before: ReadonlyMap<string, Point>) {
     const room = roomBeside(selectedId !== null);
     if (!room || focus) return;
     const view = flow.getViewport();
@@ -263,15 +266,37 @@ export function GraphCanvas({
     }
   }
 
+  /** The whole map, as it was last brought into view while the space fills. */
+  const whole = useRef<Viewport | null>(null);
+  function showWhole() {
+    const room = roomBeside(false);
+    const { x, y, zoom } = flow.getViewport();
+    const isUntouched = whole.current?.x === x && whole.current.y === y && whole.current.zoom === zoom;
+    whole.current = room && isUntouched && !focus && selectedId === null ? firstViewport(room, [...positions.values()], top) : null;
+    if (whole.current) void flow.setViewport(whole.current);
+  }
+
+  /** After new notes the view stays. Only when what one looks at went elsewhere, it goes along. */
+  function keepInView(before: ReadonlyMap<string, Point>) {
+    const room = roomBeside(selectedId !== null);
+    if (!room || focus) return;
+    const view = flow.getViewport();
+    const isSeen = (cards: ReadonlyMap<string, Point>) =>
+      (selectedId === null ? [...cards.values()] : [cards.get(selectedId)]).some((card) => card !== undefined && isInView(view, room, card));
+    if (!isSeen(before) || isSeen(positions)) return;
+    if (selectedId === null) void flow.setViewport(opening(room), { duration: motionDuration() });
+    else reveal(selectedId);
+  }
+
   /** The card in the middle with all that is around it. With very many links the edges stay outside, so that it can be read. */
   function showFocus() {
     const room = roomBeside(selectedId !== null);
     if (room) void flow.setViewport(frame(room, positions.get(focusId!)!, [...positions.values()], FAR_ZOOM));
   }
 
-  const act = useRef({ reveal, follow, showFocus });
+  const act = useRef({ reveal, follow, keepInView, showWhole, showFocus });
   useLayoutEffect(() => {
-    act.current = { reveal, follow, showFocus };
+    act.current = { reveal, follow, keepInView, showWhole, showFocus };
   });
 
   const ring = focus?.positions;
@@ -292,12 +317,19 @@ export function GraphCanvas({
     if (selectedId !== null) act.current.reveal(selectedId);
   }, [selectedId]);
 
-  const known = useRef({ marker, ids: new Set(positions.keys()) });
+  const known = useRef({ marker, placed, settled });
   useEffect(() => {
     const { current } = known;
-    known.current = { marker, ids: new Set(placed.keys()) };
-    if (current.marker !== marker) act.current.follow(current.ids);
-  }, [marker, placed]);
+    known.current = { marker, placed, settled };
+    if (current.marker !== marker) act.current.follow(current.settled);
+    else if (current.placed !== placed) act.current.keepInView(current.settled);
+  }, [marker, placed, settled]);
+
+  // Not under the pointer: a card one looks at stays there.
+  const isHovering = hoveredId !== null;
+  useEffect(() => {
+    if (filling && !isHovering) act.current.showWhole();
+  }, [filling, isHovering, placed]);
 
   const distance = useViewportStore(({ transform: [, , zoom] }) => (zoom < DISTANT_ZOOM ? 'far canvas-graph--distant' : zoom < FAR_ZOOM ? 'far' : 'near'));
 
@@ -323,13 +355,19 @@ export function GraphCanvas({
         onInit={(instance) => {
           const point = openAt ? positions.get(openAt) : undefined;
           const room = roomBeside(point !== undefined);
-          if (room) void instance.setViewport(point ? frame(room, point, linkedTo(openAt!)) : (firstViewport(room, [...positions.values()], top) ?? opening(room)));
+          if (!room) return;
+          whole.current = point ? null : firstViewport(room, [...positions.values()], top);
+          void instance.setViewport(point ? frame(room, point, linkedTo(openAt!)) : (whole.current ?? opening(room)));
         }}
         onPaneClick={() => (focus ? onLeaveFocus?.() : onSelect(null))}
         onNodeMouseEnter={(_, node) => setHoveredId(node.id)}
         onNodeMouseLeave={() => setHoveredId(null)}
-        onNodeDrag={(_, node) => setDrag({ base: entities, id: node.id, to: node.position })}
-        onNodeDragStop={(_, node) => onMove?.(node.id, node.position)}
+        onNodeDrag={(_, node) => setDrag({ id: node.id, to: node.position })}
+        onNodeDragStop={(_, node) => {
+          setDrag(null);
+          whole.current = null;
+          onMove?.(node.id, node.position);
+        }}
       >
         {focus ? null : <RegionNames grounds={grounds} size={size} />}
         {focus ? null : <OverviewMap cards={positions} />}
