@@ -182,7 +182,7 @@ export function plain(wikitext: string): string {
           /^\s*(file|image|category)\s*:/i.test(link) ? '' : link.slice(link.lastIndexOf('|') + 1),
         );
   return (unlinked ?? '')
-    .replace(/\[(?:https?:)?\/\/[^\s[\]]*[ \t]*([^[\]]*)\]/g, '$1')
+    .replace(/\[(?:https?:)?\/\/[^\s[\]]*(?:[ \t]+(?![ \t])([^[\]]*))?\]/g, '$1')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<\/?[a-z][^<>]*>/gi, '')
     .replace(/'{2,}|__[A-Z]+__/g, '')
