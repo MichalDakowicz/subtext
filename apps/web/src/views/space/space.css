@@ -173,8 +173,15 @@
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }
 
+/* The buttons keep their width, so that the pill moves aside instead of lying under them. */
+@media (min-width: 1320px) {
+  .space-top .topbar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  }
+}
+
 /* The switcher, the pill and the buttons do not fit one line on a narrow window. */
-@media (min-width: 768px) and (max-width: 1199px) {
+@media (min-width: 768px) and (max-width: 1319px) {
   .space-top .topbar {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -205,6 +212,14 @@
 
   .space-status {
     min-height: 0;
+  }
+
+  .space-status:has(.auth-banner) {
+    flex-wrap: wrap;
+  }
+
+  .space-status .auth-banner {
+    width: 100%;
   }
 
   .space-status:not(:empty) {

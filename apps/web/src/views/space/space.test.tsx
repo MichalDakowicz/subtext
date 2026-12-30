@@ -69,9 +69,10 @@ describe('what the user is told about a research', () => {
 
   it('says which episodes were not read, and whether another try can help', () => {
     const run: ResearchRun = {
-      ...RUN, status: 'completed', done: 3, notes: 1, inputTokens: 1200, outputTokens: 300, withoutText: [{ season: 1, episode: 2 }],
+      ...RUN, status: 'completed', episodes: Array(3).fill(RUN.episodes[0]), done: 3, notes: 1, inputTokens: 1200, outputTokens: 300, withoutText: [{ season: 1, episode: 2 }],
     };
     expect(runText(run, title())).toBe('Show: done. 1 note added, 1,500 tokens used. No text was found for S01 E02.');
+    expect(runText({ ...run, status: 'stopped', episodes: Array(6).fill(run.episodes[0]), left: 1 }, title())).toContain('4 more episodes to read.');
     expect(runText({ ...run, unavailable: ['Wikipedia'] }, title())).toContain('S01 E02 could not be read, because Wikipedia did not answer.');
   });
 });

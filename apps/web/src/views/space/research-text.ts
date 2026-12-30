@@ -43,6 +43,7 @@ export function runText(run: ResearchRun, title: SpaceTitle | undefined): string
 
   const tokens = run.inputTokens + run.outputTokens;
   const away = listed(run.unavailable);
+  const left = run.left + run.episodes.length - run.done;
   return [
     run.error ?? `${name}${run.status === 'stopped' ? 'stopped' : 'done'}.`,
     // Of a run that never got to a question there is nothing to count.
@@ -55,7 +56,7 @@ export function runText(run: ResearchRun, title: SpaceTitle | undefined): string
       : away && !run.error
         ? `${away} did not answer, so there was less to read.`
         : '',
-    run.left > 0 && !run.error ? `${plural(run.left, 'more episode')} to read.` : '',
+    left > 0 && !run.error ? `${plural(left, 'more episode')} to read.` : '',
   ]
     .filter(Boolean)
     .join(' ');
