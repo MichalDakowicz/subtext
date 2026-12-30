@@ -16,8 +16,14 @@
   flex-direction: column;
   border-radius: var(--radius-canvas);
   background-color: var(--bg-canvas);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='1' cy='1' r='1' fill='%231E1E22'/%3E%3C/svg%3E");
-  background-repeat: repeat;
+  /* No dots behind a column of text: a view that has one sets its width. Its middle is beside the rail. */
+  --plain-column: 0px;
+  background-image:
+    linear-gradient(var(--bg-canvas), var(--bg-canvas)),
+    radial-gradient(circle at 1px 1px, var(--canvas-dot-color) var(--canvas-dot-size), transparent calc(var(--canvas-dot-size) + 0.5px));
+  background-size: var(--plain-column) 100%, var(--canvas-dot-spacing) var(--canvas-dot-spacing);
+  background-position: calc(50% + 26px) 0, 0 0;
+  background-repeat: no-repeat, repeat;
   overflow: hidden;
 }
 

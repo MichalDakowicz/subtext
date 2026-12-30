@@ -7,6 +7,10 @@
   padding: var(--space-4) var(--space-6) var(--space-8);
 }
 
+.sculpted-canvas:has(.library) {
+  --plain-column: 1136px;
+}
+
 .library-search {
   display: flex;
   align-items: center;
