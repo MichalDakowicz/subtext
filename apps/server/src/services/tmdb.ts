@@ -9,7 +9,7 @@ const BASE_URL = 'https://api.themoviedb.org/3';
 const TIMEOUT_MS = 8_000;
 const CACHE_MS = 10 * 60_000;
 const CACHE_ENTRIES = 500;
-const MAX_DB_INTEGER = 2_147_483_647;
+const DbIdSchema = z.number().int().min(1).max(2_147_483_647);
 // The limits of a title in our own API.
 const MAX_TITLE = 300;
 const MAX_COUNT = 9998;
@@ -38,13 +38,20 @@ const DetailsSchema = TitleSchema.extend({
   seasons: z.array(z.object({ season_number: z.number(), episode_count: z.number() })).nullish(),
 });
 
-const CreditsSchema = z.object({
-  cast: z.array(
-    z.object({ id: z.number(), name: TextSchema, character: TextSchema, profile_path: TextSchema, order: z.number().nullish() }),
-  ),
+/** Volunteers fill these lists. An entry that is not as it should be is left out alone, and the rest counts. */
+const listOf = <T extends z.ZodType>(entry: T) =>
+  z.array(z.unknown()).transform((list) =>
+    list.flatMap((raw) => {
+      const parsed = entry.safeParse(raw);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
+const CreditSchema = z.object({
+  id: DbIdSchema, name: TextSchema, character: TextSchema, profile_path: TextSchema, order: z.number().nullish(),
 });
+const CreditsSchema = z.object({ cast: listOf(CreditSchema) });
 const SeasonSchema = z.object({
-  episodes: z.array(z.object({ episode_number: z.number(), guest_stars: CreditsSchema.shape.cast.nullish() })),
+  episodes: listOf(z.object({ episode_number: z.number().int().min(1), guest_stars: listOf(CreditSchema).nullish() })),
   credits: CreditsSchema,
 });
 
@@ -60,18 +67,19 @@ export interface SeasonCredits {
   readonly episodes: readonly { readonly episode: number; readonly guests: readonly Credit[] }[];
 }
 
-const isDbId = (id: number) => Number.isInteger(id) && id >= 1 && id <= MAX_DB_INTEGER;
+/** By whole characters: half of one cannot be stored. */
+export const cut = (text: string, max: number) => [...text].slice(0, max).join('').trim();
 // Postgres cannot store these.
 const cleanText = (text: string | null | undefined) => (text ?? '').replace(/[\0\p{Surrogate}]/gu, '').trim();
 
 /** In billing order, without entries that name nobody. */
-const toCredits = (cast: z.infer<typeof CreditsSchema>['cast']): Credit[] =>
+const toCredits = (cast: readonly z.infer<typeof CreditSchema>[]): Credit[] =>
   [...cast]
     .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0)
     .flatMap((raw) => {
-      const actor = cleanText(raw.name).slice(0, MAX_NAME);
+      const actor = cut(cleanText(raw.name), MAX_NAME);
       const path = raw.profile_path ?? '';
-      return actor && isDbId(raw.id)
+      return actor
         ? [{ personId: raw.id, actor, character: cleanText(raw.character), profilePath: PICTURE.test(path) ? path : null }]
         : [];
     });
@@ -79,8 +87,8 @@ const toCredits = (cast: z.infer<typeof CreditsSchema>['cast']): Credit[] =>
 /** Null for an entry without a name, or with an id our database cannot hold. */
 function toResult(mediaType: MediaType, raw: z.infer<typeof TitleSchema>): TmdbResult | null {
   const [name, date] = mediaType === 'movie' ? [raw.title, raw.release_date] : [raw.name, raw.first_air_date];
-  const title = name?.trim().slice(0, MAX_TITLE).trim();
-  if (!title || !isDbId(raw.id)) {
+  const title = name && cut(name.trim(), MAX_TITLE);
+  if (!title || !DbIdSchema.safeParse(raw.id).success) {
     return null;
   }
   const year = Number(date?.slice(0, 4));

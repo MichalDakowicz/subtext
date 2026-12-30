@@ -1,16 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import type { SpaceDetail, SpaceTitle } from '@subtext/shared';
 import { HTTPException } from 'hono/http-exception';
 import type { Before, Change } from '../db/content.js';
 import { fail } from '../http.js';
 import { lastSeason } from './episodes.js';
-import { storyOrder, type SpaceContent, type Tag } from './spoiler-gate.js';
-import type { Credit, TmdbClient } from './tmdb.js';
+import { castOrder, isSameRole, linkedCards } from './faces.js';
+import { storyOrder, type Tag } from './spoiler-gate.js';
+import { cut, type Credit, type TmdbClient } from './tmdb.js';
 
 // How the cast of TMDB becomes characters of a space. Who is taken is decided by billing alone, and only within the season or
 // episode where it is known: a choice that looks further ahead ("only guests who come back") would tell what is ahead.
 //
-// A card that nobody but the sync has written is known by its key. It goes to nobody but the user (services/spoiler-gate.ts,
-// mcp/notes.ts), and it is the note of somebody else as soon as that somebody writes one (settleSynced).
+// The sync writes its own cards and no others, and nobody else writes those. How they meet the notes: services/faces.ts.
 
 const FILM_CAST = 20;
 const SEASON_CAST = 20;
@@ -19,15 +20,7 @@ const EPISODE_GUESTS = 5;
 const AT_ONCE = 5;
 const MAX_NAME = 80;
 
-type Card = SpaceContent['entities'][number];
-
-const keyOf = ({ regularFrom, personId, name }: Role) => `tmdb:${regularFrom ?? 'guest'}:${personId}:${name}`;
-
-/** Undefined when the key is not of the cast sync. Otherwise the season from which on it is main cast, or null for a guest. */
-export function syncedFrom(key: string): number | null | undefined {
-  const from = /^tmdb:(guest|\d+):/.exec(key)?.[1];
-  return from === undefined ? undefined : from === 'guest' ? null : Number(from);
-}
+const keyOf = ({ regularFrom, at: [titleId], personId, name }: Role) => `tmdb:${regularFrom ?? 'guest'}:${titleId}:${personId}:${name}`;
 
 /** The name in the text of a role: "A / B (voice)" is "A". The second name of somebody is often the twist. Null: leave it out. */
 export function roleName({ character, actor }: Pick<Credit, 'character' | 'actor'>): string | null {
@@ -41,19 +34,9 @@ export function roleName({ character, actor }: Pick<Credit, 'character' | 'actor
     .replace(/\s+/g, ' ')
     .trim();
   if (/^(self|himself|herself|themselves|themself)\b/i.test(name)) {
-    return actor.slice(0, MAX_NAME).trim();
+    return cut(actor, MAX_NAME);
   }
-  return /[\p{L}\p{N}]/u.test(name) ? name.slice(0, MAX_NAME).trim() : null;
-}
-
-const collator = new Intl.Collator('en', { sensitivity: 'base', ignorePunctuation: true });
-/** Without case, accents, spaces and punctuation. A name of nothing but signs is only the same as itself. */
-const isSame = (a: string, b: string) => a === b || (/[\p{L}\p{N}]/u.test(a) && collator.compare(a, b) === 0);
-
-/** For two roles of one person: also "Ada" and "Ada Lamb". */
-function isSameRole(a: string, b: string): boolean {
-  const [short, long] = [a, b].map((name) => name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)).sort((x, y) => x.length - y.length);
-  return isSame(a, b) || short!.every((word) => long!.some((other) => isSame(word, other)));
+  return /[\p{L}\p{N}]/u.test(name) ? cut(name, MAX_NAME) : null;
 }
 
 interface Appearance extends Credit {
@@ -120,14 +103,17 @@ interface Role {
   readonly name: string;
   readonly profilePath: string | null;
   readonly at: Tag;
-  readonly regularFrom: number | null;
+  regularFrom: number | null;
 }
 
 const isBefore = ([, season, episode]: Tag) => season === 0 && episode === 0;
 
-/** One entry for each role of a person, with the name and place of the earliest. */
+/**
+ * One entry for each role of a person, with the name and place of the earliest. Without a place before watching it is one for
+ * each title: the user can reach any of them first.
+ */
 function toRoles(space: SpaceDetail, casts: readonly TitleCast[]): Role[] {
-  const compare = storyOrder(space);
+  const order = castOrder(storyOrder(space));
   const appearances = casts
     .flatMap(({ titleId, tmdbId, appearances: own }) => {
       // The titles as they are now, not as they were when TMDB was asked.
@@ -137,165 +123,91 @@ function toRoles(space: SpaceDetail, casts: readonly TitleCast[]): Role[] {
         episode === 0 || (season <= Math.max(1, lastSeason(title!)) && episode >= 1 && episode <= (title!.episodeCounts[String(season)] || Infinity));
       return title ? own.filter(isKnown).map((one) => ({ ...one, at: [titleId, one.season, one.episode] as Tag })) : [];
     })
-    // Known before watching is always first: every marker is past it, whatever the order of the titles. The rest stays in billing order.
-    .sort((a, b) => Number(isBefore(b.at)) - Number(isBefore(a.at)) || compare(a.at, b.at));
+    // In one place they stay in billing order.
+    .sort((a, b) => order(a.at, b.at));
 
   const roles: Role[] = [];
   for (const { personId, actor, character, profilePath, at, regularFrom } of appearances) {
     const name = roleName({ character, actor })!;
-    const index = roles.findIndex((role) => role.personId === personId && isSameRole(role.name, name));
-    const known = roles[index];
+    const same = roles.filter((role) => role.personId === personId && isSameRole(role.name, name));
+    const known = same.find((role) => isBefore(role.at)) ?? same.find((role) => role.at[0] === at[0]);
     if (!known) {
       roles.push({ personId, actor, name, profilePath, at, regularFrom });
-    } else if (known.regularFrom === null && known.at[0] === at[0]) {
-      roles[index] = { ...known, regularFrom };
+    } else if (known.regularFrom === null) {
+      known.regularFrom = regularFrom;
     }
   }
   return roles;
 }
 
-type Face = Pick<Role, 'personId' | 'actor' | 'name' | 'profilePath'>;
-type Written = Pick<Card, 'name' | 'actorName' | 'tmdbPersonId'>;
-
-/**
- * Which card each role belongs to: by name and actor, or else by one of them, and only when nothing else would fit as well.
- * 'unsure': something fits, but not one alone. Not in the map: nobody has written about this one.
- */
-function pairUp<R extends Face, C extends Written>(roles: readonly R[], cards: readonly C[]): Map<R, C | 'unsure'> {
-  const pairs = new Map<R, C | 'unsure'>();
-  const taken = new Set<C>();
-  const byName = (role: R, card: C) => isSame(role.name, card.name);
-  const byActor = (role: R, card: C) =>
-    card.tmdbPersonId === null ? card.actorName !== null && isSame(role.actor, card.actorName) : card.tmdbPersonId === role.personId;
-
-  const match = (fits: (role: R, card: C) => boolean) => {
-    const free = cards.filter((card) => !taken.has(card));
-    const found = roles.filter((role) => !pairs.has(role)).map((role) => [role, free.filter((card) => fits(role, card))] as const);
-    const wanted = new Map<C, number>();
-    found.forEach(([, fitting]) => fitting.forEach((card) => wanted.set(card, (wanted.get(card) ?? 0) + 1)));
-    for (const [role, fitting] of found) {
-      const [card] = fitting;
-      if (card && fitting.length === 1 && wanted.get(card) === 1) {
-        pairs.set(role, card);
-        taken.add(card);
-      } else if (card) {
-        pairs.set(role, 'unsure');
-      }
-    }
-  };
-  match((role, card) => byName(role, card) && byActor(role, card));
-  // Two roles for one card are not settled by a weaker sign.
-  match((role, card) => byName(role, card) || byActor(role, card));
-  for (const role of roles) {
-    // Somebody else with the name of a card, which can be a hidden one.
-    if (!pairs.has(role) && cards.some((card) => byName(role, card))) {
-      pairs.set(role, 'unsure');
-    }
-  }
-  return pairs;
-}
-
-const personOf = (role: Face, card: Written) => ({
-  tmdbPersonId: role.personId,
-  actorProfilePath: role.profilePath,
-  actorName: card.actorName ?? role.actor,
-});
-
-const updateCard = (id: string, stored: object, values: Readonly<Record<string, unknown>>): Change[] => {
-  const changed = Object.entries(values).filter(([field, value]) => (stored as Record<string, unknown>)[field] !== value);
-  return changed.length > 0 ? [{ table: 'entities', action: 'update', id, values: Object.fromEntries(changed) }] : [];
-};
-
-/**
- * What the sync changes: a note about a character gets the actor and the picture and nothing else, hidden or not, by hand or not.
- * Who has no note gets a card of the sync. Those follow TMDB: what is gone or has a note by now is taken away.
- */
-export function planSync({ content, keys }: Before, casts: readonly TitleCast[]): Change[] {
-  const roles = toRoles(content.space, casts);
-  const characters = content.entities.filter(({ kind }) => kind === 'character');
-  const notes = characters.filter(({ id }) => !content.synced.has(id));
-  const left = new Set(content.entities.filter(({ id }) => content.synced.has(id)));
-  const pairs = pairUp(roles, notes);
+/** What the sync changes: its own cards, so that they are what TMDB says. What somebody wrote on one before is not the sync's. */
+export function planSync({ content, castKeys }: Pick<Before, 'content' | 'castKeys'>, casts: readonly TitleCast[]): Change[] {
+  const linked = linkedCards(content);
+  const left = new Map(content.entities.filter(({ id }) => content.synced.has(id) && !linked.has(id)).map((card) => [card.id, card]));
+  const taken = new Set([...castKeys].flatMap(([id, key]) => (left.has(id) ? [] : [key])));
   const now = Date.now();
-  const gone: string[] = [];
   const changes: Change[] = [];
 
-  for (const role of roles) {
-    const note = pairs.get(role);
-    const mine = [...left].filter((card) => card.tmdbPersonId === role.personId);
+  for (const role of toRoles(content.space, casts)) {
+    const [debutTitleId, debutSeason, debutEpisode] = role.at;
+    const mine = [...left.values()].filter((card) => card.tmdbPersonId === role.personId && card.debutTitleId === debutTitleId);
     const own = mine.find((card) => card.name === role.name) ?? mine.find((card) => isSameRole(card.name, role.name));
     if (own) {
-      left.delete(own);
+      left.delete(own.id);
     }
-    if (note === 'unsure') {
-      continue;
-    }
-    if (note) {
-      if (own) gone.push(own.id);
-      changes.push(...updateCard(note.id, note, personOf(role, note)));
-      continue;
-    }
-    const [debutTitleId, debutSeason, debutEpisode] = role.at;
-    const values = {
+    const values: Record<string, unknown> = {
       dedupKey: keyOf(role), name: role.name, debutTitleId, debutSeason, debutEpisode,
       tmdbPersonId: role.personId, actorName: role.actor, actorProfilePath: role.profilePath,
     };
     if (own) {
-      changes.push(...updateCard(own.id, { ...own, dedupKey: keys.get(own.id) }, values));
-    } else {
+      const stored: Record<string, unknown> = { ...own, dedupKey: castKeys.get(own.id) };
+      const changed = Object.entries(values).filter(([field, value]) => stored[field] !== value);
+      if (changed.length > 0) {
+        changes.push({ table: 'entities', action: 'update', id: own.id, values: Object.fromEntries(changed) });
+      }
+    } else if (!taken.has(keyOf(role))) {
       changes.push({
-        table: 'entities', action: 'insert', id: crypto.randomUUID(),
+        table: 'entities', action: 'insert', id: randomUUID(),
         // The database would give all of them the same time, and then the billing order is lost.
         values: { ...values, kind: 'character', lane: 'characters', isManual: false, createdAt: new Date(now + changes.length).toISOString() },
       });
     }
   }
   const asked = new Set(casts.map(({ titleId }) => titleId));
-  gone.push(...[...left].filter((card) => asked.has(card.debutTitleId)).map(({ id }) => id));
-  return [...gone.map((id): Change => ({ table: 'entities', action: 'delete', id })), ...changes];
+  const gone = [...left.values()].filter((card) => asked.has(card.debutTitleId));
+  return [...gone.map(({ id }): Change => ({ table: 'entities', action: 'delete', id })), ...changes];
 }
 
 /**
- * For every write to a space, whoever it is from. A card of the cast sync becomes the user's when they write on it or connect
- * it. And when somebody writes a character that such a card is about, the card goes and leaves actor and picture to the note.
+ * For every write to a space. A card of the sync that the user edits, describes or connects becomes their note, without the actor
+ * and the picture, which they did not write. The sync gets its card back at once, so the note has its face like any other one.
  */
-export function settleSynced({ content }: Pick<Before, 'content'>, changes: readonly Change[]): Change[] {
-  const deleted = new Set(changes.filter(({ action }) => action === 'delete').map(({ id }) => id));
-  const synced = new Map(content.entities.filter(({ id }) => content.synced.has(id) && !deleted.has(id)).map((card) => [card.id, card]));
-  if (synced.size === 0) {
-    return [...changes];
-  }
-
-  const used = new Set<string>();
-  const written = new Map<string, Card>();
-  for (const { table, id, values = {} } of changes) {
-    if (table !== 'entities') {
-      ['entityId', 'fromEntityId', 'toEntityId', 'linkedEntityIds', 'spotlightEntityIds']
-        .flatMap((field) => (values[field] ?? []) as string | string[])
-        .forEach((ref) => used.add(ref));
-    } else if (synced.has(id)) {
-      if (values.isManual) used.add(id);
-    } else if (['name', 'actorName', 'kind'].some((field) => field in values)) {
-      const nobody = { actorName: null, tmdbPersonId: null };
-      const before = written.get(id) ?? content.entities.find((card) => card.id === id) ?? nobody;
-      written.set(id, { ...before, ...values, id } as Card);
-    }
-  }
-
-  const claims = [...synced.keys()].filter((id) => used.has(id));
-  const faces = [...synced.values()]
-    .filter(({ id }) => !used.has(id))
-    .map((card) => ({ id: card.id, name: card.name, actor: card.actorName!, personId: card.tmdbPersonId!, profilePath: card.actorProfilePath }));
-  const notes = [...written.values()].filter(
-    (card) => card.kind === 'character' && card.tmdbPersonId === null && !String((card as { dedupKey?: string }).dedupKey).startsWith('tmdb:'),
+export function keepSynced({ content, castKeys }: Pick<Before, 'content' | 'castKeys'>, changes: readonly Change[]): Change[] {
+  const edits = new Map(changes.flatMap(({ table, id, values }) => (table === 'entities' && values?.isManual ? [[id, values] as const] : [])));
+  const used = new Set(
+    changes.flatMap(({ table, values = {} }) =>
+      table === 'entities'
+        ? []
+        : ['entityId', 'fromEntityId', 'toEntityId', 'linkedEntityIds'].flatMap((field) => (values[field] ?? []) as string | string[]),
+    ),
   );
-  const pairs = [...pairUp(faces, notes)].flatMap(([face, note]) => (note === 'unsure' ? [] : [{ face, note }]));
+  const claimed = content.entities.filter(({ id }) => content.synced.has(id) && (used.has(id) || edits.has(id)));
   return [
     ...changes,
-    ...claims.map((id): Change => ({ table: 'entities', action: 'update', id, values: { dedupKey: `manual:${id}`, isManual: true } })),
-    ...pairs.flatMap(({ face, note }): Change[] => [
-      { table: 'entities', action: 'delete', id: face.id },
-      { table: 'entities', action: 'update', id: note.id, values: personOf(face, note) },
-    ]),
+    ...claimed.flatMap((card): Change[] => {
+      const { kind, lane, name, debutTitleId, debutSeason, debutEpisode, tmdbPersonId, actorName, actorProfilePath } = card;
+      const typed = edits.get(card.id)?.actorName ?? null;
+      return [
+        {
+          table: 'entities', action: 'update', id: card.id,
+          // The number of the person stays: it is what finds the face again when the note gets another name.
+          values: { dedupKey: `manual:${card.id}`, isManual: true, actorName: typed, actorProfilePath: null, tmdbPersonId: typed ? null : tmdbPersonId },
+        },
+        {
+          table: 'entities', action: 'insert', id: randomUUID(),
+          values: { dedupKey: castKeys.get(card.id), isManual: false, kind, lane, name, debutTitleId, debutSeason, debutEpisode, tmdbPersonId, actorName, actorProfilePath },
+        },
+      ];
+    }),
   ];
 }

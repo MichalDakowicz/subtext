@@ -88,13 +88,15 @@ export type CreateSpaceRequest = z.infer<typeof CreateSpaceRequestSchema>;
 
 const hasChange = (body: object) => Object.values(body).some((value) => value !== undefined);
 
-// Strict: a field that cannot be changed (mediaType, tmdbId) is refused instead of dropped in silence.
+// Strict: a field that cannot be changed (mediaType) is refused instead of dropped in silence.
 export const UpdateSpaceRequestSchema = z
   .strictObject({ name: SpaceNameSchema.optional(), mode: SpaceModeSchema.optional() })
   .refine(hasChange, 'Nothing to change');
 export type UpdateSpaceRequest = z.infer<typeof UpdateSpaceRequestSchema>;
 
+/** `tmdbId` only for a title that has none: everything the cast sync made hangs on it. It is one of `mediaType`. */
 export const UpdateTitleRequestSchema = TitleFieldsSchema.partial()
+  .extend({ tmdbId: DbIdSchema.optional() })
   .strict()
   .refine(hasChange, 'Nothing to change');
 export type UpdateTitleRequest = z.infer<typeof UpdateTitleRequestSchema>;

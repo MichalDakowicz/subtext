@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CreateSpaceRequest, SpaceTitle, TmdbResult } from '@subtext/shared';
 import { ApiRequestError, createApi, type Api } from '../../api/client';
+import { LinkTitleModal } from './LinkTitleModal';
 import { NewSpaceModal } from './NewSpaceModal';
 import { useTitleSearch } from './title-search';
 import { draftFrom, moveTitle, NOT_PICKED, parseDraft } from './titles';
@@ -160,6 +161,31 @@ describe('NewSpaceModal', () => {
         },
         { title: 'By hand', mediaType: 'movie', wikipediaSlug: null },
       ]);
+    });
+
+    it('links a title only to one of its type, the one of its year first, and sends nothing but the number', async () => {
+      const results: TmdbResult[] = [
+        { tmdbId: 1, mediaType: 'movie', title: 'Dune the film', releaseYear: 2000 },
+        { tmdbId: 2, mediaType: 'tv', title: 'Dune', releaseYear: 1990 },
+        { tmdbId: 3, mediaType: 'tv', title: 'Dune', releaseYear: 2000 },
+      ];
+      const [updateTitle, onLinked] = [vi.fn(async () => ({})), vi.fn()];
+      const api = {
+        updateTitle,
+        searchTmdb: async () => ({ results }),
+        getTmdbTitle: async (_type: string, id: number) => ({ title: { ...results[id - 1], totalSeasons: 9, episodeCounts: { 1: 99 } } }),
+      };
+      const dune = title('Dune', 0, { mediaType: 'tv', releaseYear: 2000, totalSeasons: 1, episodeCounts: { 1: 3 } });
+      await act(async () =>
+        root.render(<LinkTitleModal api={api as unknown as Api} spaceId="s1" title={dune} onLinked={onLinked} onClose={() => {}} />),
+      );
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect([...container.querySelectorAll('.title-results .mono')].map((year) => year.textContent)).toEqual(['2000', '1990']);
+      await click('Dune');
+      expect(updateTitle).not.toHaveBeenCalled();
+      await click('Link title');
+      expect(updateTitle.mock.calls).toEqual([['s1', 'Dune', { tmdbId: 3 }]]);
+      expect(onLinked).toHaveBeenCalledOnce();
     });
 
     it('shows the answer to what is typed now, not to an older search that took longer', async () => {

@@ -2,13 +2,13 @@ import type { CastResponse, GraphResponse, SpaceDetail } from '@subtext/shared';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { roleName } from './services/cast.js';
-import { USER_ID } from './testing/fake-supabase.js';
+import { OTHER_USER_ID, USER_ID } from './testing/fake-supabase.js';
 import { callTool, send, serveSupabase } from './testing/live-supabase.js';
 import { createTestDb } from './testing/test-db.js';
 
 let db: PGlite;
 beforeAll(async () => {
-  db = await createTestDb([USER_ID]);
+  db = await createTestDb([USER_ID, OTHER_USER_ID]);
 }, 30_000);
 afterAll(() => db.close());
 beforeEach(() => serveSupabase(db, undefined, TMDB));
@@ -44,6 +44,7 @@ const TMDB: Record<string, object | number> = {
   '/tv/1/season/3': season([credit(10, 'Ivy Rune', 'The Heir')], { 1: [] }),
   '/movie/2/credits': { cast: [credit(11, 'Jo Park', 'The Captain'), credit(12, 'Kit Moss', 'Boatman (uncredited)'), credit(1, 'Ann Ray', 'Ada')] },
 };
+const EVERYBODY = [credit(1, 'Ann Ray', 'Ada'), credit(2, 'Bo Lind', 'Tom'), credit(6, 'Fay Orr', 'Killer'), credit(7, 'Gus Pohl', 'Doctor Weiß'), credit(8, 'Hal Ito', 'The Twin'), credit(9, 'Ike Todd', 'Ghost'), credit(1, 'Ann Ray', 'Zoe')];
 /** Who that is, in the order of the list: the name, from where on, and from where on it is no guest any more. */
 const ROLES = ([
   ['Ada', 0, 0, 0], ['Tom', 0, 0, 0], ['Cy Falk', 0, 0, 0], ['The Captain', 0, 0, 0],
@@ -130,77 +131,233 @@ it('shows at every marker who is known there and nothing of the others, also whe
   expect(JSON.stringify(synced)).not.toMatch(/Stranger|Boatman|Heir|Arsonist|Night Queen|voice/);
 });
 
-it('gives the notes that are there a face and changes nothing else on them, hidden or not', async () => {
-  const space = await createSpace();
-  await space.moveTo('watched');
-  // The same name in another spelling with another actor, and another name with the same actor.
-  await space.note('ÁDA!', [2, 1], { actorName: 'Somebody Else', subtitle: 'My own words' });
-  await space.note('A man in black', [1, 3], { actorName: 'Fay Orr', department: 'Mine' });
-  await space.tool('add_notes', { entities: [{ key: 'twin', kind: 'character', name: 'The twin', title: 'Series', known_from: 'S2E2' }] });
-  // Which of these two is it?
-  await space.note('Tom', [0, 0]);
-  await space.note('Tom', [1, 2], { subtitle: 'The other one' });
-  const before = await cards();
-  await space.moveTo('not_started');
-  await space.sync();
+/** The answers to the user and to an AI, without what counts the hidden things: that is meant to be known. */
+async function answers(space: Awaited<ReturnType<typeof createSpace>>) {
+  const views = await Promise.all(['/graph', '/timeline', '/briefing', '/cast'].map(async (path) => (await call('GET', space.base + path)).json()));
+  const tools = [(await space.tool('read_graph')).json(), (await space.tool('get_space')).json()];
+  const strip = (value: unknown) => JSON.parse(JSON.stringify(value, (key, inner: unknown) => (/locked|hidden/i.test(key) ? undefined : inner))) as unknown;
+  return { user: strip(views), ai: strip(tools) };
+}
 
-  const after = await cards();
-  const face = (id: number) => ({ tmdb_person_id: id, actor_profile_path: `/face${id}.jpg` });
-  const expected = [
-    { ...face(1), actor_name: 'Somebody Else' }, { ...face(6), actor_name: 'Fay Orr' }, { ...face(8), actor_name: 'Hal Ito' }, {}, {},
-  ].map((values, index) => ({ ...before[index], ...values, updated_at: expect.anything() }));
-  expect(after.slice(0, 5)).toEqual(expected);
-  // No second card for any of them.
-  expect(people(after.slice(5)).filter((name) => /ada|killer|twin|tom/i.test(name))).toEqual([]);
-  expect(people((await space.cast()).cast)).toEqual(['Tom', 'Cy Falk', 'The Captain']);
+it('gives the same answers at every marker whether the hidden notes and roles exist or not', async () => {
+  let seed = 7;
+  const pick = <T>(list: readonly T[]): T => list[(seed = (seed * 48_271) % 2_147_483_647) % list.length]!;
+  const places = [[0, 0], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2]] as const;
+  const actorOf = (name: string) => EVERYBODY.find(({ character }) => character.startsWith(name))?.name ?? 'Cy Falk';
+  let faces = 0;
+  for (let round = 0; round < 8; round++) {
+    const space = await createSpace();
+    for (let index = 0; index < 7; index++) {
+      const { name } = pick(ROLES);
+      const actorName = pick([undefined, undefined, actorOf(name), actorOf(pick(ROLES).name), 'Somebody Else']);
+      if (pick([true, false])) {
+        await space.note(pick([name, name.toUpperCase(), 'A stranger']), pick(places), { actorName });
+      } else {
+        const [atSeason, episode] = pick(places.slice(1));
+        await space.tool('add_notes', { entities: [{ key: `note-${index}`, kind: 'character', name, title: 'Series', known_from: `S${atSeason}E${episode}` }] });
+      }
+    }
+    const read = async ([atSeason, episode]: readonly [number, number]) => {
+      await space.moveTo(atSeason ? 'in_progress' : 'not_started', atSeason ? { season: atSeason, episode } : {});
+      return answers(space);
+    };
+    const written = await cards();
+    const beforeSync = [];
+    for (const place of places) beforeSync.push(await read(place));
+    await space.sync();
+    expect((await cards()).filter(({ id }) => written.some((note) => note.id === id))).toEqual(written);
+    // As main wrote it: a fact on a card of the sync itself, some of them still ahead.
+    for (const { id, debut_season, debut_episode } of (await cards()).filter(({ dedup_key }) => String(dedup_key).startsWith('tmdb:')).slice(round, round + 3)) {
+      // Not before the card: an earlier fact would show the card earlier, and then it is not a hidden one.
+      const start = places.findIndex(([atSeason, episode]) => atSeason === debut_season && episode === debut_episode);
+      const [atSeason, episode] = pick(places.slice(start));
+      await db.query(
+        `insert into public.entity_facts (space_id, user_id, entity_id, dedup_key, layer, content, confidence, source_title_id, source_season, source_episode, is_manual)
+         select space_id, user_id, id, 'manual:' || id, 'on_screen', 'Seen', 'confirmed', $2, $3, $4, true from public.entities where id = $1`,
+        [id, space.series, atSeason, episode],
+      );
+    }
+
+    for (const [index, place] of places.entries()) {
+      const where = `round ${round}, ${place.join(' ')}`;
+      const all = await read(place);
+      const { rows: isTold } = await db.query('select 1 from public.entity_facts where (source_season, source_episode) <= ($1::int, $2::int)', [...place]);
+      if (isTold.length === 0) expect(all.ai, where).toEqual(beforeSync[index]!.ai);
+      faces += (await space.graph()).entities.filter(({ actorProfilePath }) => actorProfilePath).length;
+
+      await db.exec('create temp table kept_entities as table public.entities; create temp table kept_facts as table public.entity_facts');
+      await db.query('delete from public.entity_facts where (source_season, source_episode) > ($1::int, $2::int)', [...place]);
+      await db.query('delete from public.entities where (debut_season, debut_episode) > ($1::int, $2::int)', [...place]);
+      expect(await answers(space), where).toEqual(all);
+      await db.exec(`delete from public.entities; insert into public.entities table kept_entities; insert into public.entity_facts table kept_facts;
+        drop table kept_entities, kept_facts`);
+    }
+  }
+  // Or all of this was about notes that never meet a role.
+  expect(faces).toBeGreaterThan(20);
+}, 60_000);
+
+it('gives a note its face only from where the role is known, and takes it back with the marker', async () => {
+  const space = await createSpace();
+  // Only talked about in S1E2. Who plays it comes in S2E2.
+  await space.note('ghost!', [1, 2]);
+  await space.note('Ada', [1, 1], { subtitle: 'My own words' });
+  // Somebody else in another version, and two notes of which nobody knows who is meant.
+  await space.note('The Captain', [1, 1], { actorName: 'Somebody Else' });
+  await space.note('Tom', [1, 1]);
+  await space.note('Tom', [1, 1], { subtitle: 'The other one' });
+  const written = await cards();
+  // In the second season somebody else plays Ada.
+  const recast = { ...TMDB, '/tv/1/season/2': season([credit(14, 'Mo Vane', 'Ada')], { 2: [credit(9, 'Ike Todd', 'Ghost')] }) };
+  serveSupabase(db, undefined, recast);
+  await space.moveTo('watched');
   await space.sync();
-  expect(await cards()).toEqual(after);
+  expect((await cards()).slice(0, 5)).toEqual(written);
+
+  const actors = async (name: string) => (await space.cast()).cast.filter((card) => card.name === name).map((card) => [card.actorName, card.actorProfilePath]);
+  await space.moveTo('in_progress', { season: 1, episode: 2 });
+  const early = await answers(space);
+  expect(JSON.stringify(early)).not.toMatch(/Ike Todd|face9|Mo Vane|face14/);
+  expect(await actors('ghost!')).toEqual([[null, null]]);
+  expect(await actors('Ada')).toEqual([['Ann Ray', '/face1.jpg']]);
+  expect(await actors('The Captain')).toEqual([['Somebody Else', null], ['Jo Park', '/face11.jpg']]);
+  expect(await actors('Tom')).toEqual([[null, null], [null, null], ['Bo Lind', '/face2.jpg']]);
+
+  await space.moveTo('in_progress', { season: 2, episode: 2 });
+  expect(await actors('ghost!')).toEqual([['Ike Todd', '/face9.jpg']]);
+  expect(await actors('Ghost')).toEqual([]);
+  expect(await actors('Ada')).toEqual([['Ann Ray', '/face1.jpg'], ['Mo Vane', '/face14.jpg']]);
+  expect((await space.graph()).entities.find(({ name }) => name === 'ghost!')).toMatchObject({ actorName: 'Ike Todd' });
+
+  await space.moveTo('in_progress', { season: 1, episode: 2 });
+  expect(await answers(space)).toEqual(early);
 });
 
-it('leaves a card to whoever writes that character, with the face and without a word to an AI', async () => {
+it('shows as many people as before when an AI stores hidden notes about them, and tells it nothing of them', async () => {
+  const space = await createSpace();
+  await space.sync();
+  const [before, stored] = [await space.cast(), await cards()];
+  const note = (name: string, known_from: string) => ({ key: name.toLowerCase(), kind: 'character', name, title: 'Series', known_from });
+  await space.tool('add_notes', { entities: [note('Ada', 'S1E1'), note('Tom', 'S1E2'), note('Zoe', 'S2E1')] });
+  expect((await space.cast()).cast).toEqual(before.cast);
+  expect((await cards()).filter(({ id }) => stored.some((card) => card.id === id))).toEqual(stored);
+
+  // Where they are reached, each of them is there once.
+  await space.moveTo('in_progress', { season: 1, episode: 2 });
+  expect(people((await space.cast()).cast).filter((name) => /^(ada|tom)$/i.test(name)).sort()).toEqual(['Ada', 'Tom']);
+  const read = (await space.tool('read_graph')).text + (await space.tool('get_space')).text;
+  expect(read).toContain('Tom');
+  expect(read).not.toMatch(/Ann Ray|Bo Lind|\/face|Priest|tmdb/);
+  // The key of a card that the user sees, and one that never was, get the same answer.
+  const priest = stored.find(({ name }) => name === 'Priest')!;
+  const refusals = [];
+  for (const key of [String(priest.dedup_key), 'nobody']) {
+    const fact = { key: 'new-s1e1', about: key, layer: 'on_screen', content: 'X', title: 'Series', known_from: 'S1E1', confidence: 'interpretation' };
+    refusals.push([(await space.tool('add_notes', { facts: [fact] })).text, (await space.tool('remove_notes', { entities: [key] })).text].join().replaceAll(key, 'KEY'));
+  }
+  expect(refusals[0]).toBe(refusals[1]);
+});
+
+it('makes a card the note of a user who writes on it, without the actor as if they had typed that', async () => {
   const space = await createSpace();
   await space.moveTo('in_progress', { season: 1, episode: 2 });
   await space.sync();
-  const byName = async (name: string) => (await cards()).filter((card) => card.name === name);
-  const [ada, tom, priest] = [await byName('Ada'), await byName('Tom'), await byName('Priest')].map(([card]) => card!);
+  const [ada, tom, weiss] = ['Ada', 'Tom', 'Doctor Weiß'].map((name) => ({ name })) as [Row, Row, Row];
+  for (const card of [ada, tom, weiss]) Object.assign(card, (await cards()).find(({ name }) => name === card.name));
+  const count = (await space.cast()).cast.length;
 
-  // To an AI none of them is there. Its key and an unknown one get the same answer.
-  const about = (key: string) => ({ facts: [{ key: 'new-s1e1', about: key, layer: 'on_screen', content: 'X', title: 'Series', known_from: 'S1E1', confidence: 'interpretation' }] });
-  const refusals = [];
-  for (const key of [String(ada!.dedup_key), 'nobody']) {
-    refusals.push([(await space.tool('add_notes', about(key))).text, (await space.tool('remove_notes', { entities: [key] })).text].join().replaceAll(key, 'KEY'));
-  }
-  expect(refusals[0]).toBe(refusals[1]);
-
-  const sent = { key: 'ada', kind: 'character', name: 'ada', subtitle: 'The nurse', title: 'Series', known_from: 'S1E2' };
-  expect((await space.tool('add_notes', { entities: [sent] })).json()).toEqual({ saved: 1, user_can_see: 1, stored_hidden_until_watched: 0 });
-  expect(await byName('Ada')).toEqual([]);
-  expect(await byName('ada')).toMatchObject([{ subtitle: 'The nurse', debut_episode: 2, is_manual: false, tmdb_person_id: 1, actor_profile_path: '/face1.jpg' }]);
-  const read = (await space.tool('read_graph')).text + (await space.tool('get_space')).text;
-  expect(read).toContain('The nurse');
-  expect(read).not.toMatch(/Ann Ray|face1|Tom|Priest|tmdb/);
-
-  // A hidden one loses the face when an AI sends it again, and the next sync gives it back.
-  const twin = { key: 'twin', kind: 'character', name: 'The Twin', title: 'Series', known_from: 'S2E2' };
-  await space.tool('add_notes', { entities: [twin] });
-  expect(await byName('The Twin')).toMatchObject([{ dedup_key: 'twin', tmdb_person_id: 8 }]);
-  await space.tool('add_notes', { entities: [{ ...twin, subtitle: 'Of whom?' }] });
-  await space.sync();
-  expect(await byName('The Twin')).toMatchObject([{ dedup_key: 'twin', subtitle: 'Of whom?', tmdb_person_id: 8, actor_profile_path: '/face8.jpg' }]);
-
-  // The user: a new card of that name, a word on the card of the sync, and a note on one.
-  expect(await space.note('priest', [1, 1], { subtitle: 'Mine' })).toMatchObject({ actorName: 'Ed Noon', actorProfilePath: '/face5.jpg' });
-  expect((await cards()).some(({ id }) => id === priest!.id)).toBe(false);
-  await call('PATCH', `${space.base}/entities/${tom!.id}`, { department: 'Night watch' });
-  const [weiss] = await byName('Doctor Weiß');
-  await call('POST', `${space.base}/entities/${weiss!.id}/facts`, {
+  const edited = (await call('PATCH', `${space.base}/entities/${ada.id}`, { name: 'The nurse', department: 'Night watch' })).json().entity;
+  expect(edited).toMatchObject({ name: 'The nurse', actorName: 'Ann Ray', actorProfilePath: '/face1.jpg' });
+  await call('PATCH', `${space.base}/entities/${tom.id}`, { actorName: 'My Cousin' });
+  await call('POST', `${space.base}/entities/${weiss.id}/facts`, {
     layer: 'visual_cue', content: 'A limp', confidence: 'confirmed', sourceTitleId: space.series, sourceSeason: 1, sourceEpisode: 2,
   });
-  const before = await cards();
+  const stored = await cards();
+  const own = { is_manual: true, actor_profile_path: null };
+  expect([ada, tom, weiss].map(({ id }) => stored.find((card) => card.id === id))).toMatchObject([
+    { ...own, dedup_key: `manual:${ada.id}`, name: 'The nurse', actor_name: null },
+    { ...own, dedup_key: `manual:${tom.id}`, actor_name: 'My Cousin', tmdb_person_id: null },
+    { ...own, dedup_key: `manual:${weiss.id}`, actor_name: null },
+  ]);
+  // Tom is there twice now: the user says that it is somebody else.
+  expect((await space.cast()).cast).toHaveLength(count + 1);
+  expect(people((await space.graph()).entities).sort()).toEqual(['Doctor Weiß', 'The nurse', 'Tom']);
   await space.sync();
-  expect(await cards()).toEqual(before);
-  expect(people((await space.graph()).entities).sort()).toEqual(['Doctor Weiß', 'Tom', 'ada', 'priest']);
-  expect([await byName('Tom'), await byName('Doctor Weiß')].flat()).toMatchObject([{ is_manual: true, tmdb_person_id: 2 }, { is_manual: true, tmdb_person_id: 7 }]);
+  expect(await cards()).toEqual(stored);
+  expect((await space.tool('read_graph')).text).not.toMatch(/Ann Ray|Gus Pohl|tmdb/);
+});
+
+it('leaves a card alone on which somebody wrote before the notes were stored apart', async () => {
+  const space = await createSpace();
+  await space.moveTo('watched');
+  await space.sync();
+  const idOf = async (name: string) => (await cards()).find((card) => card.name === name)!.id;
+  const [ada, tom] = [await idOf('Ada'), await idOf('Tom')];
+  await db.query(`update public.entities set is_manual = true, department = 'Mine' where id = $1`, [ada]);
+  await db.query(
+    `insert into public.entity_facts (space_id, user_id, entity_id, dedup_key, layer, content, confidence, source_title_id, source_season, source_episode)
+     select space_id, user_id, id, 'cue', 'visual_cue', 'A limp', 'confirmed', debut_title_id, 1, 1 from public.entities where id = $1`, [tom]);
+  const own = async () => (await cards()).filter(({ id }) => id === ada || id === tom);
+  const before = await own();
+
+  expect((await space.sync()).status).toBe(200);
+  // And when TMDB does not have them any more.
+  serveSupabase(db, undefined, { ...TMDB, '/tv/1/season/1': season([], {}), '/tv/1/season/2': season([], {}), '/movie/2/credits': { cast: [] } });
+  expect((await space.sync()).status).toBe(200);
+  expect(await own()).toEqual(before);
+  expect(people(await cards())).toEqual(['Ada', 'Tom']);
+  // They are notes to an AI too, but the key has a name of TMDB in it.
+  const read = (await space.tool('read_graph')).text;
+  expect(read).toContain('A limp');
+  expect(read).not.toMatch(/tmdb|Ann Ray|Bo Lind/);
+});
+
+it('shows somebody of two series as soon as one of them is there, and once when both are', async () => {
+  serveSupabase(db, undefined, {
+    ...TMDB,
+    '/tv/3': { id: 3, name: 'Other', seasons: [{ season_number: 1, episode_count: 2 }] },
+    '/tv/3/season/1': season([], { 2: [credit(6, 'Fay Orr', 'Killer')] }),
+  });
+  const space = await createSpace([1, 3].map((tmdbId) => ({ title: `Series ${tmdbId}`, mediaType: 'tv', tmdbId, totalSeasons: 1, episodeCounts: { 1: 3 } })));
+  await space.sync();
+  const killers = async () => people((await space.cast()).cast).filter((name) => name === 'Killer').length;
+  expect(await killers()).toBe(0);
+  await space.moveTo('in_progress', { season: 1, episode: 2 }, space.film);
+  expect(await killers()).toBe(1);
+  await space.moveTo('in_progress', { season: 1, episode: 3 });
+  expect(await killers()).toBe(1);
+  // The note about it has both, and the library counts what the lists show.
+  await space.note('Killer', [1, 3]);
+  expect(await killers()).toBe(1);
+  const [summary] = (await call('GET', '/api/spaces')).json().spaces;
+  expect(summary.counts.cast).toBe((await space.cast()).cast.length);
+});
+
+it('leaves out an entry that TMDB has wrong, and keeps the rest', async () => {
+  const long = `${'x'.repeat(79)}😀😀`;
+  serveSupabase(db, undefined, {
+    ...TMDB,
+    '/movie/2/credits': { cast: [{ name: 'No Number', character: 'Nobody', order: 0 }, credit(11, 'Jo Park', long)] },
+    '/tv/1/season/2': { credits: { cast: [] }, episodes: [{ episode_number: 1.5, guest_stars: [credit(9, 'Ike Todd', 'Ghost')] }, { episode_number: 1, guest_stars: [credit(8, 'Hal Ito', 'The Twin')] }] },
+  });
+  const space = await createSpace();
+  expect((await space.sync()).status).toBe(200);
+  const names = people(await cards());
+  expect(names).toEqual(expect.arrayContaining([`${'x'.repeat(79)}😀`, 'The Twin', 'Ada']));
+  expect(names).not.toContain('Ghost');
+});
+
+it('links a title to TMDB once, and changes nothing else on it', async () => {
+  const space = await createSpace([{ title: 'By hand', mediaType: 'tv', totalSeasons: 1, episodeCounts: { 1: 3 } }]);
+  const path = `${space.base}/titles/${space.series}`;
+  const [title] = (await call('GET', space.base)).json().space.titles;
+  expect((await call('PATCH', path, { tmdbId: null })).status).toBe(400);
+  expect((await send(OTHER_USER_ID, 'PATCH', path, { tmdbId: 1 })).status).toBe(404);
+  const both = await Promise.all([1, 1].map((tmdbId) => call('PATCH', path, { tmdbId })));
+  expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+  const linked = (await call('GET', space.base)).json().space.titles[0];
+  expect(linked).toEqual({ ...title, tmdbId: 1 });
+  expect((await space.sync()).json()).toEqual({ visible: 3 });
 });
 
 it('keeps the cast as it was when TMDB fails half way, and says what is missing', async () => {
@@ -216,6 +373,6 @@ it('keeps the cast as it was when TMDB fails half way, and says what is missing'
   serveSupabase(db);
   expect(await space.sync()).toMatchObject({ status: 409, text: expect.stringContaining('no TMDB key') });
   expect(await (await createSpace([{ title: 'By hand', mediaType: 'movie' }])).sync()).toMatchObject({
-    status: 409, text: expect.stringContaining('comes from the TMDB search'),
+    status: 409, text: expect.stringContaining('is linked to TMDB'),
   });
 });

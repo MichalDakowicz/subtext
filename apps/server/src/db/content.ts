@@ -1,6 +1,7 @@
 import type { Edge, Entity, EntityFact, EntityKind, EntityLane, SpaceBriefing, SpaceDetail, TimelineBeat } from '@subtext/shared';
 import { fail } from '../http.js';
-import { settleSynced, syncedFrom } from '../services/cast.js';
+import { keepSynced } from '../services/cast.js';
+import { isCastKey, regularFrom } from '../services/faces.js';
 import { gateSpace, type SpaceContent, type VisibleSpace } from '../services/spoiler-gate.js';
 import { toSpace, unwrap, type FunctionCaller, type SpaceRow } from './spaces.js';
 
@@ -176,16 +177,13 @@ const toContent = (row: ContentRow): SpaceContent => ({
     isManual: briefing.is_manual,
   })),
   synced: new Map(
-    row.entities.flatMap(({ id, dedup_key }) => {
-      const season = syncedFrom(dedup_key);
-      return season === undefined ? [] : [[id, season] as const];
-    }),
+    row.entities.flatMap((card) => (isCastKey(card.dedup_key) && !card.is_manual ? [[card.id, regularFrom(card.dedup_key)] as const] : [])),
   ),
 });
 
-/** The key of every record that has one, by id. Also of hidden ones, so it is not for an answer. */
+/** The key of every record that has one, by id. Also of hidden ones, so it is not for an answer. One of the cast sync has a name of TMDB in it. */
 const keysOf = (row: ContentRow): ReadonlyMap<string, string> =>
-  new Map([row.entities, row.entity_facts, row.edges, row.timeline_beats].flat().map(({ id, dedup_key }) => [id, dedup_key]));
+  new Map([row.entities, row.entity_facts, row.edges, row.timeline_beats].flat().map(({ id, dedup_key }) => [id, isCastKey(dedup_key) ? `manual:${id}` : dedup_key]));
 
 /** Whose space it is. The id of the user only counts for the service role, everybody else is who they signed in as. */
 export interface SpaceRef {
@@ -204,15 +202,20 @@ export async function loadVisibleSpace(db: FunctionCaller, space: SpaceRef): Pro
   return gateSpace(toContent(await loadRow(db, space)));
 }
 
-/** For /mcp, where a record is addressed by its key. `keys` has only those of visible records. Without the cards of the cast sync. */
+/** The cards that the user can see. Null when the space was deleted in the meantime. */
+export async function loadShown(db: FunctionCaller, { userId, spaceId }: SpaceRef): Promise<VisibleSpace['shown'] | null> {
+  const row = unwrap<ContentRow | null>(await db.rpc('space_content', { p_space_id: spaceId, p_user_id: userId }));
+  return row && gateSpace(toContent(row)).shown;
+}
+
+/** For /mcp, where a record is addressed by its key. `keys` has only those of visible records. */
 export async function loadSpaceForTools(
   db: FunctionCaller,
   ref: SpaceRef,
 ): Promise<{ space: SpaceDetail; visible: VisibleSpace; keys: ReadonlyMap<string, string> }> {
   const row = await loadRow(db, ref);
   const content = toContent(row);
-  const all = gateSpace(content);
-  const visible = { ...all, entities: all.entities.filter(({ id }) => !all.synced.has(id)) };
+  const visible = gateSpace(content);
   const keys = keysOf(row);
   const shown = [visible.entities, visible.facts, visible.edges, visible.beats].flat();
   return { space: content.space, visible, keys: new Map(shown.map(({ id }) => [id, keys.get(id)!])) };
@@ -243,6 +246,8 @@ export interface Before {
   readonly progressIds: ReadonlyMap<string, string>;
   /** The key of every record by id, hidden ones too: never say whether one of those exists. */
   readonly keys: ReadonlyMap<string, string>;
+  /** The real keys of the cards that a cast sync ever made. */
+  readonly castKeys: ReadonlyMap<string, string>;
 }
 
 const toColumns = (values: Change['values'] = {}) =>
@@ -302,8 +307,9 @@ async function tryChange(
     const content = toContent(row);
     const visible = gateSpace(content);
     const progressIds = new Map(row.viewing_progress.map((marker) => [marker.title_id, marker.id]));
-    const before = { content, visible, progressIds, keys: keysOf(row) };
-    const changes = settleSynced(before, plan(before));
+    const castKeys = new Map(row.entities.flatMap((card) => (isCastKey(card.dedup_key) ? [[card.id, card.dedup_key] as const] : [])));
+    const before = { content, visible, progressIds, keys: keysOf(row), castKeys };
+    const changes = keepSynced(before, plan(before));
     if (changes.length === 0) {
       return visible;
     }

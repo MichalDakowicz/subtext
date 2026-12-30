@@ -18,12 +18,12 @@ export function castRoutes(config: ServerConfig, tmdb: TmdbClient) {
     const db = createUserClient(config, accessToken);
     const space = (await getSpace(db, spaceId)) ?? fail(404, 'Space not found');
     if (space.titles.every(({ tmdbId }) => tmdbId === null)) {
-      return fail(409, 'No title of this space comes from the TMDB search, so TMDB has no cast for it.');
+      return fail(409, 'No title of this space is linked to TMDB, so there is no cast for it.');
     }
     // Everything is there before anything changes: when TMDB fails half way, the cast stays as it was.
     const casts = await fetchCast(tmdb, userId, await readKey(config, userId, 'tmdb'), space.titles);
-    const { entities } = await changeSpace(db, { userId, spaceId }, (before) => planSync(before, casts));
-    const visible = entities.filter(({ kind, tmdbPersonId }) => kind === 'character' && tmdbPersonId !== null).length;
+    const { shown } = await changeSpace(db, { userId, spaceId }, (before) => planSync(before, casts));
+    const visible = shown.filter(({ kind, tmdbPersonId }) => kind === 'character' && tmdbPersonId !== null).length;
     return c.json<CastSyncResponse>({ visible });
   });
 

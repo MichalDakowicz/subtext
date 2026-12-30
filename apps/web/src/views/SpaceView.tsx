@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import type { Confidence, SetProgressRequest } from '@subtext/shared';
+import type { Confidence, SetProgressRequest, SpaceTitle } from '@subtext/shared';
 import { Banner } from '../components/Banner';
 import type { EditTarget } from '../components/canvas/edit-target';
 import { SpaceCanvas } from '../components/canvas/SpaceCanvas';
@@ -26,6 +26,7 @@ import { useAction } from '../lib/useAction';
 import { useIsPhone } from '../lib/useIsPhone';
 import { CastSkeleton, CastView } from './space/CastView';
 import { EditDialog } from './space/edit/EditDialog';
+import { LinkTitleModal } from './library/LinkTitleModal';
 import { ManageTitlesModal } from './library/ManageTitlesModal';
 import './library/library.css';
 import { sortByWatchOrder } from './library/titles';
@@ -80,16 +81,17 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const [allLabels, setAllLabels] = useState(true);
   /** As it was when the form opened: a refresh behind it changes nothing in it. */
   const [editing, setEditing] = useState<EditTarget | null>(null);
+  const [linking, setLinking] = useState<SpaceTitle | null>(null);
   const addNote = useRef<HTMLButtonElement>(null);
   const deleted = useRef<EditTarget['type']>(undefined);
-  // What opened the dialog goes with a deleted record: focus goes to what stays. After the dialog is gone.
+  // What opened the dialog goes with a deleted record or a linked title: focus goes to what stays. After the dialog is gone.
   useEffect(() => {
-    if (editing || !deleted.current) return;
+    if (editing || linking || !deleted.current) return;
     const stays =
       view === 'cast' ? '.read-header h1' : deleted.current === 'beat' ? '.read-header > .btn' : '.canvas-inspector-title';
     (deleted.current === 'note' && view === 'graph' ? addNote.current : document.querySelector<HTMLElement>(stays))?.focus();
     deleted.current = undefined;
-  }, [editing, view]);
+  }, [editing, linking, view]);
 
   useEffect(() => {
     space.need(NEEDS[view]);
@@ -367,6 +369,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               sync={{ busy: sync.busy, error: sync.error, done: synced, start: syncCast }}
               onOpen={openInGraph}
               onEdit={setEditing}
+              onLink={setLinking}
             />
           ) : error ? null : view === 'cast' ? (
             <CastSkeleton />
@@ -427,6 +430,20 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
             deleted.current = gone;
             setEditing(null);
           }}
+        />
+      ) : null}
+      {linking && data ? (
+        <LinkTitleModal
+          api={space.api}
+          spaceId={spaceId}
+          title={linking}
+          onLinked={() => {
+            deleted.current = 'note';
+            setSynced(false);
+            setLinking(null);
+            space.retry();
+          }}
+          onClose={() => setLinking(null)}
         />
       ) : null}
       {managing && data ? (

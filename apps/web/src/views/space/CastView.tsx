@@ -25,12 +25,14 @@ export interface CastViewProps {
   sync: { busy: boolean; error: string | null; done: boolean; start: () => void };
   onOpen: (entityId: string) => void;
   onEdit: (target: EditTarget) => void;
+  onLink: (title: SpaceTitle) => void;
 }
 
-export function CastView({ api, data, titles, inGraph, at, department, onDepartment, sync, onOpen, onEdit }: CastViewProps) {
+export function CastView({ api, data, titles, inGraph, at, department, onDepartment, sync, onOpen, onEdit, onLink }: CastViewProps) {
   const key = useTitleSearch(api, 'load the cast');
   const where = useWhere(titles);
-  const isOnTmdb = titles.some((title) => title.tmdbId !== null);
+  const unlinked = titles.filter((title) => title.tmdbId === null);
+  const isOnTmdb = unlinked.length < titles.length;
   const guests = useMemo(() => new Set(data.guests), [data.guests]);
   const departments = useMemo(() => {
     const counts = new Map<string, number>();
@@ -92,11 +94,28 @@ export function CastView({ api, data, titles, inGraph, at, department, onDepartm
 
       <div className="cast-notes">
         {sync.error ? <Banner message={sync.error} /> : null}
-        {!isOnTmdb ? (
-          <p className="auth-field-hint">No title here comes from the TMDB search, so TMDB has no cast for it.</p>
-        ) : (
-          <TitleSearchNote search={key} />
-        )}
+        <TitleSearchNote search={key} />
+        {unlinked.length > 0 ? (
+          <div>
+            <p className="auth-field-hint">Not linked to TMDB, so without a cast from there:</p>
+            <ul className="cast-unlinked">
+              {unlinked.map((title) => (
+                <li key={title.id}>
+                  <span>{title.title}</span>
+                  <button
+                    type="button"
+                    className="read-link"
+                    aria-label={`Find ${title.title} on TMDB`}
+                    disabled={sync.busy || key !== 'ready'}
+                    onClick={() => onLink(title)}
+                  >
+                    Find on TMDB
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {sync.done && data.cast.length > 0 ? (
           <p className="auth-field-hint" role="status">
             The cast is up to date.
