@@ -214,7 +214,7 @@ describe('Test connection', () => {
     expect(res.text).toContain(message);
     expect(res.text).not.toContain(keyOf('openai'));
     const [line] = vi.mocked(console.error).mock.calls.flat() as string[];
-    expect(JSON.parse(line!)).toMatchObject({ level: 'error', code: expect.stringMatching(/^[a-z_]+$/), message: expect.stringContaining('status') });
+    expect(JSON.parse(line!)).toMatchObject({ level: 'error', code: expect.stringMatching(/^[a-z_]+$/), detail: expect.stringContaining('status') });
     if (status === 409 && message === 'did not accept') expect(line).toContain('"code":"rejected"');
     expect(line).not.toContain(keyOf('openai'));
   });

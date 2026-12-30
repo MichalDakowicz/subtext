@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { ApiRequestError } from '../api/client';
 
 export const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -19,7 +20,10 @@ export function useAction() {
     try {
       await action();
     } catch (cause) {
-      setError(errorMessage(cause));
+      // A 401 signs out, which says it all. A dialog that is kept over the sign-in must not say it again after it.
+      if (!(cause instanceof ApiRequestError && cause.status === 401)) {
+        setError(errorMessage(cause));
+      }
     } finally {
       running.current = false;
       setBusy(false);

@@ -49,24 +49,18 @@ export async function readBody<T extends z.ZodType>(c: Context, schema: T): Prom
   return fail(400, field ? `${field}: ${issue?.message}` : (issue?.message ?? 'Invalid request'));
 }
 
-function logError(c: Context, error: unknown): void {
-  const { name, message, code } = error as { name?: string; message?: string; code?: string };
-  // No stack, headers, body or query: those can hold tokens and what the user wrote.
-  console.error(JSON.stringify({ level: 'error', method: c.req.method, path: c.req.path, name, code, message }));
-}
+/** With the id of the log line, so that the user can name it. */
+const named = (c: Context, message: string) => `${message} (error ${c.var.requestId})`;
 
+// Who gives `fail` a cause wants it in the log, like a request that an AI provider rejects with a 400: log.ts does both.
 export const handleError: ErrorHandler = (error, c) => {
   if (error instanceof HTTPException) {
-    // Who gives a cause wants it in the log, like a request that an AI provider rejects with a 400.
-    if (error.status >= 500 || error.cause) {
-      logError(c, error.cause ?? error);
-    }
-    const body: ApiError = { error: error.message || 'Request failed' };
+    const message = error.message || 'Request failed';
+    const body: ApiError = { error: error.status >= 500 ? named(c, message) : message };
     if (error instanceof ConfirmHiddenError) {
       body.confirmHidden = true;
     }
     return c.json(body, error.status);
   }
-  logError(c, error);
-  return c.json({ error: 'Something went wrong on the server. Try again.' }, 500);
+  return c.json({ error: named(c, 'Something went wrong on the server. Try again.') }, 500);
 };

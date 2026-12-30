@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { RouterContext } from '../lib/router-context';
+import { ErrorBoundary } from './ErrorBoundary';
 import './SculptedFrame.css';
 
 export interface SculptedFrameProps {
@@ -30,6 +32,7 @@ export function SculptedFrame({
   bodyClassName,
   canvasLabel = 'Subtext workspace',
 }: SculptedFrameProps) {
+  const pathname = useContext(RouterContext)?.pathname;
   const bodyClasses = [
     'sculpted-body',
     scrollBody ? '' : 'sculpted-body--fixed',
@@ -55,7 +58,8 @@ export function SculptedFrame({
         ) : null}
 
         <main className={bodyClasses} aria-label={canvasLabel}>
-          {children}
+          {/* What fails in here leaves the bars, the tabs and the rail usable. */}
+          <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>
         </main>
 
         {bottomDock ? (

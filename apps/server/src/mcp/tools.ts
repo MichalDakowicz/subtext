@@ -3,6 +3,7 @@ import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { HTTPException } from 'hono/http-exception';
 import { changeSpace, loadSpaceForTools, type Before, type Change } from '../db/content.js';
 import type { ScopedClient } from '../db/scoped-client.js';
+import { errorFacts } from '../log.js';
 import { createSpace, listOwnSpaces } from '../db/spaces.js';
 import { announceChange } from '../services/events.js';
 import type { VisibleSpace } from '../services/spoiler-gate.js';
@@ -67,8 +68,8 @@ async function run(work: () => Promise<unknown>): Promise<CallToolResult> {
   } catch (error) {
     const isForModel = error instanceof NotesRefused || error instanceof ItemProblem || error instanceof HTTPException;
     if (!isForModel || (error instanceof HTTPException && error.status >= 500)) {
-      const { name, message, code } = (error instanceof Error && error.cause ? error.cause : error) as Partial<Error & { code: string }>;
-      console.error(JSON.stringify({ level: 'error', path: '/mcp', name, code, message }));
+      const facts = errorFacts(error instanceof Error && error.cause ? error.cause : error);
+      console.error(JSON.stringify({ level: 'error', route: '/mcp', ...facts }));
     }
     if (isForModel) {
       return answer(error.message, true);

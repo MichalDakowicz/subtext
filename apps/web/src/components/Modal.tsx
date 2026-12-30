@@ -14,13 +14,17 @@ export interface ModalProps {
 export function Modal({ title, onClose, busy = false, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  /** Our own close(): also when the page behind is hidden for a while, and the dialog comes back with it. */
+  const hidden = useRef(false);
 
   useLayoutEffect(() => {
+    hidden.current = false;
     const dialog = ref.current!;
     const opener = document.activeElement as HTMLElement | null;
     dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     return () => {
+      hidden.current = true;
       dialog.close();
       opener?.focus();
     };
@@ -41,9 +45,9 @@ export function Modal({ title, onClose, busy = false, children }: ModalProps) {
         event.preventDefault();
         if (!busy) onClose();
       }}
-      // The browser can close it on its own (second Escape). An event from our own close() finds it open again.
+      // The browser can close it on its own (second Escape). The event of our own close() does not count.
       onClose={() => {
-        if (!ref.current?.open) onClose();
+        if (!hidden.current && !ref.current?.open) onClose();
       }}
     >
       <header className="modal-header">

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AuthConfigSchema, RegistrationModeSchema, type AuthConfig } from '@subtext/shared';
+import { loadPart } from './load-part';
 
 export const UNREACHABLE = 'Could not reach Subtext. Check your connection and try again.';
 
@@ -122,7 +123,7 @@ export async function loadAuthConfig(
 }
 
 export async function createSupabaseAuthClient(config: AuthConfig): Promise<SupabaseClient> {
-  const { createClient } = await import('@supabase/supabase-js');
+  const { createClient } = await loadPart('sign-in', () => import('@supabase/supabase-js'));
   return createClient(config.supabaseUrl, config.supabaseAnonKey, {
     auth: {
       persistSession: true,

@@ -6,6 +6,8 @@ import type { TitleDraft } from './titles';
 /** Whether titles can be searched on TMDB, or why not. `settings`: the way out is on the Settings page. */
 export type TitleSearch = 'loading' | 'ready' | { off: string; settings: boolean };
 
+const RETRY_MS = 10_000;
+
 /** Whether this title shows the search now. Its fields are hidden then and must not be saved. */
 export const isSearching = (draft: TitleDraft, search: TitleSearch) => search === 'ready' && (draft.searching ?? true);
 
@@ -31,6 +33,13 @@ export function useTitleSearch(api: Api, purpose = 'search for titles'): TitleSe
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A status that could not be loaded is asked for again. Every failure is a new `search`, which starts the next wait.
+  useEffect(() => {
+    if (typeof search === 'string' || search.settings) return;
+    const timer = setTimeout(() => void load(), RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [load, search]);
 
   // The key is entered in another tab or window. Whoever comes back finds the search without closing the dialog.
   const ready = search === 'ready';
