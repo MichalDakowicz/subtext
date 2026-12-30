@@ -11,10 +11,12 @@ export interface WatchOptions {
   /** The version of the space, asked while the stream is away. */
   poll: () => Promise<string>;
   onVersion: (updatedAt: string) => void;
+  /** The research may have got further: heard of it, or nothing was heard for a while. */
+  onResearch: () => void;
 }
 
 /** Follows the version of a space: the event stream, and polling while it is away. Nothing runs in a hidden tab. */
-export function watchSpace({ open, poll, onVersion }: WatchOptions): () => void {
+export function watchSpace({ open, poll, onVersion, onResearch }: WatchOptions): () => void {
   let connection: AbortController | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let polling: ReturnType<typeof setInterval> | undefined;
@@ -35,6 +37,7 @@ export function watchSpace({ open, poll, onVersion }: WatchOptions): () => void 
   async function read(signal: AbortSignal) {
     const response = await open(signal);
     if (!response.ok || !response.body) return;
+    onResearch();
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -54,7 +57,8 @@ export function watchSpace({ open, poll, onVersion }: WatchOptions): () => void 
           if (!event.success) continue;
           delay = FIRST_RETRY_MS;
           stopPolling();
-          onVersion(event.data.updatedAt);
+          if (event.data.type === 'space_updated') onVersion(event.data.updatedAt);
+          else onResearch();
         }
       }
     } finally {
@@ -68,6 +72,7 @@ export function watchSpace({ open, poll, onVersion }: WatchOptions): () => void 
     await read(signal).catch(() => {});
     if (signal.aborted) return;
     polling ??= setInterval(() => {
+      onResearch();
       poll().then(
         (updatedAt) => {
           if (connection) onVersion(updatedAt);

@@ -12,6 +12,7 @@ import { castRoutes } from './routes/cast.js';
 import { contentRoutes } from './routes/content.js';
 import { keyRoutes } from './routes/keys.js';
 import { mcpTokenRoutes } from './routes/mcp-tokens.js';
+import { researchRoutes } from './routes/research.js';
 import { spaceRoutes } from './routes/spaces.js';
 import { tmdbRoutes } from './routes/tmdb.js';
 import { securityHeaders } from './security.js';
@@ -55,6 +56,7 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
   app.route('/api/spaces', contentRoutes(config));
   const tmdb = createTmdbClient();
   app.route('/api/spaces', castRoutes(config, tmdb));
+  app.route('/api/spaces', researchRoutes(config));
   app.route('/api/settings/keys', keyRoutes(config, tmdb));
   app.route('/api/tmdb', tmdbRoutes(config, tmdb));
   app.route('/api/settings/mcp-tokens', mcpTokenRoutes(config));

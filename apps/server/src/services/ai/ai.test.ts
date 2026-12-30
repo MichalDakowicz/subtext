@@ -83,7 +83,7 @@ describe.each(providers)('%s', (provider) => {
         const [spy, , twin] = codes;
         return data({
           facts: [
-            { text: 'A spy', note: null, sources: [spy] },
+            { text: `A spy [source ${spy}]`, note: null, sources: [spy] },
             { text: 'Unproven', note: null, sources: [1, 2] },
             { text: 'A twin', note: 'late', sources: [twin, spy, 9] },
           ],
@@ -238,6 +238,8 @@ describe.each(providers)('%s', (provider) => {
       () => failure(500, { 'x-request-id': KEY }, { error: { message: KEY } }),
       () => Object.assign(new TypeError(`fetch failed ${KEY}`), { cause: new Error(KEY) }),
       () => says([{ text: `{"facts": "${KEY}"}` }]),
+      // OpenAI answers a failed question with 200 and a code in it.
+      () => Response.json({ status: 'failed', output: [], error: { code: KEY, message: KEY } }),
       () => new Response(KEY, { headers: { 'content-type': 'application/json' } }),
     ];
     for (const answer of quoting) {

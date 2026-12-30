@@ -4,15 +4,18 @@ import { AiError, isBlocked, MAX_SEARCHES, originOf, type AiProvider } from './p
 const connect = (apiKey: string, fetchImpl: typeof fetch) =>
   new OpenAI({ apiKey, baseURL: `${originOf('openai')}/v1`, fetch: fetchImpl, maxRetries: 0, logLevel: 'off' });
 
+/** Only what is surely a code: this goes into the log. */
+const codeOf = (value: unknown) => (typeof value === 'string' && /^[a-z_]{1,60}$/.test(value) ? value : 'unknown code');
+
 /** Why an answer with status 200 is none. */
 function problemOf({ status, error, incomplete_details }: OpenAI.Responses.Response): AiError {
   if (status === 'failed') {
-    const code = error?.code ?? 'no code';
+    const code = codeOf(error?.code);
     if (isBlocked(JSON.stringify({ code }))) return new AiError('openai', 'refused', code);
     return new AiError('openai', code === 'rate_limit_exceeded' ? 'rate_limited' : 'away', code);
   }
   if (status === 'incomplete') {
-    const reason = incomplete_details?.reason ?? 'no reason';
+    const reason = codeOf(incomplete_details?.reason);
     return new AiError('openai', reason === 'content_filter' ? 'refused' : 'cut_off', reason);
   }
   return new AiError('openai', 'unfitting', 'unknown status');

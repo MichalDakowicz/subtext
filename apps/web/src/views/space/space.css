@@ -33,6 +33,7 @@
 /* A fixed height, so the canvas does not jump when a line appears. */
 .space-status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
@@ -55,6 +56,38 @@
 
 .space-status .auth-banner {
   margin: 0;
+}
+
+/* One ground for text and buttons: the map goes on under it. */
+.research-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--bg-canvas);
+  border-radius: var(--radius-sm);
+}
+
+.research-line .btn,
+.research-line .icon-btn {
+  flex-shrink: 0;
+}
+
+.research-plan {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.research-plan dt {
+  color: var(--text-secondary);
+}
+
+.research-plan dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .progress-bar {
@@ -171,8 +204,15 @@
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }
 
+/* The buttons keep their width, so that the pill moves aside instead of lying under them. */
+@media (min-width: 1320px) {
+  .space-top .topbar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  }
+}
+
 /* The switcher, the pill and the buttons do not fit one line on a narrow window. */
-@media (min-width: 768px) and (max-width: 1199px) {
+@media (min-width: 768px) and (max-width: 1319px) {
   .space-top .topbar {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -203,6 +243,15 @@
 
   .space-status {
     min-height: 0;
+  }
+
+  .research-line:has(.auth-banner) {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .research-line .auth-banner {
+    width: 100%;
   }
 
   .space-status:not(:empty) {

@@ -112,7 +112,11 @@ function lostToUser({ content, visible }: Before, changes: readonly Change[]): s
 
 /** Everything that is wrong with a call. Nothing of it was saved. */
 export class NotesRefused extends Error {
-  constructor(problems: readonly string[]) {
+  constructor(
+    problems: readonly string[],
+    /** The notes with a mistake, each as `facts "its-key"`. */
+    readonly items: ReadonlySet<string>,
+  ) {
     const more = problems.length > 20 ? `\n- and ${problems.length - 20} more` : '';
     super(`Nothing was saved. Correct this and send the whole call again:\n- ${problems.slice(0, 20).join('\n- ')}${more}`);
   }
@@ -120,6 +124,7 @@ export class NotesRefused extends Error {
 
 function collectProblems() {
   const problems: string[] = [];
+  const items = new Set<string>();
   return {
     /** Undefined when something was wrong with the item. */
     attempt<T>(item: string, work: () => T): T | undefined {
@@ -128,6 +133,7 @@ function collectProblems() {
       } catch (error) {
         if (error instanceof ItemProblem || (error instanceof HTTPException && error.status < 500)) {
           problems.push(`${item}: ${error.message}`);
+          items.add(item);
           return undefined;
         }
         throw error;
@@ -135,7 +141,7 @@ function collectProblems() {
     },
     throwIfAny(): void {
       if (problems.length > 0) {
-        throw new NotesRefused(problems);
+        throw new NotesRefused(problems, items);
       }
     },
   };
@@ -306,6 +312,20 @@ export function planAdd(before: Before, notes: AddNotes): Added {
       problems.attempt(`entities "${key}"`, () => {
         throw new ItemProblem(
           `the fact "${early.key}" is known before this card is, and would show its name too early. Give the card the known_from of its first fact, with the name and texts that fit there, and put what is known later into a fact of its own`,
+        );
+      });
+      continue;
+    }
+    // Its texts show from its start on. When all that was sent about it is later, they are most likely from there too.
+    const own = sent.facts.filter((fact) => fact.about === key && fact.place.titleId === place.titleId);
+    const isNamedAtStart = [
+      ...sent.edges.filter(({ from, to }) => from === key || to === key),
+      ...sent.beats.filter(({ involves }) => involves?.includes(key)),
+    ].some((note) => note.place.titleId === place.titleId && compare(tagOf(note.place), tagOf(place)) <= 0);
+    if (!isShown && (subtitle || department) && own.length > 0 && !isNamedAtStart && own.every((fact) => compare(tagOf(fact.place), tagOf(place)) > 0)) {
+      problems.attempt(`entities "${key}"`, () => {
+        throw new ItemProblem(
+          'its subtitle and department would show before anything you sent about it is known. Give the card the known_from of its first fact, or add a fact about what is known of it at its start',
         );
       });
       continue;

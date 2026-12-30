@@ -68,3 +68,4 @@ export type {
 export * from './api.js';
 export * from './settings.js';
 export * from './mcp.js';
+export * from './research.js';

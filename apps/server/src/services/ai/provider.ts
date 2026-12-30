@@ -83,6 +83,9 @@ export type AiProblem = keyof typeof PROBLEMS;
  * With `answer_lost` the user may have to pay for nothing, so whoever tries again by itself spends their money twice.
  */
 export class AiError extends HTTPException {
+  /** Of the answers that arrived before this one failed: they are paid for. */
+  usage?: AiUsage;
+
   constructor(
     provider: AiProviderId,
     readonly problem: AiProblem,

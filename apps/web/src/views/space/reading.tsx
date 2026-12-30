@@ -24,7 +24,8 @@ export function Source({ url, label }: { url: string | null; label: string | nul
   if (!href) return label ? <span>{label}</span> : null;
   return (
     <a href={href} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer">
-      {label ?? 'Source'}
+      {/* Only the site: the rest of an address can tell how it ends. */}
+      {label ?? new URL(href).hostname.replace(/^www\./, '')}
     </a>
   );
 }
