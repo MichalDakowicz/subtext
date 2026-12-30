@@ -53,7 +53,7 @@ function isPlayedBy(note: VisibleEntity, role: VisibleEntity): boolean | undefin
 /**
  * The notes with their faces, and the cards of the sync that no note is about. All of them can be seen.
  * A note takes the role with its name and actor, or else the one with its actor, or with its name when it says no actor. Of
- * several it is the earliest one. Two at the same place, or two notes for one role: nobody knows, so nobody gets it.
+ * several it is the one at the place where the user made it a note, or else the earliest one. Two at the same place, or two notes for one role: nobody knows, so nobody gets it.
  */
 export function showFaces(
   notes: readonly VisibleEntity[],
@@ -74,7 +74,10 @@ export function showFaces(
   const match = (fits: (note: VisibleEntity, role: VisibleEntity) => boolean) => {
     const wantedBy = new Map<VisibleEntity, string[]>();
     for (const note of notes.filter(({ id, kind }) => kind === 'character' && !faces.has(id))) {
-      const [first, second] = roles.flatMap(({ card }) => (!taken.has(card) && fits(note, card) ? [card] : []));
+      const fitting = roles.flatMap(({ card }) => (!taken.has(card) && fits(note, card) ? [card] : []));
+      // The number of a person is only on a note that was a card of the sync, and that role had its place.
+      const own = note.tmdbPersonId === null ? [] : fitting.filter((card) => order(tagOf(card), tagOf(note)) === 0);
+      const [first, second] = own.length > 0 ? own : fitting;
       if (first && !(second && order(tagOf(first), tagOf(second)) === 0)) {
         wantedBy.set(first, [...(wantedBy.get(first) ?? []), note.id]);
       }
@@ -94,9 +97,11 @@ export function showFaces(
     shown: [
       ...notes.map((note) => {
         const face = faces.get(note.id);
-        return face
-          ? { ...note, tmdbPersonId: face.tmdbPersonId, actorProfilePath: face.actorProfilePath, actorName: note.actorName ?? face.actorName }
-          : note;
+        if (face) {
+          return { ...note, tmdbPersonId: face.tmdbPersonId, actorProfilePath: face.actorProfilePath, actorName: note.actorName ?? face.actorName };
+        }
+        // Alone, the number would tell that a face comes later.
+        return note.actorProfilePath ? note : { ...note, tmdbPersonId: null };
       }),
       ...left.map(({ card }) => card),
     ],

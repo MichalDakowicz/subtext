@@ -181,6 +181,7 @@ export function planSync({ content, castKeys }: Pick<Before, 'content' | 'castKe
 /**
  * For every write to a space. A card of the sync that the user edits, describes or connects becomes their note, without the actor
  * and the picture, which they did not write. The sync gets its card back at once, so the note has its face like any other one.
+ * An actor that they type says who it is from then on, also on a note that was such a card.
  */
 export function keepSynced({ content, castKeys }: Pick<Before, 'content' | 'castKeys'>, changes: readonly Change[]): Change[] {
   const edits = new Map(changes.flatMap(({ table, id, values }) => (table === 'entities' && values?.isManual ? [[id, values] as const] : [])));
@@ -194,14 +195,16 @@ export function keepSynced({ content, castKeys }: Pick<Before, 'content' | 'cast
   const claimed = content.entities.filter(({ id }) => content.synced.has(id) && (used.has(id) || edits.has(id)));
   return [
     ...changes,
+    ...[...edits].flatMap(([id, { actorName }]): Change[] =>
+      actorName ? [{ table: 'entities', action: 'update', id, values: { tmdbPersonId: null, actorProfilePath: null } }] : [],
+    ),
     ...claimed.flatMap((card): Change[] => {
       const { kind, lane, name, debutTitleId, debutSeason, debutEpisode, tmdbPersonId, actorName, actorProfilePath } = card;
-      const typed = edits.get(card.id)?.actorName ?? null;
       return [
         {
           table: 'entities', action: 'update', id: card.id,
           // The number of the person stays: it is what finds the face again when the note gets another name.
-          values: { dedupKey: `manual:${card.id}`, isManual: true, actorName: typed, actorProfilePath: null, tmdbPersonId: typed ? null : tmdbPersonId },
+          values: { dedupKey: `manual:${card.id}`, isManual: true, actorName: edits.get(card.id)?.actorName ?? null, actorProfilePath: null },
         },
         {
           table: 'entities', action: 'insert', id: randomUUID(),

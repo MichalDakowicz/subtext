@@ -287,6 +287,34 @@ it('makes a card the note of a user who writes on it, without the actor as if th
   expect((await space.tool('read_graph')).text).not.toMatch(/Ann Ray|Gus Pohl|tmdb/);
 });
 
+it('finds the face of a card that became a note again, and only as long as that is right', async () => {
+  const space = await createSpace();
+  await space.moveTo('watched');
+  await space.sync();
+  const stored = await cards();
+  const edit = (name: string, body: object) => call('PATCH', `${space.base}/entities/${stored.find((card) => card.name === name)!.id}`, body);
+  const shown = async (...names: string[]) =>
+    (await space.cast()).cast.filter(({ name }) => names.includes(name)).map((card) => [card.name, card.tmdbPersonId, card.actorName, card.actorProfilePath]);
+
+  // Ann Ray is Ada before watching and Zoe from S2E1. The renamed one is still Zoe, and Ada is still there.
+  await edit('Zoe', { name: 'The nurse' });
+  expect(await shown('Ada', 'Zoe', 'The nurse')).toEqual([['The nurse', 1, 'Ann Ray', '/face1.jpg'], ['Ada', 1, 'Ann Ray', '/face1.jpg']]);
+
+  // Known since S2E2, and the user has the note already in S1E2. Before the face there is nothing of it.
+  await edit('Ghost', { debutTitleId: space.series, debutSeason: 1, debutEpisode: 2 });
+  expect(await shown('Ghost')).toEqual([['Ghost', 9, 'Ike Todd', '/face9.jpg']]);
+  await space.moveTo('in_progress', { season: 1, episode: 2 });
+  expect(await shown('Ghost')).toEqual([['Ghost', null, null, null]]);
+  const faces = (await space.cast()).cast.filter(({ actorName }) => actorName).length;
+  expect((await space.sync()).json()).toEqual({ visible: faces });
+
+  // Later the user says that somebody else plays it: that is theirs, and an AI may know it.
+  await space.moveTo('watched');
+  await edit('Ghost', { actorName: 'My Cousin' });
+  expect(await shown('Ghost')).toEqual([['Ghost', null, 'My Cousin', null], ['Ghost', 9, 'Ike Todd', '/face9.jpg']]);
+  expect((await space.tool('read_graph')).text).toContain('My Cousin');
+});
+
 it('leaves a card alone on which somebody wrote before the notes were stored apart', async () => {
   const space = await createSpace();
   await space.moveTo('watched');
