@@ -36,7 +36,7 @@ export type DeletedResponse = z.infer<typeof DeletedResponseSchema>;
 export const HealthResponseSchema = z.object({
   ok: z.literal(true),
   commit: z.string(),
-  supabase: z.enum(['configured', 'unconfigured']),
+  supabase: z.enum(['ok', 'down', 'unconfigured']),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 

@@ -540,7 +540,9 @@ describe('tools', () => {
         expect(answer.text, name).not.toMatch(/secret|ghost|dedup/);
       }
     }
-    expect(JSON.stringify(log.mock.calls)).toContain('is the secret');
+    const logged = JSON.stringify(log.mock.calls);
+    expect(logged).toContain('XX000');
+    expect(logged).not.toMatch(/secret|ghost|dedup/);
   });
 
   it('gives nothing away about a key that a hidden note has', async () => {

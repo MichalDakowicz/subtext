@@ -116,7 +116,7 @@ describe('keys', () => {
   it.each([
     ['refused', { status: 500, body: { code: '42P01', message: 'no such table', details: 'the whole row' } }, 500],
     ['away', { status: 503, body: { code: 'PGRST000', message: 'no connection', details: 'the whole row' } }, 503],
-  ])('logs code and message of a database error, but not its details: %s', async (_case, answer, status) => {
+  ])('logs code and status of a database error, never its own words: %s', async (_case, answer, status) => {
     fakeSupabase({ 'GET /rest/v1/user_secrets': answer, 'GET /rest/v1/spaces': answer, 'POST /rest/v1/rpc/visible_space_counts': answer });
     for (const path of [KEYS, '/api/spaces']) {
       log.mockClear();
@@ -124,7 +124,8 @@ describe('keys', () => {
       expect(res.status, path).toBe(status);
       const line = String(log.mock.calls[0]?.[0]);
       expect(JSON.parse(line).code, path).toBe(answer.body.code);
-      expect(line, path).toContain(answer.body.message);
+      expect(JSON.parse(line).dbStatus, path).toBe(answer.status);
+      expect(line, path).not.toContain(answer.body.message);
       expect(line + (await res.text()), path).not.toContain(answer.body.details);
     }
   });

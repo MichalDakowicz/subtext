@@ -44,5 +44,5 @@ export function createServiceClient(config: ServerConfig): SupabaseClient {
  */
 export function databaseError({ error, status }: { error: unknown; status: number }): Error {
   const { message, code } = error as { message?: string; code?: string };
-  return Object.assign(new Error(`database status ${status}: ${message}`), { code });
+  return Object.assign(new Error(`database status ${status}: ${message}`), { code, dbStatus: status });
 }

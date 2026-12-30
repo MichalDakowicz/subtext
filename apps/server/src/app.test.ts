@@ -13,12 +13,13 @@ afterEach(() => {
 describe('health and version', () => {
   it('reports the commit, and whether Supabase is set up', async () => {
     const commit = 'a'.repeat(40);
+    fakeSupabase({ 'GET /rest/v1/spaces': { body: [] }, 'GET /auth/v1/health': { body: {} } });
     const configured = createApp(testConfig({ DEPLOY_COMMIT: commit }));
     const unconfigured = createApp(testConfig({ SUPABASE_SERVICE_ROLE_KEY: '' }));
 
     const health = await configured.request('/api/health');
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true, commit, supabase: 'configured' });
+    expect(await health.json()).toEqual({ ok: true, commit, supabase: 'ok' });
     expect(await (await unconfigured.request('/api/health')).json()).toEqual({
       ok: true,
       commit: 'dev',
@@ -28,6 +29,33 @@ describe('health and version', () => {
     const version = await configured.request('/version.json');
     expect(await version.text()).toBe(`{"commit":"${commit}"}`);
     expect(version.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it.each([
+    ['the database is away', { status: 503, body: { code: 'PGRST000' } }, { body: {} }],
+    ['sign-in is away', { body: [] }, { status: 502, body: {} }],
+  ])('stays 200 and says down when %s, and asks Supabase once for many requests', async (_case, database, signIn) => {
+    const calls = fakeSupabase({ 'GET /rest/v1/spaces': database, 'GET /auth/v1/health': signIn });
+    const app = createApp(testConfig());
+
+    for (const res of await Promise.all([1, 2, 3].map(() => app.request('/api/health')))) {
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, commit: 'dev', supabase: 'down' });
+    }
+    await app.request('/api/health');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('gives up on a Supabase that does not answer, long before a monitor would', async () => {
+    vi.stubGlobal('fetch', (_input: unknown, init: RequestInit) =>
+      new Promise((_resolve, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason))),
+    );
+    const started = Date.now();
+
+    const res = await createApp(testConfig()).request('/api/health');
+
+    expect(await res.json()).toMatchObject({ supabase: 'down' });
+    expect(Date.now() - started).toBeLessThan(3_000);
   });
 });
 
@@ -96,10 +124,35 @@ describe('errors', () => {
 
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain('secret_table');
+    expect(log).toHaveBeenCalledOnce();
     const line = String(log.mock.calls[0]?.[0]);
-    expect(JSON.parse(line)).toMatchObject({ level: 'error', path: '/api/spaces' });
+    expect(JSON.parse(line)).toMatchObject({
+      level: 'error',
+      method: 'GET',
+      route: '/api/spaces',
+      status: 500,
+      at: expect.stringMatching(/^app\.test\.ts:\d+$/),
+    });
     expect(line).not.toContain('good-token');
-    expect(line).not.toContain('app.test.ts');
+    expect(line).not.toContain('secret_table');
+  });
+
+  it('logs the pattern of the address and gives the id that the caller reads', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = createApp(testConfig(), async () => {
+      throw new Error('me@example.com searched for Severance');
+    });
+    const spaceId = '33333333-3333-4333-8333-333333333333';
+
+    const res = await app.request(`/api/spaces/${spaceId}/graph?query=Severance`, { headers: SIGNED_IN });
+
+    const line = String(log.mock.calls[0]?.[0]);
+    const { id, route, ms } = JSON.parse(line);
+    expect(route).toBe('/api/spaces/:id/graph');
+    expect(ms).toBeGreaterThanOrEqual(0);
+    expect(await res.json()).toEqual({ error: `Something went wrong on the server. Try again. (error ${id})` });
+    expect(res.headers.get('X-Request-Id')).toBe(id);
+    expect(line).not.toMatch(/Severance|example\.com|33333333|good-token/);
   });
 
   it('refuses a body that is too large before reading it', async () => {

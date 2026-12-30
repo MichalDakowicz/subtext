@@ -17,7 +17,8 @@ import './library.css';
 
 type Dialog = { kind: 'new' } | { kind: SpaceAction; spaceId: string } | null;
 
-export function LibraryView() {
+/** `onDialog`: says whether something is being filled in here. */
+export function LibraryView({ onDialog }: { onDialog?: (open: boolean) => void }) {
   const api = useApi();
   const titleSearch = useTitleSearch(api);
   const { navigate } = useRouter();
@@ -42,6 +43,8 @@ export function LibraryView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => onDialog?.(dialog !== null), [dialog, onDialog]);
 
   const needle = search.trim().toLowerCase();
   const shown = spaces?.filter((space) =>

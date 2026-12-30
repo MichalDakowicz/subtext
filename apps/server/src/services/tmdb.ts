@@ -71,7 +71,11 @@ async function ask<T extends z.ZodType>(
   params: Record<string, string> = {},
 ): Promise<z.infer<T>> {
   const away = (reason: string) =>
-    fail(503, 'TMDB does not answer right now. Try again in a moment.', new Error(`TMDB: ${reason}`));
+    fail(
+      503,
+      'TMDB does not answer right now. Try again in a moment.',
+      Object.assign(new Error(`TMDB: ${reason}`), { name: 'TmdbError', detail: reason }),
+    );
   const url = new URL(BASE_URL + path);
   url.search = new URLSearchParams(V3_KEY.test(key) ? { ...params, api_key: key } : params).toString();
 

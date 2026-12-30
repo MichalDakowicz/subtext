@@ -2,6 +2,9 @@
 
 All screens share the sculpted `#1B1B1E` matte perimeter frame (`SculptedFrame`) from `design/monochrome-canvas.html`.
 
+## Every screen: a page that cannot be shown
+In place of the view, inside the frame, so the tabs and the rail stay: "Something went wrong", what happened ("This page could not be shown." or "A part of the page could not be loaded."), `Try again`, `Back to Spaces`. A part that is gone after a deploy reloads the page once by itself first.
+
 ### S1 Sign In / Sign Up (`/login`)
 **For:** authenticating into a private Subtext account, registering with an invite code, or resetting a forgotten password.
 **Layout:** Centered `AuthCard` inside `SculptedFrame` over the `#0B0B0C` dot-grid canvas: `Subtext.` wordmark, mode tabs (`Sign in` | `Create account` shown when `/api/auth/config` reports `invite` or `open`), email + password fields (plus `Invite code` field in `invite` mode), `Forgot password?` inline link opening a compact email reset form, primary solid white submit button, and subtle private-instance footer notice.
