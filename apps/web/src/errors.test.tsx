@@ -124,23 +124,38 @@ describe('a view that throws', () => {
     expect(container.querySelector('a[href="/"]')?.textContent).toBe('Back to Spaces');
   });
 
-  it('keeps what was typed in a dialog of the Library while the session ends and comes back', async () => {
+  it('keeps what was typed in a dialog of the Library over a session that ends, without the old message', async () => {
+    let creates = 0;
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        creates += 1;
+        return Response.json({ error: 'Sign in to continue' }, { status: 401 });
+      }
+      return Response.json(path === '/api/spaces' ? { spaces: [] } : { keys: [] });
+    });
     window.history.replaceState(null, '', '/');
     await act(async () => root.render(<App />));
     await act(async () => button('New Space').click());
-    const name = () => container.querySelector<HTMLInputElement>('dialog input.auth-input');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name(), 'Half typed');
-      name()!.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    const [name, film] = [0, 1].map(
+      (index) => () => container.querySelectorAll<HTMLInputElement>('dialog input.auth-input')[index]!,
+    );
+    for (const field of [name!, film!]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'Half typed');
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
 
-    await act(async () => setSignedIn(false));
+    await act(async () => button('Create space').click());
     expect(container.textContent).toContain('Sign in here');
     expect(container.querySelector('dialog')?.open).toBe(false);
     await act(async () => setSignedIn(true));
 
     expect(container.querySelector('dialog')?.open).toBe(true);
-    expect(name()?.value).toBe('Half typed');
+    expect(name!().value).toBe('Half typed');
+    expect(container.querySelector('dialog [role="alert"]')).toBeNull();
+    // Nothing sends it again by itself.
+    expect(creates).toBe(1);
   });
 });
 
