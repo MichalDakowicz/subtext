@@ -16,12 +16,6 @@
   .sculpted-canvas:has(.space-graph) :is(.view-switch, .space-status) > * {
     pointer-events: auto;
   }
-
-  .sculpted-canvas:has(.space-graph) .space-status p {
-    padding: 0 var(--space-2);
-    background-color: var(--bg-canvas);
-    border-radius: var(--radius-sm);
-  }
 }
 
 /* Opacity, not visibility: React Flow sets its own nodes visible. */
@@ -51,9 +45,12 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  padding: 0 var(--space-2);
   min-width: 0;
   font-size: var(--text-sm);
   color: var(--text-secondary);
+  background-color: var(--bg-canvas);
+  border-radius: var(--radius-sm);
 }
 
 .space-status .auth-banner {

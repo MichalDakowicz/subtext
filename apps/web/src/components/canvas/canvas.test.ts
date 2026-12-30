@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { confidenceOf, describeEdge, matchesConfidence, pairRelations } from './graph';
-import { cardBox, insideBox, insideCard, NODE_WIDTH, overlaps, tabBox, type Box, type Point } from './geometry';
+import { cardBox, insideBox, insideCard, linesCross, NODE_WIDTH, overlaps, tabBox, type Box, type Point } from './geometry';
 import { focusOn } from './focus';
 import { arrange, nameBox, nameSize, regionBoxes, withMoved } from './layout';
-import { countUndrawn, rankLines } from './ranking';
+import { mapAtRest } from './ranking';
 import { LOOSE } from './regions';
 import { routeEdges } from './routing';
 import { LARGE_SAMPLE, sampleEdge, sampleEntity, SMALL_SAMPLE, type SampleGraph } from './sample';
-import { densestPart, frame, INSPECTOR_SPACE, isInView } from './viewport';
+import { densestPart, firstViewport, frame, INSPECTOR_SPACE, isInView } from './viewport';
 
 const people = ['a', 'b'].map((id) => sampleEntity(id, 'character', id));
 
@@ -56,12 +56,9 @@ function mapOf(graph: SampleGraph, episode = 99) {
   const { cards } = picture;
   const names = new Map(entities.map((entity) => [entity.id, entity.name]));
   const grounds = regionBoxes(picture, cards).map((ground) => ({ ...ground, name: nameBox(ground, names.get(ground.name)!, nameSize(cards)) }));
-  const ranking = rankLines(relations, picture.regions, cards, grounds);
-  const more = countUndrawn(relations, ranking.drawn);
+  const { routes, more, ...ranking } = mapAtRest(relations, picture.regions, cards, grounds);
   const tabs = [...more].map(([id, count]) => tabBox(cards.get(id)!, count));
-  const drawn = relations.filter(({ edge }) => ranking.drawn.has(edge.id));
-  const routes = routeEdges(drawn, cards, { names: grounds.map(({ name }) => name), between: ranking.between, tabs });
-  return { relations, picture, cards, grounds, ranking, more, tabs, drawn, routes };
+  return { relations, picture, cards, grounds, ranking, more, tabs, routes };
 }
 
 const runsThrough = (points: readonly Point[], { x, y, width, height }: Box) =>
@@ -215,13 +212,44 @@ describe.each([['five hubs', DENSE], ['60 cards and 90 lines', LARGE_SAMPLE]])('
     }
   });
 
+  it('ties every region to another one, and lets a line cross a more important one only when a region has no other', () => {
+    const regionOf = (id: string) => cards.get(id)!.region;
+    const endsOf = (id: string) => relations.filter(({ edge }) => edge.id === id).flatMap(({ edge }) => [regionOf(edge.fromEntityId), regionOf(edge.toEntityId)]);
+    const between = [...ranking.between.keys()];
+    const linesOf = (region: string) => between.filter((id) => endsOf(id).includes(region)).length;
+    const crosses = (p: readonly Point[], q: readonly Point[]) => p.slice(1).some((end, i) => q.slice(1).some((other, j) => linesCross(p[i]!, end, q[j]!, other)));
+    for (const { id } of picture.regions) expect(linesOf(id), id).toBeGreaterThan(0);
+    between.forEach((id, i) => {
+      const isCrossing = between.slice(0, i).some((other) => crosses(routes.get(id)!.points, routes.get(other)!.points));
+      if (isCrossing) expect(Math.min(...endsOf(id).map(linesOf)), id).toBe(1);
+      if (!routes.get(id)!.farLabel) expect(Math.min(...endsOf(id).map(linesOf)), id).toBe(1);
+    });
+  });
+
   it('writes no label from far away on a card, a name, a count or another label', () => {
     const labels = [...routes.values()].flatMap(({ farLabel }) => farLabel ?? []);
     expect(labels.length).toBeGreaterThan(3);
     labels.forEach((label, i) => {
       for (const box of [...[...cards.values()].map(cardBox), ...grounds.map(({ name }) => name), ...tabs]) expect(liesOn(label, box)).toBe(false);
-      for (const other of labels.slice(i + 1)) expect(liesOn(label, { ...other, x: other.x - other.width / 2, y: other.y - other.height / 2 })).toBe(false);
+      // A line of text apart: closer they read as one.
+      for (const other of labels.slice(i + 1)) expect(liesOn(label, { x: other.x - other.width / 2 - 28, y: other.y - other.height / 2 - 28, width: other.width + 56, height: other.height + 56 })).toBe(false);
     });
+  });
+});
+
+describe('a line between regions whose label finds no room', () => {
+  it('is counted and not drawn, as long as its regions have another line', () => {
+    const teams = ['a', 'b', 'c'];
+    const entities = teams.flatMap((team) => [0, 1, 2, 3].map((i) => sampleEntity(`${team}${i}`, 'character', `${team}${i}`, { department: team })));
+    const edges = [
+      ...teams.flatMap((team) => [1, 2, 3].map((i) => sampleEdge(`${team}${i}`, `${team}${i}`, `${team}0`, 'knows'))),
+      sampleEdge('ac', 'a0', 'c0', 'knows'),
+      sampleEdge('bc', 'b0', 'c0', 'knows'),
+      sampleEdge('ab', 'a0', 'b0', Array(12).fill('x'.repeat(40)).join(' ')),
+    ];
+    const { ranking, more } = mapOf({ entities, facts: [], edges });
+    expect([...ranking.between.keys()].sort()).toEqual(['ac', 'bc']);
+    expect([...more].sort()).toEqual([['a0', 1], ['b0', 1]]);
   });
 });
 
@@ -306,6 +334,14 @@ describe('routeEdges', () => {
     expect(new Set(ends).size).toBe(ends.length);
   });
 
+  it('keeps a line of text between the labels of two lines that cross', () => {
+    const cards = new Map([['a', { x: 0, y: 0 }], ['b', { x: 900, y: 400 }], ['c', { x: 0, y: 400 }], ['d', { x: 900, y: 0 }]]);
+    const crossing = [sampleEdge('ab', 'a', 'b', 'is the sworn enemy of'), sampleEdge('cd', 'c', 'd', 'is the sworn enemy of')].map((edge) => ({ edge, history: [] }));
+    const routes = routeEdges(crossing, cards, { names: [], between: new Map([['ab', []], ['cd', []]]), tabs: [] });
+    const [p, q] = [routes.get('ab')!.farLabel!, routes.get('cd')!.farLabel!];
+    expect(Math.max(Math.abs(p.x - q.x) - (p.width + q.width) / 2, Math.abs(p.y - q.y) - (p.height + q.height) / 2)).toBeGreaterThanOrEqual(28);
+  });
+
   it('writes nothing big over two cards that stand too close for it', () => {
     const cards = new Map([['a', { x: 0, y: 0 }], ['b', { x: NODE_WIDTH + 40, y: 0 }]]);
     const relation = { edge: sampleEdge('e', 'a', 'b', 'is the sworn enemy of'), history: [] };
@@ -330,6 +366,16 @@ describe('the view', () => {
     for (const card of [{ x: 0, y: 0 }, ...near]) expect(isInView(view, room, card)).toBe(true);
     const far = [{ x: 9000, y: 0 }];
     expect(isInView(frame(room, { x: 0, y: 0 }, far), room, { x: 0, y: 0 })).toBe(true);
+  });
+
+  it('opens on the whole map only as long as the names of the cards can be read', () => {
+    const grid = (columns: number) => Array.from({ length: columns * 6 }, (_, i) => ({ x: (i % columns) * 264, y: Math.floor(i / columns) * 152 }));
+    const screen = { width: 1376, height: 700 };
+    const view = firstViewport(screen, grid(10), 28)!;
+    for (const card of grid(10)) expect(isInView(view, screen, card)).toBe(true);
+    // The names are 27px on the map.
+    expect(view.zoom * 27).toBeGreaterThanOrEqual(11);
+    expect(firstViewport(screen, grid(14), 28)).toBeNull();
   });
 
   it('goes to where most of the new cards are', () => {

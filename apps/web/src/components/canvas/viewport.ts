@@ -1,5 +1,6 @@
-import type { Viewport } from '@xyflow/react';
+import { getViewportForBounds, type Viewport } from '@xyflow/react';
 import { boxOf, cardCentre, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { TITLE_HEIGHT } from './layout';
 
 /** Width the docked inspector takes from the right side of the canvas. */
 export const INSPECTOR_SPACE = 352;
@@ -12,6 +13,8 @@ export const DISTANT_ZOOM = 0.32;
 const MIN_FRAME_ZOOM = 0.75;
 const MIN_OPENING_ZOOM = 0.9;
 const MARGIN = 24;
+/** Names of cards are at most 27px on the map, as in the styles, and need 11px on the screen to be read. */
+const MIN_NAMES_ZOOM = 11 / 27;
 
 export interface Size {
   width: number;
@@ -36,6 +39,21 @@ export function frame(room: Size, main: Point, cards: readonly Point[], minZoom 
 export function openingViewport(room: Size, main: Point, linked: readonly Point[], all: readonly Point[]): Viewport {
   const whole = frame(room, main, all, MIN_OPENING_ZOOM, 0);
   return whole.zoom > 0 ? whole : frame(room, main, linked, MIN_OPENING_ZOOM, 1);
+}
+
+/** Every card with the names of the regions above them. */
+export function mapBounds(cards: readonly Point[]) {
+  const { left, top, width, height } = boxOf(cards);
+  return { x: left, y: top - TITLE_HEIGHT, width, height: height + TITLE_HEIGHT };
+}
+
+/** `top`: what covers the canvas there. */
+export const mapPadding = (top: number) => ({ top: `${top}px`, x: '32px', bottom: '24px' }) as const;
+
+/** What a space opens on: the whole map, as long as the names of its cards can be read there. */
+export function firstViewport(room: Size, cards: readonly Point[], top: number): Viewport | null {
+  const whole = getViewportForBounds(mapBounds(cards), room.width, room.height, MIN_ZOOM, 1, mapPadding(top));
+  return whole.zoom >= MIN_NAMES_ZOOM ? whole : null;
 }
 
 export function isInView({ x, y, zoom }: Viewport, room: Size, card: Point): boolean {

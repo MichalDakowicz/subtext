@@ -178,6 +178,8 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
       </p>
     ) : null;
 
+  /** The map goes on under the status line. */
+  const mapTop = status ? 64 : 28;
   const newNote = () => setEditing({ type: 'note' });
 
   function syncCast() {
@@ -298,7 +300,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                         Reset layout
                       </button>
                     ) : null}
-                    {hasCanvas && view === 'graph' ? <ZoomControls top={status ? 64 : 28} /> : null}
+                    {hasCanvas && view === 'graph' ? <ZoomControls top={mapTop} /> : null}
                   </>
                 )
               }
@@ -396,6 +398,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                 onEdit={setEditing}
                 confidence={confidence}
                 allLines={allLines}
+                top={mapTop}
                 marker={JSON.stringify(shown.graph.progress)}
               />
             </div>

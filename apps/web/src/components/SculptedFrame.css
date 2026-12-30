@@ -16,8 +16,14 @@
   flex-direction: column;
   border-radius: var(--radius-canvas);
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(circle at 1px 1px, var(--canvas-dot-color) var(--canvas-dot-size), transparent calc(var(--canvas-dot-size) + 0.5px));
-  background-size: var(--canvas-dot-spacing) var(--canvas-dot-spacing);
+  /* No dots behind a column of text: a view that has one sets its width. Its middle is beside the rail. */
+  --plain-column: 0px;
+  background-image:
+    linear-gradient(var(--bg-canvas), var(--bg-canvas)),
+    radial-gradient(circle at 1px 1px, var(--canvas-dot-color) var(--canvas-dot-size), transparent calc(var(--canvas-dot-size) + 0.5px));
+  background-size: var(--plain-column) 100%, var(--canvas-dot-spacing) var(--canvas-dot-spacing);
+  background-position: calc(50% + 26px) 0, 0 0;
+  background-repeat: no-repeat, repeat;
   overflow: hidden;
 }
 

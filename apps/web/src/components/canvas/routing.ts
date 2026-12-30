@@ -52,7 +52,7 @@ const RADIUS = 24;
 const PORT_GAP = 14;
 
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
-const lengthOf = (points: readonly Point[]) => points.slice(1).reduce((sum, point, i) => sum + distance(points[i]!, point), 0);
+export const lengthOf = (points: readonly Point[]) => points.slice(1).reduce((sum, point, i) => sum + distance(points[i]!, point), 0);
 
 interface Turn {
   x: number;
@@ -239,11 +239,11 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
   const meet = (a: Box, b: Box, gap: number) => Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap && Math.abs(a.y - b.y) < (a.height + b.height) / 2 + gap;
   const centred = (box: Box) => ({ ...box, x: box.x + box.width / 2, y: box.y + box.height / 2 });
   const boxes = [...[...cards.values()].map(cardBox), ...names].map(centred);
-  const placeLabel = ({ edge, points }: (typeof lines)[number], sizes: readonly Omit<LabelBox, 'x' | 'y'>[], taken: Box[], gap: number) => {
+  const placeLabel = ({ edge, points }: (typeof lines)[number], sizes: readonly Omit<LabelBox, 'x' | 'y'>[], around: readonly Box[], taken: Box[], gap: number, apart: number) => {
     let best: { label: LabelBox; hits: number; score: number } | null = null;
     for (const [size, t] of sizes.flatMap((size) => LABEL_PLACES.map((t) => [size, t] as const))) {
       const label = { ...pointAt(points, t), ...size };
-      const hits = [...boxes, ...taken].filter((box) => meet(box, label, gap)).length;
+      const hits = around.filter((box) => meet(box, label, gap)).length + taken.filter((box) => meet(box, label, apart)).length;
       let score = hits * 1000 + Math.abs(t - 0.5);
       if (best && score >= best.score) continue;
       for (const line of lines) {
@@ -255,17 +255,18 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
     if (best!.hits === 0) taken.push(best!.label);
     return best!;
   };
-  const [near, far]: [Box[], Box[]] = [[], tabs.map(centred)];
+  const [near, far]: [Box[], Box[]] = [[], []];
+  const farBoxes = [...boxes, ...tabs.map(centred)];
   // Far out there is little room: the most important ones choose first.
   const farLabels = new Map<string, LabelBox>();
   for (const id of between.keys()) {
     const line = lines.find(({ edge }) => edge.id === id);
-    const placed = line && placeLabel(line, FAR_WIDTHS.map((width) => labelSize(line.edge.label, width, FAR_LABEL)), far, 0);
+    const placed = line && placeLabel(line, FAR_WIDTHS.map((width) => labelSize(line.edge.label, width, FAR_LABEL)), farBoxes, far, 0, FAR_LABEL.line);
     if (placed?.hits === 0) farLabels.set(id, placed.label);
   }
   for (const line of shortestFirst) {
     const { edge, points } = line;
-    const { label, hits } = placeLabel(line, [labelSize(edge.label, LABEL_WIDTH, LABEL)], near, 3);
+    const { label, hits } = placeLabel(line, [labelSize(edge.label, LABEL_WIDTH, LABEL)], boxes, near, 3, 3);
     routes.set(edge.id, { points, path: draw(points), label, farLabel: farLabels.get(edge.id) ?? null, between: between.has(edge.id), free: hits === 0 });
   }
   return routes;

@@ -4,7 +4,7 @@ import '@xyflow/react/dist/base.css';
 import { CanvasHint } from './CanvasHint';
 import { DotGrid } from './DotGrid';
 import { focusOn } from './focus';
-import { NODE_HEIGHT, NODE_WIDTH, tabBox, type Point } from './geometry';
+import { NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
 import { GraphEdge, type RoutedEdge } from './GraphEdge';
 import { GraphNodeCard, type CardNode } from './GraphNodeCard';
 import {
@@ -20,10 +20,10 @@ import {
 } from './graph';
 import { arrange, nameBox, nameSize, regionBoxes, withMoved } from './layout';
 import { OverviewMap } from './OverviewMap';
-import { countUndrawn, rankLines } from './ranking';
+import { mapAtRest } from './ranking';
 import { RegionNames } from './RegionNames';
 import { routeEdges } from './routing';
-import { densestPart, DISTANT_ZOOM, FAR_ZOOM, frame, INSPECTOR_SPACE, isInView, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
+import { densestPart, DISTANT_ZOOM, FAR_ZOOM, firstViewport, frame, INSPECTOR_SPACE, isInView, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
 import './canvas.css';
 
 const nodeTypes = { card: GraphNodeCard };
@@ -42,7 +42,7 @@ export interface GraphCanvasProps {
   /** Only this card, in the middle of what it is linked to. The map waits as it was. */
   focusId?: string | null;
   onLeaveFocus?: () => void;
-  /** The node the canvas opens on, instead of the best connected one. */
+  /** The node the canvas opens on, instead of the whole map or the best connected one. */
   openAt?: string | null;
   /** How far the user has watched. When it changes, the canvas goes to the cards that came with it. */
   marker?: string;
@@ -50,6 +50,8 @@ export interface GraphCanvasProps {
   confidence?: 'confirmed' | 'interpretation' | null;
   /** Every line, not only the ones that explain the map. */
   allLines?: boolean;
+  /** Height of what covers the canvas at the top. */
+  top?: number;
 }
 
 /** Tells the styles how far away the map is, without drawing it again. */
@@ -76,6 +78,7 @@ export function GraphCanvas({
   marker = '',
   confidence = null,
   allLines = false,
+  top = 28,
 }: GraphCanvasProps) {
   const flow = useReactFlow<CardNode, RoutedEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -117,14 +120,12 @@ export function GraphCanvas({
       return { ...ground, title, name: nameBox(ground, title, size) };
     });
   }, [entities, picture, settled, size]);
+  const atRest = useMemo(() => mapAtRest(relations, picture.regions, settled, grounds), [relations, picture, settled, grounds]);
   const { drawn, settledRoutes, more } = useMemo(() => {
+    if (!allLines) return { drawn: relations.filter(({ edge }) => atRest.drawn.has(edge.id)), settledRoutes: atRest.routes, more: atRest.more };
     const names = grounds.map((ground) => ground.name);
-    const ranking = rankLines(relations, picture.regions, settled, grounds);
-    const drawn = allLines ? relations : relations.filter(({ edge }) => ranking.drawn.has(edge.id));
-    const more = countUndrawn(drawn === relations ? [] : relations, ranking.drawn);
-    const tabs = [...more].map(([id, count]) => tabBox(settled.get(id)!, count));
-    return { drawn, more, settledRoutes: routeEdges(drawn, settled, { names, between: ranking.between, tabs }) };
-  }, [relations, picture, settled, grounds, allLines]);
+    return { drawn: relations, settledRoutes: routeEdges(relations, settled, { names, between: atRest.between, tabs: [] }), more: new Map<string, number>() };
+  }, [relations, settled, grounds, atRest, allLines]);
 
   // A drag on top of the data it was made on. Until it ends only the cards that move get new lines.
   const [drag, setDrag] = useState<{ base: typeof entities; id: string; to: Point } | null>(null);
@@ -322,7 +323,7 @@ export function GraphCanvas({
         onInit={(instance) => {
           const point = openAt ? positions.get(openAt) : undefined;
           const room = roomBeside(point !== undefined);
-          if (room) void instance.setViewport(point ? frame(room, point, linkedTo(openAt!)) : opening(room));
+          if (room) void instance.setViewport(point ? frame(room, point, linkedTo(openAt!)) : (firstViewport(room, [...positions.values()], top) ?? opening(room)));
         }}
         onPaneClick={() => (focus ? onLeaveFocus?.() : onSelect(null))}
         onNodeMouseEnter={(_, node) => setHoveredId(node.id)}

@@ -40,10 +40,12 @@ export interface SpaceCanvasProps {
   confidence?: Confidence | null;
   /** Every line on the canvas, not only the ones that explain the map. */
   allLines?: boolean;
+  /** Height of what covers the canvas at the top. */
+  top?: number;
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, marker, onEdit, confidence = null, allLines }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, marker, onEdit, confidence = null, allLines, top }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
   const tag = useEpisodeTag();
   const root = useRef<HTMLDivElement>(null);
@@ -160,6 +162,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           marker={marker}
           confidence={confidence}
           allLines={allLines}
+          top={top}
         />
         {drawer}
       </div>

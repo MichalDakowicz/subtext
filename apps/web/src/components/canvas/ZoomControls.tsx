@@ -1,18 +1,15 @@
 import { useReactFlow, useViewport } from '@xyflow/react';
-import { TITLE_HEIGHT } from './layout';
 import { PlusIcon } from '../Icons';
-import { motionDuration } from './viewport';
+import { mapBounds, mapPadding, motionDuration } from './viewport';
 import './canvas.css';
 
 /** `85% - + fit` for the top bar; needs the same `ReactFlowProvider` as the canvas. `top`: what covers the canvas there. */
 export function ZoomControls({ top = 28 }: { top?: number }) {
-  const { zoomIn, zoomOut, fitBounds, getNodes, getNodesBounds } = useReactFlow();
+  const { zoomIn, zoomOut, fitBounds, getNodes } = useReactFlow();
   const { zoom } = useViewport();
   const options = () => ({ duration: motionDuration() });
   function fit() {
-    const { x, y, width, height } = getNodesBounds(getNodes());
-    // With the names of the regions, which stand above their cards.
-    void fitBounds({ x, y: y - TITLE_HEIGHT, width, height: height + TITLE_HEIGHT }, { ...options(), padding: { top: `${top}px`, x: '32px', bottom: '24px' } });
+    void fitBounds(mapBounds(getNodes().map(({ position }) => position)), { ...options(), padding: mapPadding(top) });
   }
 
   return (
