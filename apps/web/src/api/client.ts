@@ -3,6 +3,8 @@ import {
   ApiErrorSchema,
   BeatResponseSchema,
   BriefingResponseSchema,
+  CastResponseSchema,
+  CastSyncResponseSchema,
   CreateMcpTokenResponseSchema,
   DeletedResponseSchema,
   EdgeResponseSchema,
@@ -46,6 +48,8 @@ import {
 import { UNREACHABLE } from '../lib/auth-config';
 
 const TIMEOUT_MS = 20_000;
+// The server asks TMDB for every season first.
+const SYNC_TIMEOUT_MS = 90_000;
 const KEYS = '/api/settings/keys';
 
 export class ApiRequestError extends Error {
@@ -72,7 +76,13 @@ export interface ApiOptions {
 }
 
 export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
-  async function call<T>(schema: ResponseSchema<T>, method: string, path: string, body?: unknown): Promise<T> {
+  async function call<T>(
+    schema: ResponseSchema<T>,
+    method: string,
+    path: string,
+    body?: unknown,
+    timeout = TIMEOUT_MS,
+  ): Promise<T> {
     let response: Response;
     try {
       response = await (fetchImpl ?? fetch)(path, {
@@ -83,7 +93,7 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeout),
       });
     } catch {
       throw new ApiRequestError(UNREACHABLE, 0);
@@ -139,6 +149,9 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
     getGraph: (spaceId: string) => call(GraphResponseSchema, 'GET', `${space(spaceId)}/graph`),
     getTimeline: (spaceId: string) => call(TimelineResponseSchema, 'GET', `${space(spaceId)}/timeline`),
     getBriefing: (spaceId: string) => call(BriefingResponseSchema, 'GET', `${space(spaceId)}/briefing`),
+    getCast: (spaceId: string) => call(CastResponseSchema, 'GET', `${space(spaceId)}/cast`),
+    syncCast: (spaceId: string) =>
+      call(CastSyncResponseSchema, 'POST', `${space(spaceId)}/cast/sync`, undefined, SYNC_TIMEOUT_MS),
     getVersion: (spaceId: string) => call(SpaceVersionResponseSchema, 'GET', `${space(spaceId)}/version`),
     setProgress: (spaceId: string, titleId: string, body: SetProgressRequest) =>
       call(ProgressResponseSchema, 'PUT', `${title(spaceId, titleId)}/progress`, body),

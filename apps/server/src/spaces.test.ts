@@ -38,6 +38,7 @@ const spaceRow = {
   created_at: NOW,
   updated_at: NOW,
   space_titles: [titleRow(SECOND_TITLE_ID, 1), titleRow(TITLE_ID, 0)],
+  entities: [],
   viewing_progress: [progressRow(TITLE_ID), progressRow(SECOND_TITLE_ID)],
 };
 

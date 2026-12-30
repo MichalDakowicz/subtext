@@ -416,12 +416,14 @@ describe('tools', () => {
   });
 
   it('does not put a card out of sight that the user wrote something on', async () => {
-    const { space_id } = await createSpace();
-    // One note on it is all that shows this card.
+    const { space_id, series } = await createSpace();
+    // One note on it is all that shows this card: its own debut is in a film the user has not seen.
     const seen = { key: 'ghost-seen-s1e2', about: 'ghost', layer: 'visual_cue', content: 'A coat', ...at('S1E2'), ...sure };
-    await tool('add_notes', { space_id, ...batch(), facts: [seen] });
+    const { entities, ...rest } = batch();
+    const inFilm = entities.map((card) => (card.key === 'ghost' ? { ...card, ...at('film', 'Night Shift: The Film') } : card));
+    await tool('add_notes', { space_id, ...rest, entities: inFilm, facts: [seen] });
     const [ghost, ward] = [await rowOf('entities', 'ghost'), await rowOf('entities', 'ward')];
-    const place = { sourceTitleId: ghost.debut_title_id, sourceSeason: 1, sourceEpisode: 1 };
+    const place = { sourceTitleId: series, sourceSeason: 1, sourceEpisode: 1 };
     await send(USER_ID, 'POST', `/api/spaces/${space_id}/edges`, { fromEntityId: ghost.id, toEntityId: ward.id, label: 'mine', confidence: 'confirmed', ...place });
     const before = await everything(space_id);
     const refused = await tool('add_notes', { space_id, facts: [{ ...seen, about: 'ada' }] });
@@ -455,6 +457,20 @@ describe('tools', () => {
     expect(await everything(space_id)).toEqual(before);
     // The way that the refusal names works.
     expect((await tool('add_notes', { space_id, facts: [later] })).json()).toEqual({ saved: 1, user_can_see: 0, stored_hidden_until_watched: 1 });
+  });
+
+  it('does not let a card show the name of a later episode through a note of an earlier one', async () => {
+    const { space_id } = await createSpace();
+    const early = { key: 'selvig-door-s1e4', about: 'selvig', layer: 'on_screen', content: 'At the door', ...at('S1E4'), ...sure };
+    const cobel = { key: 'selvig', kind: 'character', name: 'Harmony Cobel', ...at('S1E9') };
+    const refused = await tool('add_notes', { space_id, entities: [cobel], facts: [early] });
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('entities "selvig": the fact "selvig-door-s1e4" is known before')]);
+
+    // The same in two calls. The card stays as it was, and its answer does not tell why.
+    const film = at('film', 'Night Shift: The Film');
+    await tool('add_notes', { space_id, entities: [{ ...cobel, name: 'The neighbour', ...film }], facts: [early] });
+    expect((await tool('add_notes', { space_id, entities: [cobel] })).json()).toMatchObject({ saved: 1 });
+    expect(await rowOf('entities', 'selvig')).toMatchObject({ name: 'The neighbour' });
   });
 
   it('does not lose a hidden note to another chat', async () => {
@@ -592,7 +608,8 @@ describe('tools', () => {
     const face = { tmdb_person_id: null, actor_profile_path: null, actor_name: null };
     const ghost = { key: 'ghost', kind: 'character', name: 'A shadow' };
     const seen = { key: 'ghost-seen-s1e2', about: 'ghost', layer: 'visual_cue', content: 'A coat', ...at('S1E2'), ...sure };
-    for (const call of [{ entities: [{ ...ghost, ...at('S1E1') }] }, { entities: [{ ...ghost, ...at('S1E9') }], facts: [seen] }]) {
+    const film = at('film', 'Night Shift: The Film');
+    for (const call of [{ entities: [{ ...ghost, ...at('S1E1') }] }, { entities: [{ ...ghost, ...film }], facts: [seen] }]) {
       await db.query("delete from public.entities where dedup_key = 'ghost'");
       await tool('add_notes', { space_id, ...batch() });
       await db.query("update public.entities set tmdb_person_id = 88123, actor_profile_path = '/ghost.jpg', actor_name = 'Ghost actor' where dedup_key = 'ghost'");
@@ -603,8 +620,8 @@ describe('tools', () => {
 
     // The same for an actor that a model had put there.
     await db.query("delete from public.entities where dedup_key = 'ghost'");
-    await tool('add_notes', { space_id, entities: [{ ...ghost, actor: 'Secret actor', ...at('S1E9') }] });
-    await tool('add_notes', { space_id, entities: [{ ...ghost, ...at('S1E9') }], facts: [seen] });
+    await tool('add_notes', { space_id, entities: [{ ...ghost, actor: 'Secret actor', ...film }] });
+    await tool('add_notes', { space_id, entities: [{ ...ghost, ...film }], facts: [seen] });
     expect((await tool('read_graph', { space_id })).text).not.toContain('Secret actor');
   });
 

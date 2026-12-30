@@ -69,7 +69,7 @@ export function ManageTitlesModal<S extends SpaceDetail>({ api, space, onClose, 
     if ('error' in parsed) return setError(parsed.error);
     void run(async () => {
       if (previous) {
-        const { mediaType: _fixed, ...changes } = parsed.value;
+        const { mediaType: _fixed, tmdbId: _linked, ...changes } = parsed.value;
         const { title } = await api.updateTitle(space.id, previous.id, changes);
         onChange({ ...space, titles: space.titles.map((item) => (item.id === title.id ? title : item)) });
       } else {

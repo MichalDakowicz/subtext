@@ -134,17 +134,24 @@ export function unwrap<T>({ data, error, status }: DbResult): T {
   throw databaseError({ error, status });
 }
 
-export async function listSpaces(db: SupabaseClient): Promise<SpaceSummary[]> {
+/** `hasCast`: it has cards of the cast sync, and those the counts cannot tell from the notes about the same characters. */
+export async function listSpaces(db: SupabaseClient): Promise<(SpaceSummary & { hasCast: boolean })[]> {
   const [spaces, counts] = await Promise.all([
-    db.from('spaces').select(SPACE_COLUMNS).order('updated_at', { ascending: false }),
+    db
+      .from('spaces')
+      .select(`${SPACE_COLUMNS}, entities(id)`)
+      .like('entities.dedup_key', 'tmdb:%')
+      .limit(1, { referencedTable: 'entities' })
+      .order('updated_at', { ascending: false }),
     db.rpc('visible_space_counts'),
   ]);
   const bySpace = new Map(unwrap<CountRow[]>(counts).map((row) => [row.space_id, row]));
-  return unwrap<SpaceRow[]>(spaces).map((row) => {
+  return unwrap<(SpaceRow & { entities: unknown[] })[]>(spaces).map((row) => {
     const count = bySpace.get(row.id);
     return {
       ...toSpace(row),
       counts: { entities: count?.entity_count ?? 0, cast: count?.cast_count ?? 0 },
+      hasCast: row.entities.length > 0,
     };
   });
 }
@@ -207,8 +214,18 @@ export async function updateTitle(
   db: SupabaseClient,
   spaceId: string,
   titleId: string,
-  changes: UpdateTitleRequest,
+  { tmdbId, ...changes }: UpdateTitleRequest,
 ): Promise<SpaceTitle | null> {
+  if (tmdbId !== undefined) {
+    // The function below leaves this column alone. Asked in the same statement, so two at once cannot both find it empty.
+    const linked = unwrap<unknown[]>(
+      await db.from('space_titles').update({ tmdb_id: tmdbId }).eq('id', titleId).eq('space_id', spaceId).is('tmdb_id', null).select('id'),
+    );
+    if (linked.length === 0) {
+      const space = await getSpace(db, spaceId);
+      return space?.titles.some(({ id }) => id === titleId) ? fail(409, 'This title is linked to TMDB already.') : null;
+    }
+  }
   const row = unwrap<TitleRow | null>(
     await db.rpc('update_space_title', {
       p_space_id: spaceId,

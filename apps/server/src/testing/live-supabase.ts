@@ -1,6 +1,7 @@
 import type { PGlite, Transaction } from '@electric-sql/pglite';
 import { vi } from 'vitest';
 import { createApp } from '../app.js';
+import { sealSecret } from '../services/vault.js';
 import { jsonRequest, testConfig } from './fake-supabase.js';
 import { asService, asUser } from './test-db.js';
 
@@ -55,12 +56,25 @@ async function queryTable(
 /**
  * Puts the real database of `createTestDb` behind the Supabase client, with row-level security as the user of the token,
  * or without it for the service role. Knows only what the routes ask for: the functions of the migrations, `spaces`,
- * `mcp_tokens` and `user_secrets`.
+ * `space_titles`, `mcp_tokens` and `user_secrets`.
  * `beforeCall` runs before each function call, to do what another request could do in that moment.
+ * `tmdb` is what TMDB answers by path, a number for a status. With it everybody has a key for TMDB.
  */
-export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<unknown> = async () => {}): void {
+export function serveSupabase(
+  db: PGlite,
+  beforeCall: (name: string) => Promise<unknown> = async () => {},
+  tmdb?: Readonly<Record<string, object | number>>,
+): void {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
+    if (url.host === 'api.themoviedb.org') {
+      const answer = tmdb?.[url.pathname.replace('/3/', '/')] ?? 404;
+      return typeof answer === 'number' ? Response.json({}, { status: answer }) : Response.json(answer);
+    }
+    if (tmdb && url.pathname === '/rest/v1/user_secrets') {
+      const owner = { userId: url.searchParams.get('user_id')!.replace('eq.', ''), provider: 'tmdb' } as const;
+      return Response.json([{ ...owner, ...sealSecret(testConfig().vaultMasterKey, owner, 'c'.repeat(32)) }]);
+    }
     const headers = new Headers(init.headers);
     const isService = headers.get('Authorization') === 'Bearer service-key';
     const userId = isService ? '' : userOf(headers);
@@ -94,7 +108,8 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
           const found = await tx.query<{ value: unknown }>(
             `select to_jsonb(s) || jsonb_build_object(
                'space_titles', (select jsonb_agg(to_jsonb(t)) from public.space_titles t where t.space_id = s.id),
-               'viewing_progress', (select jsonb_agg(to_jsonb(p)) from public.viewing_progress p where p.space_id = s.id)
+               'viewing_progress', (select jsonb_agg(to_jsonb(p)) from public.viewing_progress p where p.space_id = s.id),
+               'entities', (select coalesce(jsonb_agg(e.id), '[]') from public.entities e where e.space_id = s.id and e.dedup_key like 'tmdb:%')
              ) as value
              from public.spaces s
              where ($1::uuid is null or s.id = $1) and ($2::uuid is null or s.user_id = $2)
@@ -108,7 +123,7 @@ export function serveSupabase(db: PGlite, beforeCall: (name: string) => Promise<
         });
         return Response.json(rows.map((row) => row.value));
       }
-      const table = /^\/rest\/v1\/(mcp_tokens|user_secrets)$/.exec(url.pathname)?.[1];
+      const table = /^\/rest\/v1\/(mcp_tokens|user_secrets|space_titles)$/.exec(url.pathname)?.[1];
       if (table) {
         return Response.json(await inRole((tx) => queryTable(tx, table, init, url.searchParams)));
       }

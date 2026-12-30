@@ -68,7 +68,7 @@
 **Done when:**
 - Users can add, test, choose curated or custom model IDs for, and delete keys for Anthropic, OpenAI, Google Gemini, and TMDB; keys are encrypted at rest with AES-256-GCM and only a masked suffix (`...abcd`) is ever returned to the browser.
 - Users can create (one-time secret reveal), copy CLI config snippets for, and revoke MCP Personal Access Tokens.
-- Source credits visibly display TMDB attribution ("This product uses the TMDB API but is not endorsed or certified by TMDB") and Wikipedia CC BY-SA 4.0 / TVmaze attribution.
+- Source credits visibly display TMDB attribution ("This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.") and Wikipedia CC BY-SA 4.0 / TVmaze attribution.
 
 ### F10 Production Deploy, Backups & Observability (v1)
 **Screens:** none
@@ -120,7 +120,8 @@ Side-by-side book-vs-screen tables and events pinned onto real or fictional maps
 - Stateless Streamable HTTP MCP with per-user Bearer PATs in v1 plus SSE `/events` for live UI updates: works with Claude web, desktop and mobile (fixed header, checked in Anthropic's docs 2026-12-29), Claude Code, Codex CLI, and Gemini CLI; moderate to change.
 - Multi-provider BYOK adapter using Zod compiled to OpenAI-strict JSON Schema plus a 2-step `web search -> JSON extraction` fallback and curated + custom model IDs: handles Anthropic citation stripping and Gemini 2.5 search+schema limits cleanly; cheap to change.
 - Supabase Auth's audit log in the database is off: it kept the email address of deleted accounts; cheap to change.
-- Nothing that came from TMDB goes to an AI: MCP and API research do not see actors, portraits or characters that only the cast sync created. When an AI or the user writes a character of the same name, it takes over that card instead of making a second one. The name, year and episode counts of a title the user put into a space do go to the AI, also when TMDB search filled them in: without them it cannot know what to write about; cheap to change.
+- Nothing that came from TMDB goes to an AI: MCP and API research do not see actors, portraits or characters that only the cast sync created. A note about the same character and the card of the sync are stored apart and shown as one, matched on every read from what is visible: so a note never gets a face too early, and hidden notes leave no trace. A card the user edits becomes their note. The name, year and episode counts of a title the user put into a space do go to the AI, also when TMDB search filled them in: without them it cannot know what to write about; cheap to change.
+- A title without a TMDB number (typed by hand or made by an AI) is named in Cast and can be linked there once with `Find on TMDB`; seasons and episodes stay as entered. A wrong link means removing the title and adding it again; cheap to change.
 - Interface in English: matches user's prompt language; cheap to change early.
 
 ## Later

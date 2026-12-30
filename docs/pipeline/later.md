@@ -8,6 +8,7 @@
 - [ ] Cast: TMDB allows keeping its data for 6 months; nothing refreshes or removes older entries.
 - [ ] Cast: a role name of TMDB can give away a surname that is told only later.
 - [ ] Canvas: the overview map and the hint can lie on a card or a line in the first view.
+- [ ] Cast: a wrong link to TMDB can only be undone by removing the title with its notes. Allow changing the number.
 - [ ] Canvas: a very big space (150 cards, 300 lines) is hard to read as a whole and blocks for half a second on load.
 - [ ] Canvas: the map may rearrange on a reload, when a late note belongs to an old episode or two titles are in progress.
 - [ ] Space: dialogs inside a space lose their text when the session ends.

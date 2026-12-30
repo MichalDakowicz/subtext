@@ -14,6 +14,7 @@ import {
   type VisibleEntity,
   type VisibleFact,
 } from '@subtext/shared';
+import { linkedCards, showFaces } from './faces.js';
 
 type Internal = 'spaceId' | 'userId' | 'dedupKey';
 
@@ -25,6 +26,8 @@ export interface SpaceContent {
   readonly edges: readonly Omit<Edge, Internal>[];
   readonly beats: readonly Omit<TimelineBeat, Internal>[];
   readonly briefings: readonly Omit<SpaceBriefing, 'spaceId' | 'userId' | 'updatedAt'>[];
+  /** The cards of the cast sync, with the season from which each belongs to the main cast. Null: a guest. */
+  readonly synced: ReadonlyMap<string, number | null>;
 }
 
 /** What the user may know. The lists are in story order: watch order of the title, season, episode, specials last. */
@@ -33,11 +36,16 @@ export interface VisibleSpace {
   readonly locked: { titleId: string; count: number }[];
   /** The same, by the episode that shows them. Only for the tools of /mcp, so that nothing is researched twice. */
   readonly lockedEpisodes: { titleId: string; season: number; episode: number; count: number }[];
+  /** The notes, as they were written. */
   readonly entities: VisibleEntity[];
   readonly facts: VisibleFact[];
   readonly edges: VisibleEdge[];
   readonly beats: VisibleBeat[];
   readonly briefings: VisibleBriefing[];
+  /** For the user alone, never for an AI: `entities` with their faces, and the cards of the cast sync that no note is about. */
+  readonly shown: VisibleEntity[];
+  /** Those of these cards who are guests of an episode, up to here. */
+  readonly guests: string[];
 }
 
 export type Tag = readonly [titleId: string, season: number, episode: number];
@@ -97,7 +105,7 @@ export function gateSpace(content: SpaceContent): VisibleSpace {
   for (const fact of facts) {
     factsOf.set(fact.entityId, [...(factsOf.get(fact.entityId) ?? []), fact]);
   }
-  const entities = visible.entities.map((entity): VisibleEntity => {
+  const cards = visible.entities.map((entity): VisibleEntity => {
     const own = factsOf.get(entity.id) ?? [];
     const card = {
       ...entity,
@@ -127,7 +135,7 @@ export function gateSpace(content: SpaceContent): VisibleSpace {
   });
 
   const hiddenEntities = new Map(content.entities.map((entity) => [entity.id, entity]));
-  entities.forEach((entity) => hiddenEntities.delete(entity.id));
+  cards.forEach((entity) => hiddenEntities.delete(entity.id));
   /** An edge can be reached itself and still wait for one of its ends. Then it is that title that hides it. */
   const edgeTag = (edge: SpaceContent['edges'][number]): Tag => {
     const [sourceTitleId, sourceSeason, sourceEpisode] = sourceTag(edge);
@@ -142,7 +150,8 @@ export function gateSpace(content: SpaceContent): VisibleSpace {
   const tagsOfHidden = <T extends { id: string }>(rows: readonly T[], tagOf: (row: T) => Tag) =>
     rows.filter((row) => !isShown.has(row.id)).map(tagOf);
   const hidden = [
-    ...tagsOfHidden(content.entities, debutTag),
+    // A card of the cast sync is no note to look forward to.
+    ...tagsOfHidden(content.entities.filter(({ id }) => !content.synced.has(id)), debutTag),
     ...tagsOfHidden(content.facts, sourceTag),
     ...tagsOfHidden(content.edges, edgeTag),
     ...tagsOfHidden(content.beats, episodeTag),
@@ -155,8 +164,20 @@ export function gateSpace(content: SpaceContent): VisibleSpace {
     byEpisode.set(key, { titleId, season, episode, count });
   }
 
+  // A card of the sync with a note on it is one: main before this wrote them that way.
+  const linked = linkedCards(visible);
+  const isSynced = ({ id }: VisibleEntity) => content.synced.has(id) && !linked.has(id);
+  const entities = cards.filter((card) => !isSynced(card));
+  // Whoever joins the main cast in a later season is still a guest before it: anything else would tell.
+  const isGuest = ({ id, debutTitleId }: VisibleEntity) => {
+    const season = content.synced.get(id) ?? null;
+    const tag = { sourceTitleId: debutTitleId, sourceSeason: season ?? 0, sourceEpisode: season ? 1 : 0 };
+    return season === null || !isVisibleAtProgress(tag, progressByTitle);
+  };
+
   return {
     progress,
+    ...showFaces(entities, cards.filter(isSynced).map((card) => ({ card, isGuest: isGuest(card) })), compare),
     locked: titles.map(({ id }) => ({ titleId: id, count: hidden.filter(([titleId]) => titleId === id).length })),
     lockedEpisodes: [...byEpisode.values()],
     entities,

@@ -2,7 +2,7 @@ import type { SetProgressRequest, SpaceDetail, SpaceTitle } from '@subtext/share
 import { fail } from '../http.js';
 
 /** The highest season the title is known to have. 0 when nobody said how many there are. */
-function lastSeason({ totalSeasons, episodeCounts }: SpaceTitle): number {
+export function lastSeason({ totalSeasons, episodeCounts }: SpaceTitle): number {
   const counted = Object.entries(episodeCounts).filter(([, count]) => count > 0);
   return Math.max(totalSeasons, ...counted.map(([season]) => Number(season)));
 }

@@ -19,7 +19,7 @@ beforeAll(async () => {
   db = await createTestDb([USER_ID, OTHER_USER_ID]);
 }, 30_000);
 afterAll(() => db.close());
-beforeEach(() => serveSupabase(db));
+beforeEach(() => serveSupabase(db, undefined, { '/movie/7/credits': { cast: [] } }));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -38,7 +38,7 @@ async function createStory() {
     name: 'Space',
     titles: [
       { title: 'Series', mediaType: 'tv', totalSeasons: 2, episodeCounts: { 1: 9 } },
-      { title: 'Film', mediaType: 'movie' },
+      { title: 'Film', mediaType: 'movie', tmdbId: 7 },
     ],
   });
   const space = created.json().space as SpaceDetail;
@@ -100,6 +100,7 @@ const REQUESTS: Record<string, (story: Story) => [path: string, body?: unknown]>
   'GET /api/spaces/:id/timeline': () => ['/timeline'],
   'GET /api/spaces/:id/briefing': () => ['/briefing'],
   'GET /api/spaces/:id/cast': () => ['/cast'],
+  'POST /api/spaces/:id/cast/sync': () => ['/cast/sync'],
   'GET /api/spaces/:id/version': () => ['/version'],
   'GET /api/spaces/:id/events': () => ['/events'],
   'PUT /api/spaces/:id/titles/:titleId/progress': (s) => [`/titles/${s.film}/progress`, { status: 'watched' }],

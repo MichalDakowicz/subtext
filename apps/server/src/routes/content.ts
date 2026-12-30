@@ -61,33 +61,35 @@ function withHistory(edges: readonly VisibleEdge[]): GraphResponse['edges'] {
   return [...pairs.values()];
 }
 
-function toGraph({ progress, locked, entities, edges }: VisibleSpace): GraphResponse {
-  const onCanvas = entities.filter((entity) => entity.lane !== 'glossary');
+function toGraph({ progress, locked, entities, shown, edges }: VisibleSpace): GraphResponse {
+  const notes = new Set(entities.map((entity) => entity.id));
+  const onCanvas = shown.filter((entity) => entity.lane !== 'glossary' && notes.has(entity.id));
   const ids = new Set(onCanvas.map((entity) => entity.id));
   const between = edges.filter((edge) => ids.has(edge.fromEntityId) && ids.has(edge.toEntityId));
   return { progress, locked, entities: onCanvas, edges: withHistory(between) };
 }
 
-function toTimeline({ progress, locked, entities, beats }: VisibleSpace): TimelineResponse {
+function toTimeline({ progress, locked, shown, beats }: VisibleSpace): TimelineResponse {
   const linked = new Set(beats.flatMap((beat) => beat.linkedEntityIds));
-  return { progress, locked, beats, entities: entities.filter((entity) => linked.has(entity.id)) };
+  return { progress, locked, beats, entities: shown.filter((entity) => linked.has(entity.id)) };
 }
 
-function toBriefing({ progress, locked, entities, briefings }: VisibleSpace): BriefingResponse {
+function toBriefing({ progress, locked, shown, briefings }: VisibleSpace): BriefingResponse {
   const pointedOut = new Set(briefings.flatMap((briefing) => briefing.spotlightEntityIds));
   return {
     progress,
     locked,
     briefings,
-    glossary: entities.filter((entity) => entity.lane === 'glossary'),
-    spotlight: entities.filter((entity) => pointedOut.has(entity.id)),
+    glossary: shown.filter((entity) => entity.lane === 'glossary'),
+    spotlight: shown.filter((entity) => pointedOut.has(entity.id)),
   };
 }
 
-const toCast = ({ progress, locked, entities }: VisibleSpace): CastResponse => ({
+const toCast = ({ progress, locked, shown, guests }: VisibleSpace): CastResponse => ({
   progress,
   locked,
-  cast: entities.filter((entity) => entity.kind === 'character'),
+  cast: shown.filter((entity) => entity.kind === 'character'),
+  guests,
 });
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -189,7 +191,7 @@ export function contentRoutes(config: ServerConfig) {
       positions.map(({ entityId, x, y }) => ({
         table: 'entities',
         action: 'update',
-        id: findVisible(visible.entities, entityId).id,
+        id: findVisible(visible.shown, entityId).id,
         values: { positionX: x, positionY: y },
       })),
     );
@@ -204,19 +206,19 @@ export function contentRoutes(config: ServerConfig) {
       checkTag(content.space, entity.debutTitleId, entity.debutSeason, entity.debutEpisode);
       return [insert('entities', id, { ...entity, lane: LANE_OF[entity.kind] })];
     });
-    return c.json<EntityResponse>({ entity: withId(after.entities, id) }, 201);
+    return c.json<EntityResponse>({ entity: withId(after.shown, id) }, 201);
   });
 
   routes.get('/:id/entities/:entityId', async (c) => {
     const id = idParam(c, 'entityId');
-    return c.json<EntityResponse>({ entity: findVisible((await load(c)).entities, id) });
+    return c.json<EntityResponse>({ entity: findVisible((await load(c)).shown, id) });
   });
 
   routes.patch('/:id/entities/:entityId', async (c) => {
     const [spaceId, id] = [idParam(c, 'id'), idParam(c, 'entityId')];
     const { confirmHidden, ...fields } = await readBody(c, UpdateEntityRequestSchema);
     const after = await change(c, spaceId, ({ content, visible }) => {
-      const shown = findVisible(visible.entities, id);
+      const shown = findVisible(visible.shown, id);
       const stored = content.entities.find((entity) => entity.id === id)!;
       const isMoved = movesTo(content.space, fields, shown, DEBUT);
       const changes: Fields = fields.kind ? { ...fields, lane: LANE_OF[fields.kind] } : fields;
@@ -236,14 +238,14 @@ export function contentRoutes(config: ServerConfig) {
       // Sent back as shown: they stay as stored.
       return update('entities', id, without(changes, [...DEBUT, 'subtitle', 'department']));
     });
-    return c.json<EntityResponse>({ entity: withId(after.entities, id) });
+    return c.json<EntityResponse>({ entity: withId(after.shown, id) });
   });
 
   routes.delete('/:id/entities/:entityId', async (c) => {
     const [spaceId, id] = [idParam(c, 'id'), idParam(c, 'entityId')];
     const { confirmHidden } = await readBody(c, DeleteEntityRequestSchema);
     await change(c, spaceId, ({ content, visible }) => {
-      const shown = findVisible(visible.entities, id);
+      const shown = findVisible(visible.shown, id);
       const stored = content.entities.find((entity) => entity.id === id)!;
       const isShown = new Set([...visible.facts, ...visible.edges].map((row) => row.id));
       const hiddenGoesToo =
@@ -263,7 +265,7 @@ export function contentRoutes(config: ServerConfig) {
     const fact = await readBody(c, NewFactSchema);
     const id = randomUUID();
     const after = await change(c, spaceId, ({ content, visible }) => {
-      findVisible(visible.entities, entityId);
+      findVisible(visible.shown, entityId);
       checkTag(content.space, fact.sourceTitleId, fact.sourceSeason, fact.sourceEpisode);
       return [insert('entity_facts', id, { ...fact, entityId })];
     });
@@ -293,8 +295,8 @@ export function contentRoutes(config: ServerConfig) {
     const edge = await readBody(c, NewEdgeSchema);
     const id = randomUUID();
     const after = await change(c, spaceId, ({ content, visible }) => {
-      findVisible(visible.entities, edge.fromEntityId);
-      findVisible(visible.entities, edge.toEntityId);
+      findVisible(visible.shown, edge.fromEntityId);
+      findVisible(visible.shown, edge.toEntityId);
       checkTag(content.space, edge.sourceTitleId, edge.sourceSeason, edge.sourceEpisode);
       return [insert('edges', id, edge)];
     });
@@ -325,7 +327,7 @@ export function contentRoutes(config: ServerConfig) {
     const id = randomUUID();
     const after = await change(c, spaceId, ({ content, visible }) => {
       checkTag(content.space, beat.titleId, beat.season, beat.episode);
-      beat.linkedEntityIds?.forEach((entityId) => findVisible(visible.entities, entityId));
+      beat.linkedEntityIds?.forEach((entityId) => findVisible(visible.shown, entityId));
       if (beat.causeBeatId) {
         findVisible(visible.beats, beat.causeBeatId);
       }
@@ -342,7 +344,7 @@ export function contentRoutes(config: ServerConfig) {
     const after = await change(c, spaceId, ({ content, visible }) => {
       const shown = findVisible(visible.beats, id);
       movesTo(content.space, fields, shown, EPISODE);
-      fields.linkedEntityIds?.forEach((entityId) => findVisible(visible.entities, entityId));
+      fields.linkedEntityIds?.forEach((entityId) => findVisible(visible.shown, entityId));
       if (fields.causeBeatId) {
         findVisible(visible.beats, fields.causeBeatId);
       }

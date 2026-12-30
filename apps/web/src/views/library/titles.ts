@@ -4,6 +4,7 @@ import {
   type NewTitle,
   type ProgressCoord,
   type SpaceTitle,
+  type TmdbResult,
   type TmdbTitle,
 } from '@subtext/shared';
 import { episodeTag } from '../../lib/episode-tag';
@@ -12,6 +13,9 @@ export const NOT_PICKED = 'Pick a result or type it by hand.';
 
 /** One input per season, so the form stops somewhere. A longer series made elsewhere keeps its length. */
 export const MAX_SEASON_FIELDS = 100;
+
+export const resultLabel = ({ title, releaseYear }: Pick<TmdbResult, 'title' | 'releaseYear'>) =>
+  releaseYear ? `${title} (${releaseYear})` : title;
 
 export interface TitleDraft {
   title: string;

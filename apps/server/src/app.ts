@@ -8,6 +8,7 @@ import { logFailures } from './log.js';
 import { mcpRoutes } from './mcp/route.js';
 import { createTokenVerifier, requireAuth, type TokenVerifier } from './middleware/auth.js';
 import { accountRoutes, publicAuthRoutes } from './routes/auth.js';
+import { castRoutes } from './routes/cast.js';
 import { contentRoutes } from './routes/content.js';
 import { keyRoutes } from './routes/keys.js';
 import { mcpTokenRoutes } from './routes/mcp-tokens.js';
@@ -53,6 +54,7 @@ export function createApp(config: ServerConfig, verifyToken: TokenVerifier = cre
   app.route('/api/spaces', spaceRoutes(config));
   app.route('/api/spaces', contentRoutes(config));
   const tmdb = createTmdbClient();
+  app.route('/api/spaces', castRoutes(config, tmdb));
   app.route('/api/settings/keys', keyRoutes(config, tmdb));
   app.route('/api/tmdb', tmdbRoutes(config, tmdb));
   app.route('/api/settings/mcp-tokens', mcpTokenRoutes(config));

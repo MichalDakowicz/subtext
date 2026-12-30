@@ -12,6 +12,7 @@ import {
 import { Hono, type Context } from 'hono';
 import type { ServerConfig } from '../config.js';
 import { createUserClient } from '../db/clients.js';
+import { loadShown } from '../db/content.js';
 import * as spaces from '../db/spaces.js';
 import { fail, idParam, readBody, type AuthEnv } from '../http.js';
 
@@ -19,9 +20,19 @@ export function spaceRoutes(config: ServerConfig) {
   const routes = new Hono<AuthEnv>();
   const dbOf = (c: Context<AuthEnv>) => createUserClient(config, c.var.user.accessToken);
 
-  routes.get('/', async (c) =>
-    c.json<ListSpacesResponse>({ spaces: await spaces.listSpaces(dbOf(c)) }),
-  );
+  routes.get('/', async (c) => {
+    const db = dbOf(c);
+    const list = await Promise.all(
+      (await spaces.listSpaces(db)).map(async ({ hasCast, ...space }) => {
+        if (!hasCast) {
+          return [space];
+        }
+        const shown = await loadShown(db, { userId: c.var.user.userId, spaceId: space.id });
+        return shown ? [{ ...space, counts: { entities: shown.length, cast: shown.filter(({ kind }) => kind === 'character').length } }] : [];
+      }),
+    );
+    return c.json<ListSpacesResponse>({ spaces: list.flat() });
+  });
 
   routes.post('/', async (c) => {
     const request = await readBody(c, CreateSpaceRequestSchema);

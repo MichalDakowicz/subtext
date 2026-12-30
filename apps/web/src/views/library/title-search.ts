@@ -11,7 +11,7 @@ const RETRY_MS = 10_000;
 /** Whether this title shows the search now. Its fields are hidden then and must not be saved. */
 export const isSearching = (draft: TitleDraft, search: TitleSearch) => search === 'ready' && (draft.searching ?? true);
 
-export function useTitleSearch(api: Api): TitleSearch {
+export function useTitleSearch(api: Api, purpose = 'search for titles'): TitleSearch {
   const [search, setSearch] = useState<TitleSearch>('loading');
   const latest = useRef(0);
 
@@ -22,13 +22,13 @@ export function useTitleSearch(api: Api): TitleSearch {
       const { keys } = await api.listKeys();
       const key = keys.find(({ provider }) => provider === 'tmdb');
       if (key?.configured) next = 'ready';
-      else if (key?.unreadable) next = { off: 'Enter your TMDB key again to search for titles', settings: true };
-      else next = { off: 'Add a TMDB key to search for titles', settings: true };
+      else if (key?.unreadable) next = { off: `Enter your TMDB key again to ${purpose}`, settings: true };
+      else next = { off: `Add a TMDB key to ${purpose}`, settings: true };
     } catch (error) {
-      next = { off: `Title search is not available. ${errorMessage(error)}`, settings: false };
+      next = { off: `TMDB is not available. ${errorMessage(error)}`, settings: false };
     }
     if (turn === latest.current) setSearch(next);
-  }, [api]);
+  }, [api, purpose]);
 
   useEffect(() => {
     void load();

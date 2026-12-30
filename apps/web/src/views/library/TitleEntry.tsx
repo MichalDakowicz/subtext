@@ -1,16 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { TmdbResult } from '@subtext/shared';
+import type { SpaceTitle, TmdbResult } from '@subtext/shared';
 import { ApiRequestError, type Api } from '../../api/client';
 import { Banner } from '../../components/Banner';
 import { errorMessage } from '../../lib/useAction';
 import { TitleFields } from './TitleFields';
 import { isSearching, type TitleSearch } from './title-search';
-import { draftFrom, draftFromTmdb, type TitleDraft } from './titles';
+import { draftFrom, draftFromTmdb, resultLabel, type TitleDraft } from './titles';
 
 const TYPING_PAUSE_MS = 350;
-
-const resultLabel = ({ title, releaseYear }: Pick<TmdbResult, 'title' | 'releaseYear'>) =>
-  releaseYear ? `${title} (${releaseYear})` : title;
 
 /** In a new tab: this one has a dialog that is being filled in. */
 function SettingsLink({ children }: { children: string }) {
@@ -34,11 +31,13 @@ interface SearchPanelProps {
   api: Api;
   initialQuery: string;
   autoFocus?: boolean;
+  /** A title that is there already: only its type, and its year first. */
+  only?: Pick<SpaceTitle, 'mediaType' | 'releaseYear'>;
   onPick: (draft: TitleDraft) => void;
-  onManual: (query: string) => void;
+  onManual?: (query: string) => void;
 }
 
-function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchPanelProps) {
+export function SearchPanel({ api, initialQuery, autoFocus, only, onPick, onManual }: SearchPanelProps) {
   const id = useId();
   const [text, setText] = useState(initialQuery);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -47,7 +46,13 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
   const [pickError, setPickError] = useState<string | null>(null);
   const query = text.trim();
   const settled = answer?.query === query;
-  const results = query && answer && 'results' in answer ? answer.results : [];
+  const found = query && answer && 'results' in answer ? answer.results : [];
+  const isYear = ({ releaseYear }: TmdbResult) => Number(releaseYear !== null && releaseYear === only?.releaseYear);
+  const results = only
+    ? found.filter(({ mediaType }) => mediaType === only.mediaType).sort((a, b) => isYear(b) - isYear(a))
+    : found;
+  const kinds = only ? (only.mediaType === 'movie' ? 'movie' : 'series') : 'movie or series';
+  const byHand = onManual ? ' You can type the title by hand.' : '';
   const failure = settled && 'error' in answer ? answer.error : null;
 
   useEffect(() => {
@@ -98,7 +103,7 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
   let status = '';
   if (picking) status = 'Filling it in...';
   else if (query && !settled) status = 'Searching...';
-  else if (query && !failure && results.length === 0) status = `TMDB has no movie or series called “${query}”.`;
+  else if (query && !failure && results.length === 0) status = `TMDB has no ${kinds} called “${query}”.`;
 
   return (
     <div className="title-search">
@@ -107,15 +112,17 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
           <label className="auth-label" htmlFor={id}>
             Search TMDB
           </label>
-          <button type="button" className="auth-link-btn" onClick={() => onManual(query)}>
-            Type it by hand
-          </button>
+          {onManual ? (
+            <button type="button" className="auth-link-btn" onClick={() => onManual(query)}>
+              Type it by hand
+            </button>
+          ) : null}
         </div>
         <input
           id={id}
           type="search"
           className="auth-input"
-          placeholder="Movie or series"
+          placeholder={`${kinds[0]!.toUpperCase()}${kinds.slice(1)}`}
           maxLength={200}
           autoComplete="off"
           data-autofocus={autoFocus || undefined}
@@ -137,7 +144,7 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
 
       {failure ? (
         <>
-          <Banner message={`${errorMessage(failure)} You can type the title by hand.`} />
+          <Banner message={`${errorMessage(failure)}${byHand}`} />
           <div className="title-search-actions">
             <button
               type="button"
@@ -155,7 +162,7 @@ function SearchPanel({ api, initialQuery, autoFocus, onPick, onManual }: SearchP
           </div>
         </>
       ) : null}
-      {pickError ? <Banner message={`${pickError} You can type the title by hand.`} /> : null}
+      {pickError ? <Banner message={`${pickError}${byHand}`} /> : null}
 
       {results.length > 0 ? (
         <ul className="title-results" aria-label="Search results">
