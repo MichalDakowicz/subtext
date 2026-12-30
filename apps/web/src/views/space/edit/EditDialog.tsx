@@ -34,6 +34,9 @@ const DELETES = {
   edge: 'Delete this connection?',
   beat: 'Delete this beat?',
 };
+// The same whether the record is hidden or gone: which of the two must not be told.
+const NOT_SAVED = 'Nothing was saved. Copy your text, close this form and check your progress marker before you try again.';
+const NOT_DELETED = 'Nothing was deleted. Close this form and check your progress marker before you try again.';
 const HIDDEN_TOO = 'This also removes notes you have not unlocked yet.';
 
 const KINDS = [
@@ -105,7 +108,10 @@ export function EditDialog(props: EditDialogProps) {
   };
   const isDirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const title = titles.find((item) => item.id === text('titleId'));
-  const ahead = title !== undefined && isAhead(title, markerOf(title.id), text('at'));
+  // Not for a place nobody picked here: the marker may have moved back under the form, and then nothing gets saved.
+  const picked = text('at') !== initial.text.at || text('titleId') !== initial.text.titleId;
+  const ahead =
+    title !== undefined && (picked || (type === 'note' && !record)) && isAhead(title, markerOf(title.id), text('at'));
   const nameOf = (entityId: string) => entities.find((entity) => entity.id === entityId)?.name ?? '';
 
   /** Where the typing was when a question came up over the form. */
@@ -133,10 +139,11 @@ export function EditDialog(props: EditDialogProps) {
   }
 
   /** A 409 that asks comes back as the question, everything else as the error of `run`. */
-  async function orAsk(send: () => Promise<unknown>, done: (answer: unknown) => void) {
+  async function orAsk(send: () => Promise<unknown>, done: (answer: unknown) => void, missing = NOT_SAVED) {
     try {
       done(await save(send));
     } catch (cause) {
+      if (cause instanceof ApiRequestError && cause.status === 404) throw new Error(missing, { cause });
       if (!(cause instanceof ApiRequestError && cause.confirmHidden)) throw cause;
       setConfirm(true);
     }
@@ -191,7 +198,7 @@ export function EditDialog(props: EditDialogProps) {
       edge: () => api.deleteEdge(spaceId, record!.id),
       beat: () => api.deleteBeat(spaceId, record!.id, confirm || undefined),
     }[type];
-    void run(() => orAsk(request, () => onClose(type)));
+    void run(() => orAsk(request, () => onClose(type), NOT_DELETED));
   }
 
   const field = (name: string, options: { optional?: boolean; rows?: number; max: number; autoFocus?: boolean }) => (

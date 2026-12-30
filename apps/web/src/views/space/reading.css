@@ -306,3 +306,59 @@ p.read-meant,
     font-size: var(--text-md);
   }
 }
+
+.read-item--opens {
+  cursor: pointer;
+}
+
+.read-title {
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+
+.read-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.read-inspector p {
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* Beside a page to read there is room for the panel. On a phone it is the sheet of the graph. */
+.read-scrim {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .canvas-root:has(> .read-inspector) > .read-page {
+    padding-right: calc(320px + var(--space-8));
+  }
+}
+
+@media (max-width: 767px) {
+  .read-scrim {
+    display: block;
+  }
+
+  .canvas-inspector.read-inspector {
+    top: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+    bottom: 0;
+    max-height: 85%;
+    border-radius: var(--radius-canvas) var(--radius-canvas) 0 0;
+  }
+
+  .read-inspector :is(.canvas-close, .canvas-btn, .canvas-connections button) {
+    min-height: 44px;
+  }
+
+  .read-inspector .canvas-close {
+    width: 44px;
+  }
+}

@@ -54,18 +54,18 @@ export function flashbacks(beats: readonly VisibleBeat[]): Set<string> {
   return found;
 }
 
-/** What of a title is still ahead, from the episode counts alone. Null when nothing known is. */
+/** What of a title is still ahead, from the episode counts alone, as a sentence. Null when nothing known is. */
 export function hiddenRange(title: SpaceTitle, marker: SetProgressRequest): string | null {
   if (marker.status === 'watched') return null;
-  if (title.mediaType === 'movie') return 'The film';
+  if (title.mediaType === 'movie') return 'The film is hidden.';
   const next = stepMarker(title, marker, 1);
   if (next?.status !== 'in_progress') return null;
   const season = lastSeason(title);
   const episode = title.episodeCounts[String(season)] ?? 0;
   const from = episodeTag(false, next.season, next.episode);
   const known = episode > 0 && (season > next.season || (season === next.season && episode >= next.episode));
-  if (!known) return marker.status === 'not_started' ? 'All episodes' : `From ${from}`;
-  if (season === next.season && episode === next.episode) return from;
+  if (!known) return marker.status === 'not_started' ? 'All episodes are hidden.' : `Everything from ${from} is hidden.`;
+  if (season === next.season && episode === next.episode) return `${from} is hidden.`;
   const to = episodeTag(false, season, episode);
-  return `${from}–${season === next.season ? to.slice(4) : to}`;
+  return `${from}–${season === next.season ? to.slice(4) : to} are hidden.`;
 }

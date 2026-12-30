@@ -48,6 +48,21 @@ export function TitleFields({ draft, onChange, previous, autoFocus }: TitleField
         </fieldset>
       )}
 
+      <div className="auth-field">
+        <label className="auth-label" htmlFor={`${id}-year`}>
+          Year (optional)
+        </label>
+        <input
+          id={`${id}-year`}
+          className="auth-input auth-input--mono season-count"
+          inputMode="numeric"
+          maxLength={4}
+          value={draft.year}
+          autoComplete="off"
+          onChange={(event) => onChange({ ...draft, year: event.target.value })}
+        />
+      </div>
+
       {draft.mediaType === 'tv' ? (
         <div className="auth-field">
           <label className="auth-label" htmlFor={`${id}-seasons`}>
