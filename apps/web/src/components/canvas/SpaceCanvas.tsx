@@ -91,8 +91,17 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
   // Focus goes to the card that was asked for. Phone: the list scrolls to it, the desktop canvas centres it itself.
   useEffect(() => {
     if (!openAt) return;
-    if (isPhone) cardOf(openAt)?.scrollIntoView({ block: 'center' });
-    cardOf(openAt)?.focus({ preventScroll: true });
+    // React Flow puts its cards into the page a few renders after this one.
+    let frame = 0;
+    let left = 30;
+    const take = () => {
+      const card = cardOf(openAt);
+      if (isPhone) card?.scrollIntoView({ block: 'center' });
+      card?.focus({ preventScroll: true });
+      if (document.activeElement !== card && --left > 0) frame = requestAnimationFrame(take);
+    };
+    take();
+    return () => cancelAnimationFrame(frame);
     // Once, for what the page was opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
