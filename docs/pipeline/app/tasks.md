@@ -6,18 +6,18 @@ status: active
 ## Now
 | Slice | Role | Brief | Branch or worktree | Waits for |
 |---|---|---|---|---|
-| 2.5 | senior `a1c55c65317216889` | briefs/2.5-senior.md | PR #22, head `67d48bf`, `.claude/worktrees/agent-a1c55c65317216889` | second review: OK to merge. Author makes three small fixes and tries the library query on a real Supabase; then merge without another review, open the live library at once, card to the user (`evidence/2.5/card/`) |
-| 4.2 part 1 | builder `a5a4ad3805ec77c55` | briefs/4.2a-builder.md | PR #23, `.claude/worktrees/agent-a5a4ad3805ec77c55` | done and looked at; a last small fix (old sign-in message in a restored dialog), then merge. It edits `screens.md`, `tech.md`, `later.md`: compare with the uncommitted plan files. Backup restore and the final proof stay for the end |
-| 3.4 | builder `a74c6c6d8b8eba3c9` | briefs/3.4-builder.md | `feat/3.4-sources`, `.claude/worktrees/agent-a74c6c6d8b8eba3c9` | stopped by the usage limit, resume when a slot is free |
-| 2.11 | senior `a1d42135834348bf2` | briefs/2.11-senior.md | `feat/2.11-dense-graph` (`9df4084`, not pushed), `.claude/worktrees/agent-a1d42135834348bf2` | step 1 done and good (`evidence/2.11/step1/`). Chosen: B, regions with a ground; dock button becomes "All lines". Step 2 running. **First priority: the user's complaint** |
+| 3.4 | builder `a74c6c6d8b8eba3c9` | briefs/3.4-builder.md | `feat/3.4-sources`, PR #25, head `790ef99`, `.claude/worktrees/agent-a74c6c6d8b8eba3c9` | review: not yet (different episode numbering lets a later episode through; a nested page can block the server; six small ones). Second review: four small points (slow pattern, Lost/Friends lose everything, unreadable table trusted, translated names). **Reviewed, OK to merge at `a04ddf5`**; merge as soon as a slot is free, then #27 gets main. 3.5 must not pass `publicHost` (it would send the user's address to Wikipedia) unless the user says yes |
+| 2.7 | verifier | briefs/2.7-verifier.md | `main` at `d56324f`, throwaway database | proof of M2; then one builder fixes what it finds |
+| 3.5 | senior `a97517e4a96a2ee38` | briefs/3.5-senior.md | PR #27, head `ddd3bb5`, `.claude/worktrees/agent-a97517e4a96a2ee38` | built, no migration. Waits for 3.4 to be merged and for a free slot: independent review (money, spoilers). New pictures for the card after 2.12 |
+| 2.12 | senior | briefs/2.12-senior.md | `fix/2.12-live-graph`, own worktree | a space that fills live shows a grid without lines or regions; **live bug, first priority** |
 
-2026-12-30: all agents had been stopped by the usage limit and were resumed (2.5, 4.2 part 1 = `a5a4ad3805ec77c55`).
-Next: merge 2.5 and 2.11 as they come; then 2.7 (M2 proof), 3.5.
+4.2 part 1 (health, log, error pages) is merged and live (PR #23, evidence/4.2/). Backup restore and the final proof of 4.2 stay for the end.
+Next: merge 3.4, then 3.5 as they come; fixes from 2.7; then 3.6. Cards out, answers open: Cast `852adba2`, graph `7d2b1c9a` (a reject goes to `revise`).
 A crash on 2026-12-29 zeroed some files (branch ref of 2.5, three files each of 2.5 and 3.3); all repaired and checked.
 Database changes: standing yes for additive ones (product.md).
-2026-12-29: the user has an account and a token; the server `subtext` is set up in T3 Code for all agents (a fresh agent could list their one space) and in Claude Code's normal profile (connected; whether the desktop app's chats see it is not known yet). Open for 3.2: fill it (asked in the chat, their yes is needed, it is their data), and the Claude app on the phone.
-The user got the prompt for it on 2026-12-29 and may run it themselves. The cards for the graph, Timeline and Subtext, and editing are accepted.
-Waiting for the user: the first real fill of their space, the TMDB key in Settings.
+2026-12-29: the user has an account and a token; the server `subtext` is set up in T3 Code for all agents (a fresh agent could list their one space) and in Claude Code's normal profile (connected; whether the desktop app's chats see it is not known yet). The user filled their Dune space with it on 2026-12-29 (58 cards, 84 links, 307 notes): the real title of 3.2 is done. Open for 3.2: the Claude app on the phone.
+The cards for Timeline and Subtext, and editing are accepted; the graph is rejected on the real space (2.11).
+Waiting for the user: the TMDB key in Settings.
 
 ## User-only steps
 - Slice 1.8 (M1, ~1 min): create your account on the live site with the invite code.
@@ -47,10 +47,11 @@ Waiting for the user: the first real fill of their space, the TMDB key in Settin
 - [x] 2.10 (PR #20, merged and live; proof: evidence/2.10/; the rebuilt graph went to the user on 2026-12-29, answer open) Readable in Prepare too, no "Confirmed" without a source (F4; after 2.9)
 - [x] 2.9 (PR #18, merged and live; proof: evidence/2.9/, crossings 72 to 2, 270 tests) A graph that can be read: placement by connections on open space, lines and labels one can follow, readable first view (F4, S3; after 2.8; the user rejected the columns)
 - [x] 2.4 (PR #17, merged and live; proof: evidence/2.4/, 227 tests; left for 2.7: several titles, a film, moving a locked first appearance) Space Canvas editing: manual entity/fact/edge CRUD modal (`is_manual`), `Manage titles` popover, `AskDock` canvas tools (F2, F4, S3; after 2.8)
-- [ ] 2.5 (also: MCP refuses a new card whose `known_from` is later than a fact on it in the same call, `mcp/notes.ts`, otherwise its later name shows early; the sync fills in portraits again after an AI sent a hidden card anew) Cast & Character Look (`S4`): TMDB cast sync (portraits, `(0,0)` movie/S1 debut tags), manual visual-cue & department editor, department filters, and `Open in graph` jump (F5, S4; after 2.2, 2.8)
+- [x] 2.5 (PR #22, merged and live; proof: evidence/2.5/, 421 tests, two reviews; no sync with a real TMDB key seen yet) Cast & Character Look (`S4`): TMDB cast sync (portraits, `(0,0)` movie/S1 debut tags), manual visual-cue & department editor, department filters, and `Open in graph` jump (F5, S4; after 2.2, 2.8)
 - [x] 2.6 (PR #15; proof: evidence/2.6/, 222 tests; left for 2.7: error and retry, live updates on the new views, keyboard; "Add beat" comes with 2.4) Story Timeline (`S5`) and Subtext & Briefing (`S6`) views with fractional chronology order, `SpoilerCurtain`, `Prepare` briefing/glossary vs `Debrief` motifs (F6, S5, S6; after 2.8)
-- [ ] 2.11 The graph stays readable on a real, dense space: named regions, ranked lines, focus on one card, a dot grid that can be seen and moves with the map (F4, S3; after 2.10; the user rejected the graph of 2.9 on their own Dune space)
-- [ ] 2.7 M2 end-to-end visual and spoiler-gate advance/rewind proof across `S2–S6` on desktop and mobile (F3, F4, F5, F6; after 2.4, 2.5, 2.6, 2.11)
+- [x] 2.11 (PR #26, merged and live `d56324f`; proof: evidence/2.11/, 444 tests; 48 of 72 links drawn at rest on the user's Dune space, whole map readable at 1440x900) The graph stays readable on a real, dense space: named regions, ranked lines, focus on one card, a dot grid that can be seen and moves with the map (F4, S3; after 2.10; the user rejected the graph of 2.9 on their own Dune space)
+- [ ] 2.12 A graph that fills live looks like the one after a reload (F4, F8; after 2.11; found in the pictures of 3.5)
+- [ ] 2.7 (also fix: "Add character" is missing on the Cast tab once it has anyone; a series typed by hand has no year, so research cannot read it: a year field, and "Find on TMDB" fills in a missing year) M2 end-to-end visual and spoiler-gate advance/rewind proof across `S2–S6` on desktop and mobile (F3, F4, F5, F6; after 2.4, 2.5, 2.6, 2.11)
 
 ## M3 MCP First, Then BYOK AI Research & Ask
 **Proves:** First, populate and read a space live via Streamable HTTP MCP from Claude Code/Codex/Gemini CLI; then add BYOK Anthropic/OpenAI/Gemini Deep Research and Ask the Graph with cited canvas highlights and zero spoilers.
