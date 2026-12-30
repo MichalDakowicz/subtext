@@ -21,7 +21,7 @@ export interface Region {
 export const NAMED_FROM = 3;
 export const LOOSE = 'loose';
 
-/** "The Fremen" and "Fremen" are the same. */
+/** "The Guild" and "Guild" are the same. */
 const teamName = (text: string) => text.trim().toLowerCase().replace(/^the\s+/, '');
 
 /** The team a character belonged to first. A note such as "on paper" makes it another one, which no card has. */

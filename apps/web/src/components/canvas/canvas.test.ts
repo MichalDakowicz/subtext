@@ -259,13 +259,11 @@ describe('withMoved', () => {
   it('keeps a card moved a little on the ground of its region, and does not stretch that to one taken far away', () => {
     const picture = pictureOf(DENSE);
     const { id, members } = picture.regions[0]!;
-    const groundWith = (shift: number) => {
-      const { x, y } = picture.cards.get(members[0]!)!;
-      return regionBoxes(picture, new Map<string, Point>(picture.cards).set(members[0]!, { x: x + shift, y })).find((ground) => ground.id === id)!;
-    };
-    const covers = (shift: number) => liesOn({ ...cardBox({ x: picture.cards.get(members[0]!)!.x + shift + 112, y: picture.cards.get(members[0]!)!.y + 50 }), width: 1, height: 1 }, groundWith(shift));
-    expect(covers(100)).toBe(true);
-    expect(groundWith(6000).width).toBeLessThanOrEqual(groundWith(0).width);
+    const card = members.reduce((a, b) => (picture.cards.get(b)!.x < picture.cards.get(a)!.x ? b : a));
+    const { x, y } = picture.cards.get(card)!;
+    const groundAfter = (left: number) => regionBoxes(picture, new Map<string, Point>(picture.cards).set(card, { x: x - left, y })).find((ground) => ground.id === id)!;
+    expect(groundAfter(100).x).toBeLessThan(x - 100);
+    expect(groundAfter(6000).x).toBeGreaterThanOrEqual(groundAfter(0).x);
   });
 
   it('takes along what hangs on the moved card alone, so that the next episode finds it there', () => {
