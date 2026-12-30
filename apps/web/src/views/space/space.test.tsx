@@ -7,7 +7,7 @@ import { RouterProvider } from '../../lib/router';
 import SpaceView from '../SpaceView';
 import { watchSpace } from './live';
 import { stepMarker } from './progress';
-import { readingRange, runText } from './research-text';
+import { canContinue, readingRange, runText } from './research-text';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,7 +57,7 @@ describe('stepMarker', () => {
 
 const RUN: ResearchRun = {
   id: 'r1', titleId: '33333333-3333-4333-8333-333333333333', mode: 'prepare', provider: 'anthropic', model: 'claude-sonnet-5-6',
-  status: 'running', stopping: false, episodes: [{ season: 1, episode: 1 }], done: 0, reading: [], left: 0, withoutText: [],
+  status: 'running', stopping: false, episodes: [{ season: 1, episode: 1 }], done: 0, reading: [], left: 0, withoutText: [], leftOut: [],
   unavailable: [], notes: 0, inputTokens: 0, outputTokens: 0, error: null, fix: null,
 };
 
@@ -73,6 +73,10 @@ describe('what the user is told about a research', () => {
     };
     expect(runText(run, title())).toBe('Show: done. 1 note added, 1,500 tokens used. No text was found for S01 E02.');
     expect(runText({ ...run, status: 'stopped', episodes: Array(6).fill(run.episodes[0]), left: 1 }, title())).toContain('4 more episodes to read.');
+    // Another try brings nothing for these, so only what is really left leads to one.
+    const doubtful: ResearchRun = { ...run, withoutText: [], leftOut: [{ season: 1, episode: 2 }] };
+    expect(runText(doubtful, title())).toContain('Left out: season 1, episode 2. Its number differs between the sources.');
+    expect([canContinue(doubtful), canContinue({ ...doubtful, left: 1 })]).toEqual([false, true]);
     expect(runText({ ...run, unavailable: ['Wikipedia'] }, title())).toContain('S01 E02 could not be read, because Wikipedia did not answer.');
   });
 });
@@ -202,7 +206,7 @@ describe('the space page', () => {
     if (path.endsWith('/version')) return Response.json({ updatedAt: `v${version}` });
     if (path.includes('/research/plan')) {
       const plan: ResearchPlan = {
-        titleId: SHOW, mode: 'prepare', episodes: [{ season: 1, episode: 1 }], left: 0, read: 0, uncounted: [], waitsFor: null,
+        titleId: SHOW, mode: 'prepare', episodes: [{ season: 1, episode: 1 }], left: 0, read: 0, uncounted: [], leftOut: [], waitsFor: null,
         ai: { provider: 'anthropic', model: 'claude-sonnet-5-6' }, aiProblem: null,
       };
       return Response.json({ plan });

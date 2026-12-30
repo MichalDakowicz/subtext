@@ -29,6 +29,8 @@ export const ResearchPlanSchema = z.object({
   read: z.number().int().min(0),
   /** Seasons up to the marker of which nobody said how many episodes they have. They cannot be read. */
   uncounted: z.array(z.number().int()),
+  /** Never read, because the sources number them differently. Not in `episodes` and `left`. */
+  leftOut: z.array(PointSchema),
   /** The title to watch first: what one knows before this title can give that one away. */
   waitsFor: z.string().nullable(),
   /** Who would be asked. Null: no key that can be used, and `aiProblem` says why. */
@@ -58,6 +60,8 @@ export const ResearchRunSchema = z.object({
   left: z.number().int().min(0),
   /** Episodes for which there was no text, so nobody was asked about them. */
   withoutText: z.array(PointSchema),
+  /** Episodes that the sources number differently, so a text could be about a later one. Trying again does not help. */
+  leftOut: z.array(PointSchema),
   /** Sources that did not answer, so there were fewer texts. The next run tries `withoutText` again then. */
   unavailable: z.array(z.string()),
   notes: z.number().int().min(0),

@@ -10,12 +10,14 @@ const CoveredSchema = z.object({
   episode: z.number().int(),
   /** No source has a text for it, so nobody was asked. */
   noText: z.literal(true).optional(),
+  /** The sources number it differently, so it is not read. */
+  doubtful: z.literal(true).optional(),
 });
 export type Covered = z.infer<typeof CoveredSchema>;
 
 const TargetSchema = ResearchRunSchema.pick({
   titleId: true, episodes: true, left: true, notes: true, inputTokens: true, outputTokens: true, fix: true,
-  withoutText: true, unavailable: true,
+  withoutText: true, leftOut: true, unavailable: true,
 }).extend({
   /** How the title was looked up. Without texts it is worth another try once that changed. */
   lookup: z.string(),
@@ -69,12 +71,12 @@ function toStored(row: unknown): StoredRun | null {
 }
 
 function toRow({ run, covered, lookup }: StoredRun) {
-  const { titleId, episodes, left, notes, inputTokens, outputTokens, fix, withoutText, unavailable, status, error } = run;
+  const { titleId, episodes, left, notes, inputTokens, outputTokens, fix, withoutText, leftOut, unavailable, status, error } = run;
   const ended = status === 'stopped' || status === 'interrupted' ? status : null;
   return {
     status: status === 'stopped' ? 'completed' : status === 'interrupted' ? 'failed' : status,
     target_progress: {
-      titleId, episodes, left, notes, inputTokens, outputTokens, fix, withoutText, unavailable, lookup, ended,
+      titleId, episodes, left, notes, inputTokens, outputTokens, fix, withoutText, leftOut, unavailable, lookup, ended,
     } satisfies z.infer<typeof TargetSchema>,
     covered_episodes: covered,
     error_message: error,
@@ -98,7 +100,7 @@ export async function listRuns(db: ScopedClient, spaceId: string): Promise<Store
 export async function insertRun(db: ScopedClient, spaceId: string, start: NewRun, lookup: string): Promise<StoredRun> {
   const empty = { status: 'running', notes: 0, inputTokens: 0, outputTokens: 0, error: null, fix: null } as const;
   const { mode, provider, model } = start;
-  const run = { ...start, ...empty, id: '', stopping: false, done: 0, reading: [], withoutText: [], unavailable: [] };
+  const run = { ...start, ...empty, id: '', stopping: false, done: 0, reading: [], withoutText: [], leftOut: [], unavailable: [] };
   const [row] = rowsOf(
     await db.insert('research_runs', { space_id: spaceId, mode, provider, model, ...toRow({ run, covered: [], lookup }) }),
   );

@@ -5,7 +5,7 @@ import { Banner } from '../../components/Banner';
 import { CloseIcon } from '../../components/Icons';
 import { Modal } from '../../components/Modal';
 import { errorMessage, useAction } from '../../lib/useAction';
-import { canContinue, leftText, readingRange, runText } from './research-text';
+import { canContinue, leftOutText, leftText, readingRange, runText } from './research-text';
 
 const PROVIDERS: Record<AiProviderId, string> = { anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google' };
 
@@ -97,11 +97,12 @@ export function ResearchDialog({ api, spaceId, title, at, onStarted, onSettings,
           </>
         ) : plan.read > 0 ? (
           <p className="form-text">Everything up to here ({at}) has been read.</p>
-        ) : uncounted ? null : (
+        ) : uncounted || plan.leftOut.length > 0 ? null : (
           <p className="form-text">
             Nothing of {title.title} is watched yet, so there is nothing to look back at. Choose Prepare, or set your progress first.
           </p>
         )}
+        {plan && plan.leftOut.length > 0 ? <p className="form-text">{leftOutText(title, plan.leftOut)}</p> : null}
         {uncounted ? (
           <p className="form-text">
             Season{uncounted.length > 1 ? 's' : ''} {uncounted.join(', ')} cannot be read, because the number of episodes is missing.

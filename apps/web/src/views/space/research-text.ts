@@ -25,6 +25,11 @@ export function readingRange(title: SpaceTitle, points: readonly ResearchPoint[]
     .join('; ');
 }
 
+export function leftOutText(title: SpaceTitle, points: readonly ResearchPoint[]): string {
+  const why = points.length === 1 ? 'Its number differs' : 'Their numbers differ';
+  return `Left out: ${readingRange(title, points)}. ${why} between the sources.`;
+}
+
 export const leftText = (left: number) =>
   `${plural(left, 'more episode')} ${left === 1 ? 'is' : 'are'} left after that. You can continue then.`;
 
@@ -49,13 +54,14 @@ export function runText(run: ResearchRun, title: SpaceTitle | undefined): string
     // Of a run that never got to a question there is nothing to count.
     tokens > 0 || !run.error ? `${plural(run.notes, 'note')} added, ${plural(tokens, 'token')} used.` : '',
     // An error about the texts says so itself.
-    run.withoutText.length > 0 && !(run.error && run.done === run.withoutText.length)
+    run.withoutText.length > 0 && !(run.error && run.done === run.withoutText.length + run.leftOut.length)
       ? away
         ? `${tags(run.withoutText)} could not be read, because ${away} did not answer.`
         : `No text was found for ${tags(run.withoutText)}.`
       : away && !run.error
         ? `${away} did not answer, so there was less to read.`
         : '',
+    title && run.leftOut.length > 0 ? leftOutText(title, run.leftOut) : '',
     left > 0 && !run.error ? `${plural(left, 'more episode')} to read.` : '',
   ]
     .filter(Boolean)

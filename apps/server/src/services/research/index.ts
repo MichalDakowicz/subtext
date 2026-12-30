@@ -174,12 +174,24 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
     const textsOf = ({ season, episode }: ResearchPoint) =>
       loaded.texts.filter((text) => text.season === season && text.episode === episode);
     const readable = run.episodes.filter((point) => textsOf(point).length > 0);
-    run.withoutText = run.episodes.filter((point) => !readable.includes(point));
-    if (run.withoutText.length > 0) {
-      // While a source is away nobody knows whether there is a text. The next run looks again.
-      await cover(run.unavailable.length > 0 ? [] : run.withoutText.map((point) => ({ ...point, noText: true })));
+    // While a source is away nobody knows whether there is a text, and "doubtful" is also what could only not be checked.
+    // The next run looks again.
+    const isFinal = run.unavailable.length === 0;
+    const isDoubtful = ({ season, episode }: ResearchPoint) =>
+      isFinal && loaded.doubtful.some((other) => other.season === season && other.episode === episode);
+    const others = run.episodes.filter((point) => !readable.includes(point));
+    run.leftOut = others.filter(isDoubtful);
+    run.withoutText = others.filter((point) => !isDoubtful(point));
+    if (others.length > 0) {
+      await cover([
+        ...run.leftOut.map((point) => ({ ...point, doubtful: true as const })),
+        ...(isFinal ? run.withoutText.map((point) => ({ ...point, noText: true as const })) : []),
+      ]);
     }
     if (readable.length === 0) {
+      if (run.withoutText.length === 0) {
+        return;
+      }
       if (run.unavailable.length > 0) {
         throw new RunEnd(`${run.unavailable.join(' and ')} ${run.unavailable.length > 1 ? 'do' : 'does'} not answer right now, so your AI was not asked. Try again in a few minutes.`);
       }

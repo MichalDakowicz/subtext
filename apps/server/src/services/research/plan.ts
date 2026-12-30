@@ -8,9 +8,11 @@ export const PORTION = 6;
 
 const keyOf = ({ season, episode }: ResearchPoint) => `${season} ${episode}`;
 
-/** Everything a title is looked up by. */
-export const lookupOf = ({ title, releaseYear, tvmazeId, wikipediaSlug }: SpaceTitle) =>
-  JSON.stringify([title, releaseYear, tvmazeId, wikipediaSlug]);
+/** Everything a title is looked up by, and its counts, which the sources are compared with. */
+export const lookupOf = ({ title, releaseYear, tvmazeId, wikipediaSlug, totalSeasons, episodeCounts }: SpaceTitle) =>
+  JSON.stringify([title, releaseYear, tvmazeId, wikipediaSlug, totalSeasons, episodeCounts]);
+
+const inOrder = (points: Iterable<ResearchPoint>) => [...points].sort((a, b) => a.season - b.season || a.episode - b.episode);
 
 interface Season {
   readonly season: number;
@@ -51,47 +53,50 @@ export function planEpisodes(
   space: SpaceDetail,
   title: SpaceTitle,
   runs: readonly StoredRun[],
-): Pick<ResearchPlan, 'episodes' | 'left' | 'read' | 'uncounted' | 'waitsFor'> {
+): Pick<ResearchPlan, 'episodes' | 'left' | 'read' | 'uncounted' | 'leftOut' | 'waitsFor'> {
   const marker = space.progress.find(({ titleId }) => titleId === title.id);
   const { seasons, uncounted } = seasonsUpTo(title, marker);
   // Before watching there is a premise to prepare with, and nothing to look back at.
   const isBefore = space.mode === 'prepare' && (!marker || marker.status === 'not_started');
   const waiting = isBefore ? waitsFor(space, title) : null;
   if (waiting) {
-    return { episodes: [], left: 0, read: 0, uncounted: [], waitsFor: waiting };
+    return { episodes: [], left: 0, read: 0, uncounted: [], leftOut: [], waitsFor: waiting };
   }
   const isInRange = ({ season, episode }: ResearchPoint) =>
     isBefore ? season === 0 && episode === 0 : seasons.some((other) => other.season === season && episode >= 1 && episode <= other.count);
 
   const done = new Set<string>();
   const withoutText = new Map<string, ResearchPoint>();
+  const doubted = new Map<string, ResearchPoint>();
   for (const { run, covered, lookup } of runs) {
     if (run.titleId !== title.id || run.mode !== space.mode) continue;
-    for (const { season, episode, noText } of covered) {
+    for (const { season, episode, noText, doubtful } of covered) {
       const point = { season, episode };
       if (!isInRange(point)) continue;
-      if (!noText) done.add(keyOf(point));
-      else if (lookup === lookupOf(title)) withoutText.set(keyOf(point), point);
+      if (!noText && !doubtful) done.add(keyOf(point));
+      else if (lookup === lookupOf(title)) (doubtful ? doubted : withoutText).set(keyOf(point), point);
     }
   }
-  done.forEach((key) => withoutText.delete(key));
+  done.forEach((key) => doubted.delete(key));
+  [...done, ...doubted.keys()].forEach((key) => withoutText.delete(key));
+  const others = { read: done.size, uncounted, leftOut: inOrder(doubted.values()), waitsFor: null };
 
   const total = isBefore ? 1 : seasons.reduce((sum, { count }) => sum + count, 0);
-  const open = total - done.size - withoutText.size;
+  const open = total - done.size - doubted.size - withoutText.size;
   if (open === 0) {
     // Nothing else is left, so those get another try. It costs nothing until there is a text.
-    const again = [...withoutText.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
-    return { episodes: again.slice(0, PORTION), left: Math.max(0, again.length - PORTION), read: done.size, uncounted, waitsFor: null };
+    const again = inOrder(withoutText.values());
+    return { episodes: again.slice(0, PORTION), left: Math.max(0, again.length - PORTION), ...others };
   }
   const episodes: ResearchPoint[] = [];
   const take = (point: ResearchPoint) => {
-    if (!done.has(keyOf(point)) && !withoutText.has(keyOf(point))) episodes.push(point);
+    if (![done, doubted, withoutText].some((some) => some.has(keyOf(point)))) episodes.push(point);
   };
   if (isBefore) take({ season: 0, episode: 0 });
   for (const { season, count } of seasons) {
     for (let episode = 1; episode <= count && episodes.length < PORTION; episode++) take({ season, episode });
   }
-  return { episodes, left: open - episodes.length, read: done.size, uncounted, waitsFor: null };
+  return { episodes, left: open - episodes.length, ...others };
 }
 
 export const isReached = (space: SpaceDetail, titleId: string, { season, episode }: ResearchPoint) =>
