@@ -8,7 +8,7 @@ All tokens live in `apps/web/src/styles/tokens.css` as CSS custom properties; da
 
 ### Colours
 - Chassis / sculpted perimeter frame (`--chassis`): `#1B1B1E`
-- Recessed dot-grid canvas (`--bg-canvas`): `#0B0B0C` with `1px` dot grid `#1E1E22` at `20px` spacing
+- Recessed dot-grid canvas (`--bg-canvas`): `#0B0B0C` with a dot grid that can be seen at a glance yet stays quiet (`#1E1E22` was too dark), part of the map on `S3`: it moves with it, spacing on screen about `16–32px` at every zoom
 - Elevated surfaces: `--surface-1: #141416` (cards, inspector, pills), `--surface-2: #19191D` (nested panels, active segments), `--surface-3: #27272C` (hover & active icon pills)
 - Borders: `--border-subtle: #242429`, `--border-default: #2D2D33`, `--border-strong: #4A4A52`, `--border-selected: #E5E5E7`
 - Text: `--text-primary: #F4F4F5`, `--text-secondary: #A1A1AA`, `--text-muted: #71717A`
