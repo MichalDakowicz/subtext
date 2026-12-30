@@ -12,6 +12,7 @@ import {
   LockIcon,
   PlusIcon,
   RefreshIcon,
+  SearchIcon,
   SettingsIcon,
   SpacesIcon,
   SubtextLayersIcon,
@@ -32,6 +33,7 @@ import './library/library.css';
 import { sortByWatchOrder } from './library/titles';
 import { isForward, markerLabel, toMarker } from './space/progress';
 import { ProgressPill } from './space/ProgressPill';
+import { ResearchDialog, ResearchStatus } from './space/Research';
 import { ScrollMemory } from './space/scroll-memory';
 import { SpaceSwitcher } from './space/SpaceSwitcher';
 import { SubtextView, type SubtextFilter } from './space/SubtextView';
@@ -41,6 +43,8 @@ import './space/space.css';
 import { useSpaceGraph } from './space/useSpaceGraph';
 
 const UNDO_MS = 8_000;
+/** The run whose result was closed, so that it does not come back with the next visit. */
+const CLOSED_RUN = 'subtext-closed-research';
 
 const VIEWS = [
   { id: 'graph', label: 'Graph', icon: <GraphIcon /> },
@@ -82,6 +86,8 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   /** As it was when the form opened: a refresh behind it changes nothing in it. */
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [linking, setLinking] = useState<SpaceTitle | null>(null);
+  const [researching, setResearching] = useState(false);
+  const [closedRun, setClosedRun] = useState(() => localStorage.getItem(CLOSED_RUN));
   const addNote = useRef<HTMLButtonElement>(null);
   const deleted = useRef<EditTarget['type']>(undefined);
   // What opened the dialog goes with a deleted record or a linked title: focus goes to what stays. After the dialog is gone.
@@ -147,6 +153,15 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const at = title ? markerLabel(title, markerOf(title.id)) : '';
 
   const newNote = () => setEditing({ type: 'note' });
+
+  const run = space.research?.id === closedRun ? null : space.research;
+  const openSettings = () => navigate('/settings');
+  const manageTitles = () => {
+    setResearching(false);
+    setManaging(true);
+  };
+  // What is planned hangs on the marker, so not while a new one is being saved.
+  const cannotResearch = !shown || !title || stale || run?.status === 'running';
 
   function syncCast() {
     setSynced(false);
@@ -251,6 +266,15 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               right={
                 isPhone ? (
                   <>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Research up to here"
+                      disabled={cannotResearch}
+                      onClick={() => setResearching(true)}
+                    >
+                      <SearchIcon />
+                    </button>
                     <button type="button" className="icon-btn" aria-label="Spaces" onClick={() => navigate('/')}>
                       <SpacesIcon />
                     </button>
@@ -266,6 +290,10 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                         Reset layout
                       </button>
                     ) : null}
+                    <button type="button" className="btn" disabled={cannotResearch} onClick={() => setResearching(true)}>
+                      <SearchIcon size={14} />
+                      Research up to here
+                    </button>
                     {hasCanvas && view === 'graph' ? <ZoomControls /> : null}
                   </>
                 )
@@ -309,6 +337,22 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                   Undo
                 </button>
               </p>
+            ) : run && shown ? (
+              <ResearchStatus
+                run={run}
+                title={titles.find(({ id }) => id === run.titleId)}
+                onStop={() => space.followResearch(() => space.api.stopResearch(spaceId))}
+                onContinue={() => {
+                  setTitleId(run.titleId);
+                  setResearching(true);
+                }}
+                onSettings={openSettings}
+                onManageTitles={manageTitles}
+                onDismiss={() => {
+                  localStorage.setItem(CLOSED_RUN, run.id);
+                  setClosedRun(run.id);
+                }}
+              />
             ) : hasCanvas && locked > 0 && !stale ? (
               <p>
                 <LockIcon size={14} />
@@ -408,7 +452,10 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
               <h1 className="workspace-title">No notes yet</h1>
               <p className="workspace-copy">This space has no notes yet at this point.</p>
               {locked > 0 ? <p className="workspace-copy">{lockedText}.</p> : null}
-              <button type="button" className="btn btn--primary" onClick={newNote}>
+              <button type="button" className="btn btn--primary" disabled={cannotResearch} onClick={() => setResearching(true)}>
+                Research up to here
+              </button>
+              <button type="button" className="btn" onClick={newNote}>
                 Add note
               </button>
             </section>
@@ -430,6 +477,18 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
             deleted.current = gone;
             setEditing(null);
           }}
+        />
+      ) : null}
+      {researching && data && title && !stale ? (
+        <ResearchDialog
+          api={space.api}
+          spaceId={spaceId}
+          title={title}
+          at={at}
+          onStarted={(started) => void space.followResearch(async () => ({ run: started }))}
+          onSettings={openSettings}
+          onManageTitles={manageTitles}
+          onClose={() => setResearching(false)}
         />
       ) : null}
       {linking && data ? (

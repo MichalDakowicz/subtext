@@ -1,12 +1,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GraphResponse, SetProgressRequest, SpaceTitle } from '@subtext/shared';
+import type { GraphResponse, ResearchPlan, ResearchRun, SetProgressRequest, SpaceTitle } from '@subtext/shared';
 import { createApi } from '../../api/client';
 import { RouterProvider } from '../../lib/router';
 import SpaceView from '../SpaceView';
 import { watchSpace } from './live';
 import { stepMarker } from './progress';
+import { readingRange, runText } from './research-text';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,6 +55,27 @@ describe('stepMarker', () => {
   });
 });
 
+const RUN: ResearchRun = {
+  id: 'r1', titleId: '33333333-3333-4333-8333-333333333333', mode: 'prepare', provider: 'anthropic', model: 'claude-sonnet-5-6',
+  status: 'running', stopping: false, episodes: [{ season: 1, episode: 1 }], done: 0, reading: [], left: 0, withoutText: [],
+  unavailable: [], notes: 0, inputTokens: 0, outputTokens: 0, error: null, fix: null,
+};
+
+describe('what the user is told about a research', () => {
+  it('names exactly the episodes that will be paid for, also with gaps and over a season end', () => {
+    const points = [[1, 1], [1, 2], [1, 4], [2, 1]].map(([season, episode]) => ({ season: season!, episode: episode! }));
+    expect(readingRange(title(), points)).toBe('season 1, episodes 1 to 2 and 4; season 2, episode 1');
+  });
+
+  it('says which episodes were not read, and whether another try can help', () => {
+    const run: ResearchRun = {
+      ...RUN, status: 'completed', done: 3, notes: 1, inputTokens: 1200, outputTokens: 300, withoutText: [{ season: 1, episode: 2 }],
+    };
+    expect(runText(run, title())).toBe('Show: done. 1 note added, 1,500 tokens used. No text was found for S01 E02.');
+    expect(runText({ ...run, unavailable: ['Wikipedia'] }, title())).toContain('S01 E02 could not be read, because Wikipedia did not answer.');
+  });
+});
+
 const encoder = new TextEncoder();
 const event = (updatedAt: string) => encoder.encode(`data: ${JSON.stringify({ type: 'space_updated', updatedAt })}\n\n`);
 
@@ -87,7 +109,7 @@ describe('watchSpace', () => {
     const open = vi.fn<() => Promise<Response>>().mockRejectedValue(new Error('offline'));
     const poll = vi.fn(async () => 'v2');
     const onVersion = vi.fn();
-    const stop = watchSpace({ open, poll, onVersion });
+    const stop = watchSpace({ open, poll, onVersion, onResearch: () => {} });
 
     await vi.advanceTimersByTimeAsync(7_000);
     // At 0, 1, 3 and 7 seconds.
@@ -109,7 +131,7 @@ describe('watchSpace', () => {
   it('does nothing in a hidden tab, and gives up a stream that went silent', async () => {
     const open = vi.fn(async () => openStream().response);
     const poll = vi.fn(async () => 'v');
-    const stop = watchSpace({ open, poll, onVersion: () => {} });
+    const stop = watchSpace({ open, poll, onVersion: () => {}, onResearch: () => {} });
     await vi.advanceTimersByTimeAsync(0);
 
     show(true);
@@ -142,6 +164,9 @@ describe('the space page', () => {
   /** The bodies of the manual edits, and what to answer each with. */
   let edits: unknown[] = [];
   let answers: (() => Response)[] = [];
+  /** The research on the server, and what was sent to start or stop it. */
+  let research: ResearchRun | null = null;
+  let sent: unknown[] = [];
 
   const progress = () => [{ titleId: SHOW, status: 'in_progress', season: 1, episode: marker }];
   const graph = (): GraphResponse =>
@@ -174,6 +199,20 @@ describe('the space page', () => {
     const path = String(input);
     if (path.endsWith('/events')) return (stream = openStream()).response;
     if (path.endsWith('/version')) return Response.json({ updatedAt: `v${version}` });
+    if (path.includes('/research/plan')) {
+      const plan: ResearchPlan = {
+        titleId: SHOW, mode: 'prepare', episodes: [{ season: 1, episode: 1 }], left: 0, read: 0, uncounted: [], waitsFor: null,
+        ai: { provider: 'anthropic', model: 'claude-sonnet-5-6' }, aiProblem: null,
+      };
+      return Response.json({ plan });
+    }
+    if (path.includes('/research')) {
+      if (init.method === 'POST') {
+        sent.push(path.endsWith('/stop') ? 'stop' : JSON.parse(String(init.body)));
+        research = path.endsWith('/stop') ? { ...research!, stopping: true } : RUN;
+      }
+      return Response.json({ run: research });
+    }
     if (path.includes('/entities')) {
       edits.push(JSON.parse(String(init.body)));
       return answers.shift()!();
@@ -211,6 +250,8 @@ describe('the space page', () => {
     [version, marker, names, hold] = [1, 1, ['Ines', 'Sable'], null];
     puts.length = 0;
     [graphLoads, edits, answers] = [0, [], []];
+    [research, sent] = [null, []];
+    localStorage.clear();
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     fake.api = createApi({ getToken: () => 't', onUnauthorized: () => {}, fetchImpl });
     container = document.body.appendChild(document.createElement('div'));
@@ -269,6 +310,42 @@ describe('the space page', () => {
     await escape();
     expect(container.textContent).toContain('Discard what you wrote?');
     expect(field('Name').value).toBe('Mrs. Selvig');
+  });
+
+  it('starts what was shown, follows it live, and keeps a closed result closed', async () => {
+    // The phone's top bar has the sign only.
+    const open = () => container.querySelector<HTMLButtonElement>('[aria-label="Research up to here"]')!;
+    await click(open());
+    await settle();
+    expect(container.querySelector('dialog')!.textContent).toContain('Claude Sonnet 5.6, with your Anthropic key');
+    await click(button('Start'));
+    await settle();
+    expect(sent).toEqual([
+      { titleId: SHOW, mode: 'prepare', episodes: [{ season: 1, episode: 1 }], provider: 'anthropic', model: 'claude-sonnet-5-6' },
+    ]);
+    expect(container.querySelector('dialog')).toBeNull();
+    expect(open().disabled).toBe(true);
+
+    const hear = async (run: ResearchRun) => {
+      research = run;
+      stream.send.enqueue(encoder.encode('data: {"type":"research_progress"}\n\n'));
+      await settle();
+    };
+    await hear({ ...RUN, reading: RUN.episodes });
+    expect(container.textContent).toContain('reading S01 E01');
+    await click(button('Stop'));
+    await settle();
+    expect([sent.at(-1), button('Stop').disabled]).toEqual(['stop', true]);
+
+    await hear({ ...RUN, status: 'failed', error: 'Anthropic does not accept this key.', fix: 'settings' });
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe('Anthropic does not accept this key.');
+    expect(button('Open Settings')).toBeDefined();
+    await click(container.querySelector('.space-status [aria-label="Close"]')!);
+    await hear(research!);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    // The next one shows again.
+    await hear({ ...RUN, id: 'r2', status: 'stopped' });
+    expect(container.textContent).toContain('Show: stopped.');
   });
 
   it('takes a hidden save as saved, not as a failure', async () => {

@@ -38,6 +38,27 @@
   margin: 0;
 }
 
+.space-status .btn,
+.space-status .icon-btn {
+  flex-shrink: 0;
+}
+
+.research-plan {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.research-plan dt {
+  color: var(--text-secondary);
+}
+
+.research-plan dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .progress-bar {
   display: flex;
   flex-wrap: wrap;

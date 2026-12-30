@@ -16,6 +16,8 @@ import {
   ListMcpTokensResponseSchema,
   ListSpacesResponseSchema,
   ProgressResponseSchema,
+  ResearchPlanResponseSchema,
+  ResearchResponseSchema,
   SavedResponseSchema,
   SpaceResponseSchema,
   SpaceVersionResponseSchema,
@@ -37,6 +39,7 @@ import {
   type SaveKeyRequest,
   type SetPositionsRequest,
   type SetProgressRequest,
+  type StartResearchRequest,
   type UpdateAiKeyRequest,
   type UpdateBeatRequest,
   type UpdateEdgeRequest,
@@ -153,6 +156,12 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
     syncCast: (spaceId: string) =>
       call(CastSyncResponseSchema, 'POST', `${space(spaceId)}/cast/sync`, undefined, SYNC_TIMEOUT_MS),
     getVersion: (spaceId: string) => call(SpaceVersionResponseSchema, 'GET', `${space(spaceId)}/version`),
+    getResearch: (spaceId: string) => call(ResearchResponseSchema, 'GET', `${space(spaceId)}/research`),
+    planResearch: (spaceId: string, titleId: string) =>
+      call(ResearchPlanResponseSchema, 'GET', `${space(spaceId)}/research/plan?titleId=${encodeURIComponent(titleId)}`),
+    startResearch: (spaceId: string, body: StartResearchRequest) =>
+      call(ResearchResponseSchema, 'POST', `${space(spaceId)}/research`, body),
+    stopResearch: (spaceId: string) => call(ResearchResponseSchema, 'POST', `${space(spaceId)}/research/stop`),
     setProgress: (spaceId: string, titleId: string, body: SetProgressRequest) =>
       call(ProgressResponseSchema, 'PUT', `${title(spaceId, titleId)}/progress`, body),
     savePositions: (spaceId: string, body: SetPositionsRequest) =>

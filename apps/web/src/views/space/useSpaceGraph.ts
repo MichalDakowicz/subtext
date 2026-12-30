@@ -3,6 +3,8 @@ import type {
   BriefingResponse,
   CastResponse,
   GraphResponse,
+  ResearchResponse,
+  ResearchRun,
   SetProgressRequest,
   SpaceDetail,
   SpaceMode,
@@ -57,6 +59,10 @@ export function useSpaceGraph(spaceId: string) {
   /** The graph on hand may show what the next one must not: it is not to be seen. */
   const [stale, setStale] = useState(false);
 
+  /** The last research of this space. */
+  const [research, setResearch] = useState<ResearchRun | null>(null);
+
+  const researchRequest = useRef(0);
   /** Only the answer to the newest request counts. */
   const request = useRef(0);
   const writes = useRef(0);
@@ -121,6 +127,13 @@ export function useSpaceGraph(spaceId: string) {
     void load();
   }, [load]);
 
+  /** From a look at it, or from starting or stopping it. */
+  const followResearch = useCallback(async (send: () => Promise<ResearchResponse>) => {
+    const mine = ++researchRequest.current;
+    const { run } = await send();
+    if (mine === researchRequest.current) setResearch(run);
+  }, []);
+
   const ready = data !== null;
   useEffect(() => {
     if (!ready) return;
@@ -140,8 +153,10 @@ export function useSpaceGraph(spaceId: string) {
         if (loading.current === request.current) heard.current = updatedAt;
         else if (updatedAt !== version.current) void load();
       },
+      // Not worth a message: it is asked again soon.
+      onResearch: () => void followResearch(() => api.getResearch(spaceId)).catch(() => {}),
     });
-  }, [api, spaceId, load, ready]);
+  }, [api, spaceId, load, ready, followResearch]);
 
   const savePositions = useCallback(() => {
     clearTimeout(timer.current);
@@ -273,5 +288,5 @@ export function useSpaceGraph(spaceId: string) {
     void load();
   }
 
-  return { api, data, error, saveError, choices, stale, need, retry, move, resetLayout, setProgress, setMode, titlesChanged, edit };
+  return { api, data, error, saveError, choices, stale, need, retry, move, resetLayout, setProgress, setMode, titlesChanged, edit, research, followResearch };
 }
