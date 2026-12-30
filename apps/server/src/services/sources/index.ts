@@ -446,7 +446,7 @@ function episodePlot(page: Page, episode: Episode, row: Row): string {
 
 interface FromWikipedia {
   readonly texts: SourceText[];
-  /** "season number" of the episodes that Wikipedia calls otherwise: the two count differently there. */
+  /** "season number" of the episodes whose number is not to be trusted: Wikipedia calls them otherwise, or could not be asked. */
   readonly conflicts: ReadonlySet<string>;
 }
 
@@ -456,8 +456,10 @@ async function wikipediaEpisodes(load: Load, title: SourceTitle, episodes: Episo
     return none;
   }
   const show = await findPage(load, title);
+  /** A call failed, so a season without rows may have a table that did not come. */
+  const failed = () => load.unavailable.has('Wikipedia');
   if (!show) {
-    return none;
+    return failed() ? { texts: [], conflicts: new Set(episodes.map((episode) => key(episode.season, episode.number))) } : none;
   }
   const name = show.title.replace(/ \([^)]*\)$/, '');
   // Only the pages of seasons that have an episode up to the marker are asked for.
@@ -483,9 +485,14 @@ async function wikipediaEpisodes(load: Load, title: SourceTitle, episodes: Episo
     });
 
   const released = new Set(episodes.map((episode) => key(episode.season, episode.number)));
+  // Asked before the episode pages: when only those fail, the names were already checked.
+  const unchecked = new Set(failed() ? seasons.filter((season) => !rows.some((row) => row.season === season)) : []);
   const conflicts = new Set(
     episodes
       .filter((episode) => {
+        if (unchecked.has(episode.season)) {
+          return true;
+        }
         const named = rows.filter(
           (row) => row.season === episode.season && row.numbers.includes(episode.number) && row.titles.length > 0,
         );

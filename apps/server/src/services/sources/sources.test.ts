@@ -286,15 +286,18 @@ describe('outside services', () => {
     throw new DOMException('timed out', 'TimeoutError');
   };
 
+  // Bug: the season table did not come, and TVmaze numbers that nobody checked go on (Firefly).
   it.each([
     ['is slow', slow],
     ['answers with an error', () => new Response('no', { status: 500 })],
     ['sends too much', () => new Response('x'.repeat(4_000_001))],
-  ])('keeps what TVmaze gave when Wikipedia %s', async (_case, answer) => {
+  ])('gives no episode that could not be checked when Wikipedia %s', async (_case, answer) => {
     failing('en.wikipedia.org', answer);
-    const { texts, unavailable } = await load(CHERNOBYL, 'watched', 9999, 9999);
-    expect(unavailable).toEqual(['Wikipedia']);
-    expect(at(texts, 'TVmaze')).toHaveLength(5);
+    expect(await load(CHERNOBYL, 'watched', 9999, 9999)).toEqual({ texts: [], unavailable: ['Wikipedia'] });
+    // Answered, and there is no page: TVmaze counts alone.
+    answers.wikipedia = {};
+    vi.stubGlobal('fetch', vi.fn(async (url: URL) => serve(url)));
+    expect(at((await load(CHERNOBYL, 'watched', 9999, 9999)).texts)).toHaveLength(5);
   });
 
   // Bug: without the episode list, rows are matched by number alone.
