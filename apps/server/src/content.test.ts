@@ -10,6 +10,7 @@ import {
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
+import { AI_ANSWERS, serveAi } from './testing/fake-ai.js';
 import { OTHER_USER_ID, testConfig, USER_ID } from './testing/fake-supabase.js';
 import { insertRows, send, serveSupabase, signIn, spaceRoutes } from './testing/live-supabase.js';
 import { createTestDb } from './testing/test-db.js';
@@ -108,6 +109,8 @@ const REQUESTS: Record<string, (story: Story) => [path: string, body?: unknown]>
     { titleId: s.series, mode: 'prepare', episodes: [{ season: 1, episode: 1 }, { season: 1, episode: 2 }], provider: 'anthropic', model: 'claude-sonnet-5-6' },
   ],
   'POST /api/spaces/:id/research/stop': () => ['/research/stop'],
+  'POST /api/spaces/:id/ask': (s) => ['/ask', { question: 'Who works late?', entityId: s.hero.id }],
+  'POST /api/spaces/:id/ask/stop': () => ['/ask/stop'],
   'GET /api/spaces/:id/version': () => ['/version'],
   'GET /api/spaces/:id/events': () => ['/events'],
   'PUT /api/spaces/:id/titles/:titleId/progress': (s) => [`/titles/${s.film}/progress`, { status: 'watched' }],
@@ -143,6 +146,8 @@ const everythingIn = (spaceId: string) =>
 describe('who can reach what', () => {
   it("answers 404 on every route for somebody else's space, and changes nothing in it", async () => {
     expect(Object.keys(REQUESTS).sort()).toEqual(spaceRoutes());
+    // One answer: for the owner. Nobody else's question gets that far.
+    const questions = serveAi([AI_ANSWERS.anthropic.says([{ text: '{"statements":[],"complete":false}' }])]);
 
     const story = await createStory();
     const before = await everythingIn(story.spaceId);
@@ -152,6 +157,7 @@ describe('who can reach what', () => {
       expect(answer.status, `${route}: ${answer.text}`).toBe(404);
     }
     expect(await everythingIn(story.spaceId)).toEqual(before);
+    expect(questions).toEqual([]);
 
     // The same requests work for the owner, so the 404 above were about the owner and nothing else.
     for (const [route, request] of Object.entries(REQUESTS)) {

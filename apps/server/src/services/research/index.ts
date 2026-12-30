@@ -9,7 +9,7 @@ import { PROVIDER_NAMES, readAiAccess } from '../../db/secrets.js';
 import { fail } from '../../http.js';
 import { errorFacts } from '../../log.js';
 import { fromPlace } from '../../mcp/places.js';
-import { AiError, askAi, type AiProblem } from '../ai/index.js';
+import { AiError, askAi, IN_SETTINGS, type AiProblem } from '../ai/index.js';
 import { findTitle } from '../episodes.js';
 import { announceChange, announceResearch } from '../events.js';
 import type { createSources, SourceText } from '../sources/index.js';
@@ -48,8 +48,6 @@ class RunEnd extends Error {
     super(message);
   }
 }
-
-const IN_SETTINGS: readonly AiProblem[] = ['key_refused', 'not_allowed', 'model_unknown', 'no_credit', 'rejected', 'cut_off'];
 
 /** What the user reads. The sentences of the adapter are for one question, these say what it means for a run. */
 function explain(error: unknown, provider: AiProviderId): Pick<ResearchRun, 'error' | 'fix'> {

@@ -16,7 +16,7 @@ import {
 } from './provider.js';
 import { compileSchema } from './schema.js';
 
-export { AiError, type AiAccess, type AiProblem, type AiUsage } from './provider.js';
+export { AiError, IN_SETTINGS, type AiAccess, type AiProblem, type AiUsage } from './provider.js';
 export { SourceNumbersSchema } from './schema.js';
 
 const PROVIDERS: Record<AiProviderId, AiProvider> = { anthropic, openai, google };
@@ -45,6 +45,8 @@ export interface AiRequest<T extends z.ZodType> {
    * With web search the first step gets half, and the second what is left.
    */
   maxOutputTokens: number;
+  /** For the whole question, when somebody waits for the answer. */
+  limitMs?: number;
   signal: AbortSignal;
 }
 
@@ -119,14 +121,14 @@ function markSources(passages: readonly Passage[]): { text: string; sources: AiS
  * It never returns part of an answer.
  */
 export async function askAi<T extends z.ZodType>(access: AiAccess, request: AiRequest<T>): Promise<AiAnswer<T>> {
-  const { instructions, prompt, material = [], webSearch, maxOutputTokens, signal } = request;
+  const { instructions, prompt, material = [], webSearch, maxOutputTokens, limitMs = QUESTION_LIMIT_MS, signal } = request;
   const schema = compileSchema(request.schema);
   const provider = PROVIDERS[access.provider];
   const maxUnions = provider.maxUnions?.(access.model) ?? Infinity;
   if (schema.unions > maxUnions) {
     throw new AiError(access.provider, 'rejected', `not sent, ${schema.unions} union fields and the model takes ${maxUnions}`);
   }
-  const call = createCall(access.provider, signal, QUESTION_LIMIT_MS, true);
+  const call = createCall(access.provider, signal, limitMs, true);
   let tokensLeft = maxOutputTokens;
 
   async function send(question: Omit<Question, 'maxOutputTokens'>, limit = tokensLeft) {

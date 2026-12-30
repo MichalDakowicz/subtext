@@ -8,6 +8,8 @@ export interface AiHttpCall {
   readonly url: URL;
   readonly headers: Headers;
   readonly redirect: Request['redirect'];
+  /** Aborted when our side hung up. */
+  readonly signal: AbortSignal;
   readonly text: string;
   // Each provider has its own form, the tests look at single fields.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,14 +30,18 @@ export function serveAi(answers: readonly AiHttpAnswer[]): AiHttpCall[] {
     }
     const request = new Request(input, init);
     request.signal.throwIfAborted();
-    const { method, headers, redirect } = request;
+    const { method, headers, redirect, signal } = request;
     const text = await request.text();
-    calls.push({ method, url: new URL(request.url), headers, redirect, text, body: text ? JSON.parse(text) : undefined });
+    calls.push({ method, url: new URL(request.url), headers, redirect, signal, text, body: text ? JSON.parse(text) : undefined });
     const answer = answers[calls.length - 1] ?? new Error(`no answer prepared for ${method} ${request.url}`);
     if (answer instanceof Error) {
       throw answer;
     }
-    return typeof answer === 'function' ? answer() : answer;
+    if (typeof answer !== 'function') {
+      return answer;
+    }
+    const hungUp = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    return Promise.race([answer(), hungUp]);
   });
   return calls;
 }

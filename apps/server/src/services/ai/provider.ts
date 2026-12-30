@@ -77,6 +77,9 @@ const PROBLEMS = {
 
 export type AiProblem = keyof typeof PROBLEMS;
 
+/** Another key or another model can help. */
+export const IN_SETTINGS: readonly AiProblem[] = ['key_refused', 'not_allowed', 'model_unknown', 'no_credit', 'rejected', 'cut_off'];
+
 /**
  * Everything that fails here, except a stop by the caller. `message` is for the user, and a route can let it through.
  * `cause` is for the log: status and code of the provider, never its own text, which can quote the key or the question.

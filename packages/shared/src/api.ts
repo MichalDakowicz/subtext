@@ -25,8 +25,13 @@ const EpisodeCountsSchema = z.record(z.string().regex(/^\d{1,4}$/), SeasonOrEpis
 /**
  * Body of every response with a 4xx or 5xx status.
  * `confirmHidden`: the change would also take something past the progress marker. Send it again with `confirmHidden: true`.
+ * `fix`: where the user can put it right.
  */
-export const ApiErrorSchema = z.object({ error: z.string(), confirmHidden: z.literal(true).optional() });
+export const ApiErrorSchema = z.object({
+  error: z.string(),
+  confirmHidden: z.literal(true).optional(),
+  fix: z.literal('settings').optional(),
+});
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
 export const DeletedResponseSchema = z.object({ deleted: z.literal(true) });

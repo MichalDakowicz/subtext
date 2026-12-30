@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import {
   AddTitleResponseSchema,
   ApiErrorSchema,
+  AskResponseSchema,
+  AskStoppedResponseSchema,
   BeatResponseSchema,
   BriefingResponseSchema,
   CastResponseSchema,
@@ -25,6 +27,7 @@ import {
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
+import { AI_ANSWERS, serveAi } from '../testing/fake-ai.js';
 import { callTool, insertRows, send, serveSupabase, spaceRoutes } from '../testing/live-supabase.js';
 import { createTestDb } from '../testing/test-db.js';
 
@@ -53,6 +56,8 @@ const ANSWERS: Record<string, z.ZodType> = {
   [`GET ${SPACE}/research/plan`]: ResearchPlanResponseSchema,
   [`POST ${SPACE}/research`]: ResearchResponseSchema,
   [`POST ${SPACE}/research/stop`]: ResearchResponseSchema,
+  [`POST ${SPACE}/ask`]: AskResponseSchema,
+  [`POST ${SPACE}/ask/stop`]: AskStoppedResponseSchema,
   [`GET ${SPACE}/version`]: SpaceVersionResponseSchema,
   [`GET ${SPACE}/events`]: SpaceEventSchema,
   [`PUT ${SPACE}/positions`]: SavedResponseSchema,
@@ -157,7 +162,7 @@ function randomRows(random: Random, titles: readonly { id: string; media_type: s
       label: word('edge'), explanation: word('explanation'), confidence: confidence(),
     };
   });
-  const beats: { id: string; title_id: string; season: number; episode: number; cause_beat_id: string | null }[] = [];
+  const beats: { id: string; dedup_key: string; title_id: string; season: number; episode: number; cause_beat_id: string | null }[] = [];
   for (let left = random.int(10); left > 0; left--) {
     const [title_id, season, episode] = tag();
     beats.push({
@@ -237,11 +242,26 @@ function secretsOf(rows: Rows, visible: ReturnType<typeof whatIsVisible>): strin
   ];
 }
 
+/** What an AI must not get to read: the same, but it knows the notes by their keys. Nor what TMDB said, nor where a note is from. */
+function secretsOfPrompt(rows: Rows, visible: ReturnType<typeof whatIsVisible>): string[] {
+  const readable = new Set([...visible.entities, ...visible.facts, ...visible.edges, ...visible.beats].map((row) => row.dedup_key));
+  return [
+    ...secretsOf(rows, visible).filter((secret) => !readable.has(secret)),
+    ...rows.entities.flatMap((e) => (e.tmdb_person_id === null ? [] : [e.actor_name, e.actor_profile_path!])),
+    ...[...rows.facts, ...rows.edges].map((row) => row.source_url),
+    ...['locked', 'hidden_notes', 'story_position'],
+  ];
+}
+
 it('lets nothing hidden out of any answer, shows all the rest, and is the same again after moving on and back', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const seen = { hidden: 0, visible: 0, borrowedDebut: 0, cutCause: 0, history: 0, special: 0, waitingEdge: 0, refused: 0 };
   const worked = new Set<string>();
   expect(Object.keys(ANSWERS).sort()).toEqual(spaceRoutes());
+  /** Every key there is, hidden or not: an AI that knows more than it was told. */
+  let everyKey: string[] = [];
+  const statement = () => JSON.stringify({ statements: [{ text: 'All of it.', notes: everyKey }], complete: true });
+  const questions = serveAi(Array(SPACES * MARKERS).fill(async () => AI_ANSWERS.anthropic.says([{ text: statement() }])));
 
   for (let seed = 1; seed <= SPACES; seed++) {
     const random = randomFrom(seed);
@@ -258,6 +278,7 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
       id: t.id, media_type: t.mediaType,
     }));
     const rows = randomRows(random, titles);
+    everyKey = [...rows.entities, ...rows.facts, ...rows.edges, ...rows.beats].map((row) => row.dedup_key);
     const owned = <T extends object>(list: readonly T[]) => list.map((row) => ({ ...row, space_id: space.id, user_id: userId }));
     await insertRows(db, 'entities', owned(rows.entities));
     await insertRows(db, 'entity_facts', owned(rows.facts));
@@ -325,6 +346,12 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
       const answers = await read();
       const list = await send(userId, 'GET', '/api/spaces');
       said.push({ route: 'GET /api/spaces', text: list.text });
+
+      const answered = AskResponseSchema.parse((await ask('POST', '/ask', '', { question: 'Who is it?' })).json()).answer;
+      const readable = [...visible.entities, ...visible.facts, ...visible.edges, ...visible.beats];
+      expect(ids(answered.statements.flatMap(({ sources }) => sources)), where).toEqual(ids(readable));
+      const prompts = questions.splice(0).map(({ text }) => text).join();
+      expect(secretsOfPrompt(rows, visible).filter((secret) => prompts.includes(secret)), where).toEqual([]);
 
       expectNoSecrets([...secretsOf(rows, visible), ...hiddenIds], where);
       seen.hidden += hiddenIds.length;
@@ -522,6 +549,7 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
       await ask('POST', '/research/stop');
     }
     await ask('GET', '/research');
+    await ask('POST', '/ask/stop');
 
     await ask('POST', '/titles', '', { title: 'Another', mediaType: 'movie', tmdbId: 7 });
     await ask('POST', '/cast/sync');

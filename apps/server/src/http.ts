@@ -25,6 +25,9 @@ export class ConfirmHiddenError extends HTTPException {
   }
 }
 
+/** What only the user can put right, in Settings: the page shows the way there. */
+export class SettingsError extends HTTPException {}
+
 /** Something that is no UUID cannot exist, and Postgres would answer it with an error. */
 export function idParam(c: Context, name: string): string {
   const id = c.req.param(name);
@@ -59,6 +62,9 @@ export const handleError: ErrorHandler = (error, c) => {
     const body: ApiError = { error: error.status >= 500 ? named(c, message) : message };
     if (error instanceof ConfirmHiddenError) {
       body.confirmHidden = true;
+    }
+    if (error instanceof SettingsError) {
+      body.fix = 'settings';
     }
     return c.json(body, error.status);
   }
