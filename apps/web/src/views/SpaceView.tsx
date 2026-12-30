@@ -163,7 +163,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   // What is planned hangs on the marker, so not while a new one is being saved.
   const cannotResearch = !shown || !title || stale || run?.status === 'running';
 
-  const status =
+  const notice =
     saveError || (error && shown) ? (
       <>
         <Banner message={saveError ?? error!.message} />
@@ -188,7 +188,10 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
           Undo
         </button>
       </p>
-    ) : run && shown ? (
+    ) : null;
+  // Next to the notice, not instead of it: its Stop is the only way to end what costs money.
+  const research =
+    run && shown ? (
       <ResearchStatus
         run={run}
         title={titles.find(({ id }) => id === run.titleId)}
@@ -204,6 +207,13 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
           setClosedRun(run.id);
         }}
       />
+    ) : null;
+  const status =
+    notice || research ? (
+      <>
+        {notice}
+        {research}
+      </>
     ) : hasCanvas && locked > 0 && !stale ? (
       <p>
         <LockIcon size={14} />

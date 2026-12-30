@@ -127,9 +127,9 @@ export async function askAi<T extends z.ZodType>(access: AiAccess, request: AiRe
     throw new AiError(access.provider, 'rejected', `not sent, ${schema.unions} union fields and the model takes ${maxUnions}`);
   }
   const call = createCall(access.provider, signal, QUESTION_LIMIT_MS, true);
-  let tokensLeft = maxOutputTokens;
+  const usage = { inputTokens: 0, outputTokens: 0 };
 
-  async function send(question: Omit<Question, 'maxOutputTokens'>, limit = tokensLeft) {
+  async function send(question: Omit<Question, 'maxOutputTokens'>, limit = maxOutputTokens - usage.outputTokens) {
     if (limit < 1) {
       throw new AiError(access.provider, 'cut_off', 'no tokens left');
     }
@@ -137,7 +137,8 @@ export async function askAi<T extends z.ZodType>(access: AiAccess, request: AiRe
     if (!written.success) {
       throw new AiError(access.provider, 'unfitting', 'not the form of an answer');
     }
-    tokensLeft -= written.data.outputTokens;
+    usage.inputTokens += written.data.inputTokens;
+    usage.outputTokens += written.data.outputTokens;
     return written.data;
   }
 
@@ -149,32 +150,31 @@ export async function askAi<T extends z.ZodType>(access: AiAccess, request: AiRe
     return result.data;
   }
 
-  // Citations and strict JSON do not go together: Claude drops them, OpenAI and Google count places in a text.
-  if (!webSearch) {
-    const { passages, inputTokens, outputTokens } = await send({
-      ...toQuestion([instructions], prompt, material),
-      schema: schema.json,
-    });
-    return { data: read(passages, []), sources: [], usage: { inputTokens, outputTokens } };
+  async function ask(): Promise<Omit<AiAnswer<T>, 'usage'>> {
+    // Citations and strict JSON do not go together: Claude drops them, OpenAI and Google count places in a text.
+    if (!webSearch) {
+      const { passages } = await send({ ...toQuestion([instructions], prompt, material), schema: schema.json });
+      return { data: read(passages, []), sources: [] };
+    }
+
+    const found = await send(
+      { ...toQuestion([instructions, SEARCH_RULE(schema.json)], prompt, material), search: true },
+      Math.floor(maxOutputTokens / 2),
+    );
+    const { text, sources, codes } = markSources(found.passages);
+    if (!text.trim()) {
+      throw new AiError(access.provider, 'unfitting', 'no text');
+    }
+    const turned = await send({ ...toQuestion([EXTRACT_RULE], 'Here is the material.', [text]), schema: schema.json });
+    return { data: read(turned.passages, codes), sources };
   }
 
-  const found = await send(
-    { ...toQuestion([instructions, SEARCH_RULE(schema.json)], prompt, material), search: true },
-    Math.floor(maxOutputTokens / 2),
-  );
-  const { text, sources, codes } = markSources(found.passages);
-  if (!text.trim()) {
-    throw new AiError(access.provider, 'unfitting', 'no text');
+  try {
+    return { ...(await ask()), usage };
+  } catch (error) {
+    if (error instanceof AiError) error.usage = usage;
+    throw error;
   }
-  const turned = await send({ ...toQuestion([EXTRACT_RULE], 'Here is the material.', [text]), schema: schema.json });
-  return {
-    data: read(turned.passages, codes),
-    sources,
-    usage: {
-      inputTokens: found.inputTokens + turned.inputTokens,
-      outputTokens: found.outputTokens + turned.outputTokens,
-    },
-  };
 }
 
 /** Fails with the reason when the provider does not take the key or does not have the model. It says nothing about credit. */

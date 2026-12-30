@@ -316,6 +316,20 @@ export function planAdd(before: Before, notes: AddNotes): Added {
       });
       continue;
     }
+    // Its texts show from its start on. When all that was sent about it is later, they are most likely from there too.
+    const own = sent.facts.filter((fact) => fact.about === key && fact.place.titleId === place.titleId);
+    const isNamedAtStart = [
+      ...sent.edges.filter(({ from, to }) => from === key || to === key),
+      ...sent.beats.filter(({ involves }) => involves?.includes(key)),
+    ].some((note) => note.place.titleId === place.titleId && compare(tagOf(note.place), tagOf(place)) <= 0);
+    if (!isShown && (subtitle || department) && own.length > 0 && !isNamedAtStart && own.every((fact) => compare(tagOf(fact.place), tagOf(place)) > 0)) {
+      problems.attempt(`entities "${key}"`, () => {
+        throw new ItemProblem(
+          'its subtitle and department would show before anything you sent about it is known. Give the card the known_from of its first fact, or add a fact about what is known of it at its start',
+        );
+      });
+      continue;
+    }
     const surfaces = sent.facts.some((fact) => fact.about === key && reached(fact.place));
     // Its texts have no episode, so they would show at once. The same without them: a silent "saved" would hide that it did not move.
     if (isShown && !row.isManual && !reached(place)) {

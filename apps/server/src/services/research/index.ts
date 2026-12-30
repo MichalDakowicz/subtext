@@ -9,7 +9,7 @@ import { PROVIDER_NAMES, readAiAccess } from '../../db/secrets.js';
 import { fail } from '../../http.js';
 import { errorFacts } from '../../log.js';
 import { fromPlace } from '../../mcp/places.js';
-import { AiError, askAi, type AiProblem } from '../ai/index.js';
+import { AiError, askAi, type AiProblem, type AiUsage } from '../ai/index.js';
 import { findTitle } from '../episodes.js';
 import { announceChange, announceResearch } from '../events.js';
 import type { createSources, SourceText } from '../sources/index.js';
@@ -76,7 +76,7 @@ async function insist<T>(work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (error) {
-      if (isGone(error)) throw error;
+      if (isGone(error) || error instanceof RunEnd) throw error;
       await sleep(wait);
     }
   }
@@ -117,6 +117,7 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
     const { titleId, mode, episodes } = now;
     const stored = await insertRun(db, space.id, { titleId, mode, ...ai, episodes, left }, lookupOf(findTitle(space, titleId)));
     const running: Running = { ...stored, covered: [], stop: new AbortController() };
+    announceResearch(space.id);
     void work(db, space, running).finally(() => {
       active.delete(keyOf(userId, space.id));
       announceResearch(space.id);
@@ -161,7 +162,11 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
     };
 
     // Up to the last episode of this run, also when the user is further: nothing later is even fetched.
-    const load = () => Promise.race([sources.loadSources(title, markerAt(title, last)), isStopped]);
+    const load = () =>
+      Promise.race([sources.loadSources(title, markerAt(title, last)), isStopped]).catch((error: unknown) => {
+        console.error(JSON.stringify({ level: 'error', message: 'research sources', ...errorFacts(error) }));
+        throw new RunEnd('The sources of the texts do not answer right now, so your AI was not asked. Try again in a few minutes.');
+      });
     let loaded = await load();
     if (loaded && loaded.unavailable.length > 0) {
       await Promise.race([sleep(LOAD_AGAIN_MS), isStopped]);
@@ -227,6 +232,10 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
     const access = await readAiAccess(config, db.userId, run.provider).catch((error: unknown) => {
       throw error instanceof HTTPException && error.status === 409 ? new RunEnd(error.message, 'settings') : error;
     });
+    const count = ({ inputTokens, outputTokens }: AiUsage) => {
+      run.inputTokens += inputTokens;
+      run.outputTokens += outputTokens;
+    };
     const wordOf = (point: ResearchPoint) => fromPlace(space, { titleId: title.id, ...point }).known_from;
 
     const { data, sources: pages, usage } = await askAi(
@@ -240,14 +249,17 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
         // Not the one of "Stop": an answer that is on its way is paid for.
         signal: new AbortController().signal,
       },
-    );
-    run.inputTokens += usage.inputTokens;
-    run.outputTokens += usage.outputTokens;
+    ).catch((error: unknown) => {
+      if (error instanceof AiError && error.usage) count(error.usage);
+      throw error;
+    });
+    count(usage);
 
     let planned: Planned | undefined;
     try {
       await insist(async () => {
         await changeSpace(db, ref, (before) => {
+          titleIn(before.content.space);
           const next = planNotes(before, toAnswer(data), pages, { title, mode: run.mode, points, texts });
           // On a second try after a lost answer of the database they are there already.
           planned = planned && planned.added > next.added ? planned : next;

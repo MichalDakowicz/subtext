@@ -338,6 +338,10 @@ describe('the space page', () => {
     };
     await hear({ ...RUN, reading: RUN.episodes });
     expect(container.textContent).toContain('reading S01 E01');
+    // Moving the marker meanwhile offers Undo. That must not take away the way to stop what costs money.
+    await click(forward());
+    await settle();
+    expect(button('Undo')).toBeDefined();
     await click(button('Stop'));
     await settle();
     expect([sent.at(-1), button('Stop').disabled]).toEqual(['stop', true]);
