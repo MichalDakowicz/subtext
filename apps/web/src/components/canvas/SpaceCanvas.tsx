@@ -88,9 +88,11 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     if (id) requestAnimationFrame(() => cardOf(id)?.focus({ preventScroll: true }));
   }
 
-  // Phone: the list scrolls to it. The desktop canvas centres it itself.
+  // Focus goes to the card that was asked for. Phone: the list scrolls to it, the desktop canvas centres it itself.
   useEffect(() => {
-    if (openAt) cardOf(openAt)?.scrollIntoView({ block: 'center' });
+    if (!openAt) return;
+    if (isPhone) cardOf(openAt)?.scrollIntoView({ block: 'center' });
+    cardOf(openAt)?.focus({ preventScroll: true });
     // Once, for what the page was opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

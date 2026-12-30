@@ -85,6 +85,11 @@ export function CastView({ api, data, titles, inGraph, at, department, onDepartm
           <h1 tabIndex={-1}>Cast &amp; character look</h1>
           <p>Who is who up to where you are, and what to recognise them by.</p>
         </div>
+        {data.cast.length > 0 ? (
+          <button type="button" className="btn" onClick={() => onEdit({ type: 'note' })}>
+            Add character
+          </button>
+        ) : null}
         {isOnTmdb ? (
           <button type="button" className="btn" disabled={sync.busy || key !== 'ready'} onClick={sync.start}>
             {sync.busy ? 'Syncing...' : 'Sync TMDB cast'}

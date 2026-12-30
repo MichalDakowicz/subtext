@@ -50,7 +50,11 @@ export function LinkTitleModal({ api, spaceId, title, onLinked, onClose }: LinkT
                 autoFocus
                 onClick={() =>
                   void run(async () => {
-                    await api.updateTitle(spaceId, title.id, { tmdbId: found.tmdbId });
+                    // The server keeps a year that is there.
+                    await api.updateTitle(spaceId, title.id, {
+                      tmdbId: found.tmdbId,
+                      ...(found.releaseYear === null ? {} : { releaseYear: found.releaseYear }),
+                    });
                     onLinked();
                   })
                 }

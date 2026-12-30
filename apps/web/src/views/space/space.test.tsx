@@ -12,6 +12,8 @@ import { stepMarker } from './progress';
 
 const fake = vi.hoisted(() => ({ api: undefined as unknown }));
 vi.mock('../../api/useApi', () => ({ useApi: () => fake.api }));
+// Needs sizes, which happy-dom does not have: it renders without end.
+vi.mock('../../components/canvas/OverviewMap', () => ({ OverviewMap: () => null }));
 
 const title = (over: Partial<SpaceTitle> = {}): SpaceTitle => ({
   id: 'show',
@@ -139,6 +141,11 @@ describe('the space page', () => {
   let hold: Promise<void> | null = null;
   const puts: { episode: number; answer: () => void }[] = [];
   let graphLoads = 0;
+  /** The server cannot be reached. */
+  let away = false;
+  let phone = true;
+  /** The episode a note debuts in, 1 unless said otherwise. */
+  let debuts: Record<string, number> = {};
   /** The bodies of the manual edits, and what to answer each with. */
   let edits: unknown[] = [];
   let answers: (() => Response)[] = [];
@@ -148,7 +155,7 @@ describe('the space page', () => {
     ({
       progress: progress(),
       locked: [{ titleId: SHOW, count: 3 }],
-      entities: names.map((name) => ({
+      entities: names.filter((name) => (debuts[name] ?? 1) <= marker).map((name) => ({
         id: name,
         kind: 'character',
         lane: 'characters',
@@ -160,7 +167,7 @@ describe('the space page', () => {
         department: null,
         debutTitleId: SHOW,
         debutSeason: 1,
-        debutEpisode: 1,
+        debutEpisode: debuts[name] ?? 1,
         positionX: null,
         positionY: null,
         isManual: false,
@@ -172,6 +179,7 @@ describe('the space page', () => {
 
   async function fetchImpl(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
     const path = String(input);
+    if (away) throw new TypeError('Failed to fetch');
     if (path.endsWith('/events')) return (stream = openStream()).response;
     if (path.endsWith('/version')) return Response.json({ updatedAt: `v${version}` });
     if (path.includes('/entities')) {
@@ -211,7 +219,8 @@ describe('the space page', () => {
     [version, marker, names, hold] = [1, 1, ['Ines', 'Sable'], null];
     puts.length = 0;
     [graphLoads, edits, answers] = [0, [], []];
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    [away, phone, debuts] = [false, true, {}];
+    vi.stubGlobal('matchMedia', () => ({ matches: phone, addEventListener() {}, removeEventListener() {} }));
     fake.api = createApi({ getToken: () => 't', onUnauthorized: () => {}, fetchImpl });
     container = document.body.appendChild(document.createElement('div'));
     root = createRoot(container);
@@ -353,6 +362,65 @@ describe('the space page', () => {
     await act(async () => puts[0]!.answer());
     await settle();
     expect(container.querySelector('.space-graph')!.hasAttribute('inert')).toBe(false);
+  });
+
+  it('never shows the old map under the new marker, not for one frame', async () => {
+    // The canvas, where React Flow takes new cards in an effect. Outside act, so effects run as late as in a browser.
+    phone = false;
+    debuts = { Sable: 2 };
+    await change(() => (marker = 2));
+    expect(card('Sable')).not.toBeNull();
+    const frames: (string | null)[] = [];
+    const observer = new MutationObserver(() => {
+      const map = container.querySelector('.space-graph');
+      if (map && !map.hasAttribute('inert') && chosen() === '1:1' && card('Sable')) frames.push('Sable');
+    });
+    observer.observe(container, { subtree: true, childList: true, attributes: true });
+    const acting = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    acting.IS_REACT_ACT_ENVIRONMENT = false;
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+    container.querySelector<HTMLElement>('[aria-label="One step back"]')!.click();
+    await wait();
+    puts[0]!.answer();
+    await wait();
+    acting.IS_REACT_ACT_ENVIRONMENT = true;
+    observer.disconnect();
+    expect(card('Sable')).toBeNull();
+    expect(container.querySelector('.space-graph')!.hasAttribute('inert')).toBe(false);
+    expect(frames).toEqual([]);
+  });
+
+  it('says that nothing was saved, and no more, when the marker went back under the open form', async () => {
+    debuts = { Sable: 2 };
+    await change(() => (marker = 2));
+    await click(card('Sable')!);
+    await click(button('Inspect'));
+    await click(button('Edit note'));
+    await type(field('Name'), 'Sable Voss');
+    await change(() => (marker = 1));
+    expect(container.textContent).not.toContain('saved but hidden');
+    answers = [() => Response.json({ error: 'Not found' }, { status: 404 })];
+    await click(button('Save'));
+    await settle();
+    expect(container.querySelector('dialog [role="alert"]')!.textContent).toBe(
+      'Nothing was saved. Copy your text, close this form and check your progress marker before you try again.',
+    );
+    expect(field('Name').value).toBe('Sable Voss');
+  });
+
+  it('sends a step again on Retry that the server never got', async () => {
+    away = true;
+    await click(forward());
+    await settle();
+    expect(container.textContent).toContain('Your step was not saved.');
+    away = false;
+    await click(button('Retry'));
+    await settle();
+    expect(puts.map((put) => put.episode)).toEqual([2]);
+    await act(async () => puts[0]!.answer());
+    await settle();
+    expect(chosen()).toBe('1:2');
+    expect(container.textContent).not.toContain('not saved');
   });
 
   it('keeps the open card through a refresh and closes it for good once it is hidden', async () => {

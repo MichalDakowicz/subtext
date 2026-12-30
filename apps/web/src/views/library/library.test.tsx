@@ -163,7 +163,7 @@ describe('NewSpaceModal', () => {
       ]);
     });
 
-    it('links a title only to one of its type, the one of its year first, and sends nothing but the number', async () => {
+    it('links a title only to one of its type, the one of its year first, and sends the number, with the year as the title has none', async () => {
       const results: TmdbResult[] = [
         { tmdbId: 1, mediaType: 'movie', title: 'Dune the film', releaseYear: 2000 },
         { tmdbId: 2, mediaType: 'tv', title: 'Dune', releaseYear: 1990 },
@@ -184,7 +184,7 @@ describe('NewSpaceModal', () => {
       await click('Dune');
       expect(updateTitle).not.toHaveBeenCalled();
       await click('Link title');
-      expect(updateTitle.mock.calls).toEqual([['s1', 'Dune', { tmdbId: 3 }]]);
+      expect(updateTitle.mock.calls).toEqual([['s1', 'Dune', { tmdbId: 3, releaseYear: 2000 }]]);
       expect(onLinked).toHaveBeenCalledOnce();
     });
 

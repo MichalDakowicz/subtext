@@ -388,6 +388,19 @@ it('links a title to TMDB once, and changes nothing else on it', async () => {
   expect((await space.sync()).json()).toEqual({ visible: 3 });
 });
 
+it('takes the year that comes with a link only where the title has none', async () => {
+  const space = await createSpace([
+    { title: 'By hand', mediaType: 'movie' },
+    { title: 'Dated', mediaType: 'movie', releaseYear: 1984 },
+  ]);
+  const titles = (await call('GET', space.base)).json().space.titles as { id: string }[];
+  for (const [index, { id }] of titles.entries()) {
+    expect((await call('PATCH', `${space.base}/titles/${id}`, { tmdbId: index + 1, releaseYear: 2021 })).status).toBe(200);
+  }
+  const after = (await call('GET', space.base)).json().space.titles as { releaseYear: number }[];
+  expect(after.map((title) => title.releaseYear)).toEqual([2021, 1984]);
+});
+
 it('keeps the cast as it was when TMDB fails half way, and says what is missing', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const space = await createSpace();

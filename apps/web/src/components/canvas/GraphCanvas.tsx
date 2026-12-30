@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ReactFlow, useReactFlow, useViewportStore, type Viewport } from '@xyflow/react';
+import { ReactFlow, useReactFlow, useReactFlowStoreApi, useViewportStore, type Viewport } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import { CanvasHint } from './CanvasHint';
 import { DotGrid } from './DotGrid';
@@ -294,10 +294,18 @@ export function GraphCanvas({
     if (room) void flow.setViewport(frame(room, positions.get(focusId!)!, [...positions.values()], FAR_ZOOM));
   }
 
-  const act = useRef({ reveal, follow, keepInView, showWhole, showFocus });
+  const { optionsStore } = useReactFlowStoreApi<CardNode, RoutedEdge>();
+  function take() {
+    optionsStore.getState().setNodes(nodes);
+    optionsStore.getState().setEdges(flowEdges);
+  }
+
+  const act = useRef({ reveal, follow, keepInView, showWhole, showFocus, take });
   useLayoutEffect(() => {
-    act.current = { reveal, follow, keepInView, showWhole, showFocus };
+    act.current = { reveal, follow, keepInView, showWhole, showFocus, take };
   });
+  // React Flow takes new cards in an effect, one painted frame late: that frame would show what a step back hides.
+  useLayoutEffect(() => act.current.take(), [entities, edges]);
 
   const ring = focus?.positions;
   const mapView = useRef<Viewport | null>(null);

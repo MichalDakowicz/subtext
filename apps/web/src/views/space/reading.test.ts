@@ -49,23 +49,23 @@ describe('what the curtain says is hidden', () => {
   const two = show({ 1: 10, 2: 8 });
 
   it('runs from the next episode to the last one, over season ends', () => {
-    expect(hiddenRange(two, at(1, 4))).toBe('S01 E05–S02 E08');
-    expect(hiddenRange(two, at(1, 10))).toBe('S02 E01–E08');
-    expect(hiddenRange(two, at(2, 7))).toBe('S02 E08');
+    expect(hiddenRange(two, at(1, 4))).toBe('S01 E05–S02 E08 are hidden.');
+    expect(hiddenRange(two, at(1, 10))).toBe('S02 E01–E08 are hidden.');
+    expect(hiddenRange(two, at(2, 7))).toBe('S02 E08 is hidden.');
     expect(hiddenRange(two, at(2, 8))).toBeNull();
-    expect(hiddenRange(two, { status: 'not_started' })).toBe('S01 E01–S02 E08');
+    expect(hiddenRange(two, { status: 'not_started' })).toBe('S01 E01–S02 E08 are hidden.');
     expect(hiddenRange(two, { status: 'watched' })).toBeNull();
   });
 
   it('names no end it does not know', () => {
-    expect(hiddenRange(show({}, 0), at(1, 4))).toBe('From S01 E05');
-    expect(hiddenRange(show({ 1: 10 }), at(1, 4))).toBe('From S01 E05');
-    expect(hiddenRange(show({}, 0), { status: 'not_started' })).toBe('All episodes');
+    expect(hiddenRange(show({}, 0), at(1, 4))).toBe('Everything from S01 E05 is hidden.');
+    expect(hiddenRange(show({ 1: 10 }), at(1, 4))).toBe('Everything from S01 E05 is hidden.');
+    expect(hiddenRange(show({}, 0), { status: 'not_started' })).toBe('All episodes are hidden.');
   });
 
   it('hides a film until it is watched', () => {
     const film = { mediaType: 'movie', totalSeasons: 0, episodeCounts: {} } as unknown as SpaceTitle;
-    expect(hiddenRange(film, { status: 'not_started' })).toBe('The film');
+    expect(hiddenRange(film, { status: 'not_started' })).toBe('The film is hidden.');
     expect(hiddenRange(film, { status: 'watched' })).toBeNull();
   });
 });

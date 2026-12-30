@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { SetProgressRequest, SpaceTitle, TimelineResponse, VisibleBeat } from '@subtext/shared';
 import { LockIcon } from '../../components/Icons';
 import { useEpisodeTag } from '../../lib/episode-tag';
+import { BeatDrawer } from './BeatDrawer';
 import { OpenInGraph, Page, Source } from './reading';
 import { Confidence } from '../../components/canvas/NodeSummary';
 import { graphNodeOf } from './subtext';
@@ -27,6 +28,9 @@ export interface TimelineViewProps {
 export function TimelineView({ data, titles, markerOf, at, order, onOrder, only, onOnly, onOpen, onEdit }: TimelineViewProps) {
   const tag = useEpisodeTag();
   const [marked, setMarked] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  /** The row the panel was opened from: focus goes back to it. */
+  const opener = useRef<HTMLElement | null>(null);
   const several = titles.length > 1;
   const chosen = titles.some((title) => title.id === only) ? only : 'all';
 
@@ -37,6 +41,9 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
   );
   // Over all beats, so that filtering a title does not change what counts as one.
   const earlier = useMemo(() => flashbacks(data.beats), [data.beats]);
+  // A beat that left the data (progress rewound) shows nothing, and stays closed when it comes back.
+  const open = openId === null ? undefined : beats.get(openId);
+  if (openId !== null && !open) setOpenId(null);
   const groups = byEpisode(
     orderBeats(
       data.beats.filter((beat) => chosen === 'all' || beat.titleId === chosen),
@@ -46,7 +53,10 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
   const hidden = titles.flatMap((title) => {
     if (chosen !== 'all' && title.id !== chosen) return [];
     const range = hiddenRange(title, markerOf(title.id));
-    return range ? [{ title, range: several ? `${title.title}: ${range}` : range }] : [];
+    if (!range) return [];
+    if (!several) return [{ title, range }];
+    // A film is named in the sentence, the episodes of a series stand behind its name.
+    return [{ title, range: title.mediaType === 'movie' ? `${title.title} is hidden.` : `${title.title}: ${range}` }];
   });
 
   function jump(id: string) {
@@ -57,6 +67,16 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
       target?.scrollIntoView({ block: 'center' });
       target?.focus({ preventScroll: true });
     });
+  }
+
+  function show(id: string) {
+    opener.current = document.getElementById(`beat-${id}`)?.querySelector('h3 button') ?? null;
+    setOpenId(id);
+  }
+
+  function close() {
+    setOpenId(null);
+    requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
   }
 
   const links = (label: string, targets: readonly VisibleBeat[]) =>
@@ -72,6 +92,7 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
     ) : null;
 
   return (
+    <div className="canvas-root">
     <Page view="timeline">
       <header className="read-header">
         <h1>Timeline</h1>
@@ -121,10 +142,18 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
                   key={beat.id}
                   id={`beat-${beat.id}`}
                   tabIndex={-1}
-                  className={`read-item${marked === beat.id ? ' read-item--marked' : ''}`}
+                  className={`read-item read-item--opens${marked === beat.id ? ' read-item--marked' : ''}`}
+                  onClick={(event) => {
+                    // What can be clicked in the row does its own thing.
+                    if (!(event.target as Element).closest('button, a') && !window.getSelection()?.toString()) show(beat.id);
+                  }}
                 >
                   {order === 'story' && earlier.has(beat.id) ? <span className="read-flag">Flashback</span> : null}
-                  <h3>{beat.title}</h3>
+                  <h3>
+                    <button type="button" className="read-title" onClick={() => show(beat.id)}>
+                      {beat.title}
+                    </button>
+                  </h3>
                   <p className="read-seen">{beat.summary}</p>
                   {beat.subtext ? <p className="read-meant">{beat.subtext}</p> : null}
                   {involved.length > 0 ? (
@@ -170,12 +199,23 @@ export function TimelineView({ data, titles, markerOf, at, order, onOrder, only,
           <LockIcon size={16} />
           <div>
             {hidden.map(({ title, range }) => (
-              <p key={title.id}>{range} hidden.</p>
+              <p key={title.id}>{range}</p>
             ))}
             <p className="read-curtain-note">Advance your progress marker as you watch.</p>
           </div>
         </aside>
       ) : null}
     </Page>
+    {open ? (
+      <BeatDrawer
+        beat={open}
+        involved={open.linkedEntityIds.flatMap((id) => entities.get(id) ?? [])}
+        node={graphNodeOf(open, entities)}
+        onOpen={onOpen}
+        onEdit={onEdit}
+        onClose={close}
+      />
+    ) : null}
+    </div>
   );
 }

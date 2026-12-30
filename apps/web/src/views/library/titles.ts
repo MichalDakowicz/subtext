@@ -20,6 +20,7 @@ export const resultLabel = ({ title, releaseYear }: Pick<TmdbResult, 'title' | '
 export interface TitleDraft {
   title: string;
   mediaType: MediaType;
+  year: string;
   seasons: string;
   /** Index 0 is season 1. */
   episodes: string[];
@@ -34,6 +35,7 @@ export function draftFrom(title?: SpaceTitle): TitleDraft {
   return {
     title: title?.title ?? '',
     mediaType: title?.mediaType ?? 'movie',
+    year: title?.releaseYear ? String(title.releaseYear) : '',
     seasons: title?.totalSeasons ? String(title.totalSeasons) : '',
     episodes: Array.from({ length: title?.totalSeasons ?? 0 }, (_, i) =>
       String(title?.episodeCounts[String(i + 1)] ?? ''),
@@ -49,6 +51,7 @@ export function draftFromTmdb(tmdb: TmdbTitle): TitleDraft {
     ...draftFrom(),
     title: tmdb.title,
     mediaType: tmdb.mediaType,
+    year: tmdb.releaseYear ? String(tmdb.releaseYear) : '',
     seasons: tmdb.totalSeasons ? String(tmdb.totalSeasons) : '',
     episodes: Array.from({ length: tmdb.totalSeasons }, (_, i) => String(tmdb.episodeCounts[String(i + 1)] ?? '')),
     tmdb,
@@ -64,11 +67,17 @@ export const seasonCount = (draft: TitleDraft, previous?: SpaceTitle) => {
 
 /** The fields of a title as the server takes them, or what is wrong with them. */
 export function parseDraft(draft: TitleDraft, previous?: SpaceTitle): { value: NewTitle } | { error: string } {
+  const year = draft.year.trim();
+  if (year && !(Number.isInteger(Number(year)) && Number(year) >= 1800 && Number(year) <= 2200)) {
+    return { error: 'Year must be a whole number from 1800 to 2200.' };
+  }
   const value: NewTitle = {
     title: draft.title,
     mediaType: draft.mediaType,
     wikipediaSlug: draft.wikipediaSlug.trim() || null,
-    ...(draft.tmdb ? { tmdbId: draft.tmdb.tmdbId, releaseYear: draft.tmdb.releaseYear } : {}),
+    ...(draft.tmdb ? { tmdbId: draft.tmdb.tmdbId } : {}),
+    // Emptied on a title that has one: cleared.
+    ...(year ? { releaseYear: Number(year) } : previous ? { releaseYear: null } : {}),
   };
   if (draft.mediaType === 'tv') {
     const seasons = seasonCount(draft, previous);

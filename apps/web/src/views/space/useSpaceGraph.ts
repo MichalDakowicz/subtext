@@ -61,6 +61,8 @@ export function useSpaceGraph(spaceId: string) {
   const request = useRef(0);
   const writes = useRef(0);
   const queue = useRef(Promise.resolve());
+  /** Steps the server never took, by title. Retry sends them again. */
+  const unsent = useRef(new Map<string, SetProgressRequest>());
   const version = useRef<string | null>(null);
   /** The request of the load on its way, and the last version heard of while it was. */
   const loading = useRef(0);
@@ -104,6 +106,8 @@ export function useSpaceGraph(spaceId: string) {
         loading.current = 0;
         version.current = updatedAt;
         setData({ space, graph: placed(graph, unsaved.current), ...extras });
+        // What is shown now is where the server stands, so there is nothing left to send.
+        unsent.current.clear();
         setChoices({});
         setStale(false);
         setError(null);
@@ -253,7 +257,13 @@ export function useSpaceGraph(spaceId: string) {
   function setProgress(titleId: string, marker: SetProgressRequest) {
     setChoices((current) => ({ ...current, [titleId]: marker }));
     setStale(true);
-    write(() => api.setProgress(spaceId, titleId, marker));
+    unsent.current.delete(titleId);
+    write(() =>
+      api.setProgress(spaceId, titleId, marker).catch((cause: unknown) => {
+        unsent.current.set(titleId, marker);
+        throw new Error(`Your step was not saved. ${errorMessage(cause)}`);
+      }),
+    );
   }
 
   function setMode(mode: SpaceMode) {
@@ -270,7 +280,8 @@ export function useSpaceGraph(spaceId: string) {
 
   function retry() {
     setError(null);
-    void load();
+    if (unsent.current.size === 0) void load();
+    else [...unsent.current].forEach(([titleId, marker]) => setProgress(titleId, marker));
   }
 
   return { api, data, error, saveError, choices, stale, need, retry, move, resetLayout, setProgress, setMode, titlesChanged, edit };

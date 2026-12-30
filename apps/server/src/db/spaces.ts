@@ -214,8 +214,9 @@ export async function updateTitle(
   db: SupabaseClient,
   spaceId: string,
   titleId: string,
-  { tmdbId, ...changes }: UpdateTitleRequest,
+  { tmdbId, ...rest }: UpdateTitleRequest,
 ): Promise<SpaceTitle | null> {
+  let changes = rest;
   if (tmdbId !== undefined) {
     // The function below leaves this column alone. Asked in the same statement, so two at once cannot both find it empty.
     const linked = unwrap<unknown[]>(
@@ -224,6 +225,14 @@ export async function updateTitle(
     if (linked.length === 0) {
       const space = await getSpace(db, spaceId);
       return space?.titles.some(({ id }) => id === titleId) ? fail(409, 'This title is linked to TMDB already.') : null;
+    }
+    // A year that comes with the link only fills a gap, never replaces one.
+    const { releaseYear, ...others } = changes;
+    changes = others;
+    if (releaseYear != null) {
+      unwrap(
+        await db.from('space_titles').update({ release_year: releaseYear }).eq('id', titleId).eq('space_id', spaceId).is('release_year', null).select('id'),
+      );
     }
   }
   const row = unwrap<TitleRow | null>(
