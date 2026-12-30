@@ -181,7 +181,8 @@ export function GraphCanvas({
         backing,
         selected: id === selectedId,
         dimmed: lit !== null ? !lit.has(id) : off,
-        more: focus ? 0 : (more.get(id) ?? 0),
+        // All lines of a card one looks at are drawn.
+        more: focus || id === active ? 0 : (more.get(id) ?? 0),
         onSelect,
         onFocusChange: (focused) => {
           setHoveredId(focused);
