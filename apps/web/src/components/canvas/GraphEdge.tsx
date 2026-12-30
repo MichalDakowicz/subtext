@@ -3,7 +3,7 @@ import type { Point } from './geometry';
 import type { Route } from './routing';
 
 export type RoutedEdge = FlowEdge<
-  { route: Route; label: string; interpretation: boolean; labelled: boolean; lit: boolean; dimmed: boolean },
+  { route: Route; label: string; interpretation: boolean; onGround: (label: Point) => boolean; labelled: boolean; lit: boolean; dimmed: boolean },
   'routed'
 >;
 
@@ -35,7 +35,7 @@ export function GraphEdge({ id, data }: EdgeProps<RoutedEdge>) {
         {boxes.map(({ box, far }) => (
           <span
             key={far}
-            className={`canvas-edge-label${far}${state}`}
+            className={`canvas-edge-label${far}${data.onGround(box) ? ' is-on-ground' : ''}${state}`}
             style={{ transform: `translate(-50%, -50%) translate(${box.x}px, ${box.y}px)` }}
           >
             {box.text}

@@ -3,6 +3,8 @@
   --chassis: #1B1B1E;
   --bg-canvas: #0B0B0C;
   --canvas-dot-color: #414149;
+  /* What a region of the graph stands on. */
+  --canvas-ground: #121214;
   --canvas-dot-size: 1px;
   --canvas-dot-spacing: 20px;
 

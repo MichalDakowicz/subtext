@@ -6,6 +6,23 @@ export interface Point {
 export const NODE_WIDTH = 224;
 export const NODE_HEIGHT = 100;
 
+export interface Box extends Point {
+  width: number;
+  height: number;
+}
+
+/** What a card takes. */
+export const cardBox = ({ x, y }: Point): Box => ({ x, y, width: NODE_WIDTH, height: NODE_HEIGHT });
+
+/** The box around all of these cards. */
+export function boxOf(cards: readonly Point[]) {
+  const left = Math.min(...cards.map((card) => card.x));
+  const top = Math.min(...cards.map((card) => card.y));
+  const width = Math.max(...cards.map((card) => card.x)) + NODE_WIDTH - left;
+  const height = Math.max(...cards.map((card) => card.y)) + NODE_HEIGHT - top;
+  return { left, top, width, height };
+}
+
 export function cardCentre(card: Point): Point {
   return { x: card.x + NODE_WIDTH / 2, y: card.y + NODE_HEIGHT / 2 };
 }
@@ -27,10 +44,10 @@ export function linesCross(a: Point, b: Point, c: Point, d: Point): boolean {
 
 /** The part of the line a-b inside a card grown by `gap`, as two fractions of its length. */
 export function insideCard(a: Point, b: Point, card: Point, gap = 0): [number, number] | null {
-  const left = card.x - gap;
-  const right = card.x + NODE_WIDTH + gap;
-  const top = card.y - gap;
-  const bottom = card.y + NODE_HEIGHT + gap;
+  return insideBox(a, b, card.x - gap, card.y - gap, card.x + NODE_WIDTH + gap, card.y + NODE_HEIGHT + gap);
+}
+
+export function insideBox(a: Point, b: Point, left: number, top: number, right: number, bottom: number): [number, number] | null {
   // Most cards are nowhere near: this runs for every line and card.
   if ((a.x <= left && b.x <= left) || (a.x >= right && b.x >= right)) return null;
   if ((a.y <= top && b.y <= top) || (a.y >= bottom && b.y >= bottom)) return null;

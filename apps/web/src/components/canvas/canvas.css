@@ -299,7 +299,7 @@
 }
 
 .canvas-graph--far .canvas-edge-label:not(.canvas-edge-label--far),
-.canvas-graph:not(.canvas-graph--far) .canvas-edge-label--far {
+.canvas-graph--near .canvas-edge-label--far {
   display: none;
 }
 
@@ -323,48 +323,33 @@
   overflow: visible;
 }
 
-.canvas-region,
-.canvas-region-area {
+.canvas-region {
   position: absolute;
+  z-index: -1;
+  /* The dots shine through a little. */
+  background-color: color-mix(in srgb, var(--canvas-ground) 60%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 28px;
   pointer-events: none;
 }
 
-.canvas-region-area {
-  z-index: -1;
-}
-
-.canvas-region-area::before {
-  content: '';
-  position: absolute;
-  inset: -4px -28px -28px;
-  background-color: rgb(24 24 27 / 0.55);
-  border: 1px solid var(--border-subtle);
-  border-radius: 28px;
-}
-
-.canvas-region-area + .canvas-region .canvas-region-name {
-  background: none;
+.canvas-edge-label.is-on-ground {
+  background-color: var(--canvas-ground);
 }
 
 /* As large on the screen from far away as close by. */
 .canvas-region-name {
   position: absolute;
-  left: 0;
-  bottom: -58px;
-  max-width: 100%;
-  padding-right: 12px;
-  background-color: var(--bg-canvas);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: clamp(24px, calc(21px / var(--zoom)), 56px);
+  font-size: clamp(24px, calc(21px / var(--zoom)), 58px);
   font-weight: var(--font-semibold);
   letter-spacing: -0.02em;
-  line-height: 1.1;
+  line-height: 1.2;
   color: var(--text-secondary);
 }
 
-/* Far out it sits in a gap of the outline: the name needs the whole card. */
 .canvas-more {
   position: absolute;
   right: 12px;
@@ -376,13 +361,44 @@
   pointer-events: none;
 }
 
+/* Far out the name needs the whole card: a tab hangs on its edge. */
 .canvas-graph--far .canvas-more {
-  right: 18px;
-  bottom: -11px;
-  padding: 0 5px;
-  font-size: 21px;
-  line-height: 22px;
-  background-color: var(--bg-canvas);
+  top: 100%;
+  right: 36px;
+  bottom: auto;
+  padding: 0 8px;
+  font-size: 24px;
+  line-height: 27px;
+  background-color: var(--surface-1);
+  border: 2px solid var(--border-default);
+  border-top: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.canvas-graph--distant .canvas-more,
+.canvas-graph--distant .canvas-edge-label--far {
+  display: none;
+}
+
+.canvas-graph--distant .canvas-name {
+  opacity: 0;
+}
+
+.canvas-graph--focus :is(.react-flow__nodes, .react-flow__edges, .react-flow__edgelabel-renderer) {
+  animation: canvas-appear 180ms var(--ease-fast);
+}
+
+.canvas-back {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-6);
+  z-index: 5;
+}
+
+@keyframes canvas-appear {
+  from {
+    opacity: 0;
+  }
 }
 
 .canvas-graph .canvas-edge--between {

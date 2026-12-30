@@ -38,18 +38,19 @@ export interface SpaceCanvasProps {
   onEdit?: (target: EditTarget) => void;
   /** Only what is marked so stands out; in the phone list only it is there. */
   confidence?: Confidence | null;
-  allLabels?: boolean;
+  /** Every line on the canvas, not only the ones that explain the map. */
+  allLines?: boolean;
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, marker, onEdit, confidence = null, allLabels }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, marker, onEdit, confidence = null, allLines }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
   const tag = useEpisodeTag();
   const root = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(openAt);
   const [takeFocus, setTakeFocus] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [focusRequest, setFocusRequest] = useState(0);
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   const relations = useMemo(() => pairRelations(entities, edges, titleOrder), [entities, edges, titleOrder]);
   // A selection that left the data (progress rewound) shows nothing.
@@ -59,6 +60,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     setSelectedId(null);
     setSheetOpen(false);
   }
+  if (focusId !== null && !entities.some((entity) => entity.id === focusId)) setFocusId(null);
   const drawerOpen = selected !== null && (!isPhone || sheetOpen);
   // Asking for the interpretations brings them forward.
   const rootClass = `canvas-root${mode === 'prepare' && confidence !== 'interpretation' ? ' canvas-root--prepare' : ''}`;
@@ -67,6 +69,9 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
   function select(id: string | null, fromKeyboard = false) {
     setSelectedId(id);
     setTakeFocus(fromKeyboard);
+    // A card from the list of the inspector that is not around the one in focus takes its place.
+    const isAround = id === focusId || relations.some(({ edge }) => [edge.fromEntityId, edge.toEntityId].every((end) => end === id || end === focusId));
+    if (focusId !== null && id !== null && !isAround) setFocusId(id);
   }
 
   const cardOf = (id: string) => root.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
@@ -86,23 +91,34 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const closeRef = useRef(close);
+  function leaveFocus() {
+    const id = focusId!;
+    setFocusId(null);
+    // The button is gone with the view it belonged to.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) cardOf(id)?.focus({ preventScroll: true });
+    });
+  }
+
+  const escape = focusId === null ? close : leaveFocus;
+  const escapeRef = useRef(escape);
   useEffect(() => {
-    closeRef.current = close;
+    escapeRef.current = escape;
   });
+  const canEscape = drawerOpen || focusId !== null;
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!canEscape) return;
     const onKey = (event: KeyboardEvent) => {
-      // Not the Escape of a dialog above the drawer.
-      if (event.key === 'Escape' && !event.defaultPrevented) closeRef.current();
+      // Not the Escape of a dialog above it.
+      if (event.key === 'Escape' && !event.defaultPrevented) escapeRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [drawerOpen]);
+  }, [canEscape]);
 
   function focusOnCanvas(id: string) {
     if (!isPhone) {
-      setFocusRequest((count) => count + 1);
+      setFocusId(id);
       return;
     }
     setSheetOpen(false);
@@ -138,11 +154,12 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           selectedId={selected?.id ?? null}
           onSelect={select}
           onMove={onMove}
-          focusRequest={focusRequest}
+          focusId={focusId}
+          onLeaveFocus={leaveFocus}
           openAt={openAt}
           marker={marker}
           confidence={confidence}
-          allLabels={allLabels}
+          allLines={allLines}
         />
         {drawer}
       </div>

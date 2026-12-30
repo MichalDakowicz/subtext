@@ -78,7 +78,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const [synced, setSynced] = useState(false);
   const scroll = useRef(new Map<string, number>());
   const [confidence, setConfidence] = useState<Confidence | null>(null);
-  const [allLabels, setAllLabels] = useState(false);
+  const [allLines, setAllLines] = useState(false);
   /** As it was when the form opened: a refresh behind it changes nothing in it. */
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [linking, setLinking] = useState<SpaceTitle | null>(null);
@@ -146,6 +146,38 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const openInGraph = (entityId: string) => navigate(`${base}?node=${encodeURIComponent(entityId)}`);
   const at = title ? markerLabel(title, markerOf(title.id)) : '';
 
+  const status =
+    saveError || (error && shown) ? (
+      <>
+        <Banner message={saveError ?? error!.message} />
+        {error ? (
+          <button type="button" className="btn" onClick={space.retry}>
+            Retry
+          </button>
+        ) : null}
+      </>
+    ) : undo ? (
+      <p role="status">
+        <span>{undo.label}</span>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setUndo(null);
+            setTitleId(undo.titleId);
+            space.setProgress(undo.titleId, undo.marker);
+          }}
+        >
+          Undo
+        </button>
+      </p>
+    ) : hasCanvas && locked > 0 && !stale ? (
+      <p>
+        <LockIcon size={14} />
+        {lockedText}
+      </p>
+    ) : null;
+
   const newNote = () => setEditing({ type: 'note' });
 
   function syncCast() {
@@ -177,11 +209,11 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
             {isPhone ? null : (
               <button
                 type="button"
-                className={`btn space-labels${allLabels ? ' space-labels--on' : ''}`}
-                aria-pressed={allLabels}
-                onClick={() => setAllLabels(!allLabels)}
+                className={`btn space-lines${allLines ? ' space-lines--on' : ''}`}
+                aria-pressed={allLines}
+                onClick={() => setAllLines(!allLines)}
               >
-                Line labels
+                All lines
               </button>
             )}
           </>
@@ -266,7 +298,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                         Reset layout
                       </button>
                     ) : null}
-                    {hasCanvas && view === 'graph' ? <ZoomControls /> : null}
+                    {hasCanvas && view === 'graph' ? <ZoomControls top={status ? 64 : 28} /> : null}
                   </>
                 )
               }
@@ -285,36 +317,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
             />
           </div>
           <div className="space-status">
-            {saveError || (error && shown) ? (
-              <>
-                <Banner message={saveError ?? error!.message} />
-                {error ? (
-                  <button type="button" className="btn" onClick={space.retry}>
-                    Retry
-                  </button>
-                ) : null}
-              </>
-            ) : undo ? (
-              <p role="status">
-                <span>{undo.label}</span>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setUndo(null);
-                    setTitleId(undo.titleId);
-                    space.setProgress(undo.titleId, undo.marker);
-                  }}
-                >
-                  Undo
-                </button>
-              </p>
-            ) : hasCanvas && locked > 0 && !stale ? (
-              <p>
-                <LockIcon size={14} />
-                {lockedText}
-              </p>
-            ) : null}
+            {status}
           </div>
           </div>
         }
@@ -392,7 +395,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                 openAt={new URLSearchParams(search).get('node')}
                 onEdit={setEditing}
                 confidence={confidence}
-                allLabels={allLabels}
+                allLines={allLines}
                 marker={JSON.stringify(shown.graph.progress)}
               />
             </div>

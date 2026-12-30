@@ -1,11 +1,13 @@
 import type { Viewport } from '@xyflow/react';
-import { cardCentre, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { boxOf, cardCentre, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
 
 /** Width the docked inspector takes from the right side of the canvas. */
 export const INSPECTOR_SPACE = 352;
 export const MIN_ZOOM = 0.15;
 /** Below this the small text cannot be read: labels go, and cards show their name only, bigger. */
 export const FAR_ZOOM = 0.7;
+/** Below this not even the bigger names can be read: only the names of the regions stay. */
+export const DISTANT_ZOOM = 0.32;
 /** The canvas goes no further out by itself, so that everything it brings into view can be read. */
 const MIN_FRAME_ZOOM = 0.75;
 const MIN_OPENING_ZOOM = 0.9;
@@ -18,14 +20,6 @@ export interface Size {
 
 export function motionDuration(): number {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
-}
-
-function boxOf(cards: readonly Point[]) {
-  const left = Math.min(...cards.map((card) => card.x));
-  const top = Math.min(...cards.map((card) => card.y));
-  const width = Math.max(...cards.map((card) => card.x)) + NODE_WIDTH - left;
-  const height = Math.max(...cards.map((card) => card.y)) + NODE_HEIGHT - top;
-  return { left, top, width, height };
 }
 
 /** All of `cards` in the middle of the room, as large as they fit. When they would get too small: `main`, with what is around it. */

@@ -1,16 +1,28 @@
-import { cardCentre, insideCard, linesCross, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { cardCentre, insideCard, linesCross, NODE_HEIGHT, NODE_WIDTH, type Box, type Point } from './geometry';
 import type { Relation } from './graph';
 import { LOOSE, type Region } from './regions';
-
-/** A line inside a region, or the one that says how two regions are tied. */
-export type Rank = 'inside' | 'between';
+import { wayAround } from './routing';
 
 /** A line to a neighbour, also a diagonal one, is at most this long. */
 const SHORT = 1.6 * (NODE_WIDTH + NODE_HEIGHT);
+/** How much longer the way around may be than the straight line. */
+const DETOUR = 1.5;
+
+export interface Ranking {
+  /** The lines that are drawn when no card is looked at. */
+  drawn: Set<string>;
+  /** Of these the ones between two regions, with the grounds of the others, which they go around. */
+  between: Map<string, readonly Box[]>;
+}
 
 /** The lines that explain the map: the short ones that hold each region together, and the strongest between them. The others wait for a look at their card. */
-export function rankLines(relations: readonly Relation[], regions: readonly Region[], cards: ReadonlyMap<string, Point>): Map<string, Rank> {
-  const ranks = new Map<string, Rank>();
+export function rankLines(
+  relations: readonly Relation[],
+  regions: readonly Region[],
+  cards: ReadonlyMap<string, Point>,
+  grounds: readonly (Box & { id: string; name: Box })[] = [],
+): Ranking {
+  const between: Ranking['between'] = new Map();
   const regionOf = new Map(regions.flatMap((region) => region.members.map((id) => [id, region] as const)));
   const links = new Map<string, number>();
   for (const { edge } of relations) for (const id of [edge.fromEntityId, edge.toEntityId]) links.set(id, (links.get(id) ?? 0) + 1);
@@ -43,7 +55,6 @@ export function rankLines(relations: readonly Relation[], regions: readonly Regi
     const isClear = !line.isBlocked && line.length < SHORT && !drawn.some((other) => linesCross(line.a, line.b, other.a, other.b));
     if (!isNeeded && !isClear) continue;
     drawn.push(line);
-    ranks.set(line.edge.id, 'inside');
   }
 
   const pairs = new Map<string, typeof lines>();
@@ -51,14 +62,24 @@ export function rankLines(relations: readonly Relation[], regions: readonly Regi
     const ends = [regionOf.get(line.from)!.id, regionOf.get(line.to)!.id].sort();
     if (ends[0] !== ends[1]) pairs.set(ends.join(' '), [...(pairs.get(ends.join(' ')) ?? []), line]);
   }
-  const strongest = [...pairs.values()]
-    .map((all) => ({ count: all.length, line: all.sort((p, q) => q.weight - p.weight || byId(p, q))[0]! }))
-    .sort((p, q) => q.count - p.count || q.line.weight - p.line.weight || byId(p.line, q.line));
+  /** The most important line of a pair that has a decent way around everything else. */
+  const best = (all: typeof lines) => {
+    for (const line of all.sort((p, q) => q.weight - p.weight || byId(p, q)).slice(0, 4)) {
+      const own = [regionOf.get(line.from)!.id, regionOf.get(line.to)!.id];
+      const around = grounds.filter(({ id }) => !own.includes(id));
+      const way = wayAround(line.from, line.to, cards, [...grounds.map(({ name }) => name), ...around]);
+      if (!way) continue;
+      const points = [line.a, ...way, line.b];
+      const length = points.slice(1).reduce((sum, point, i) => sum + Math.hypot(point.x - points[i]!.x, point.y - points[i]!.y), 0);
+      if (length < line.length * DETOUR) return [{ line, around, count: all.length }];
+    }
+    return [];
+  };
+  const strongest = [...pairs.values()].flatMap(best).sort((p, q) => q.count - p.count || q.line.weight - p.line.weight || byId(p.line, q.line));
   let extra = Math.floor(regions.length / 3);
-  for (const { line } of strongest) {
+  for (const { line, around } of strongest) {
     const isNeeded = unite(`region ${regionOf.get(line.from)!.id}`, `region ${regionOf.get(line.to)!.id}`);
-    if (!isNeeded && extra-- <= 0) continue;
-    ranks.set(line.edge.id, 'between');
+    if (isNeeded || extra-- > 0) between.set(line.edge.id, around);
   }
-  return ranks;
+  return { drawn: new Set([...drawn.map(({ edge }) => edge.id), ...between.keys()]), between };
 }

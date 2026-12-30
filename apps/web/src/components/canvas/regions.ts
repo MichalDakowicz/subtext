@@ -18,7 +18,7 @@ export interface Region {
 }
 
 /** One or two cards need no name above them. */
-const NAMED_FROM = 3;
+export const NAMED_FROM = 3;
 export const LOOSE = 'loose';
 
 /** "The Fremen" and "Fremen" are the same. */
@@ -44,7 +44,8 @@ export function joinRegions(regions: Region[], entities: ReadonlyMap<string, Can
     linked.set(to, [...(linked.get(to) ?? []), { other: from, weight }]);
   }
   const links = (id: string) => linked.get(id) ?? [];
-  const kind = (id: string) => entities.get(id)!.kind;
+  // A region of cards that nothing links has no card as its id.
+  const kind = (id: string) => entities.get(id)?.kind;
   const regionOf = new Map(regions.flatMap((region) => region.members.map((id) => [id, region] as const)));
   const left = new Set(fresh);
 
