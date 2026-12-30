@@ -1,4 +1,4 @@
-import { AiProviderIdSchema, ResearchRunSchema, SpaceModeSchema, type ResearchRun } from '@subtext/shared';
+import { AiProviderIdSchema, ResearchRunSchema, SpaceModeSchema, type ResearchPoint, type ResearchRun } from '@subtext/shared';
 import { z } from 'zod';
 import { databaseError } from './clients.js';
 import { NotOwnedError, type ScopedClient } from './scoped-client.js';
@@ -8,13 +8,14 @@ import { NotOwnedError, type ScopedClient } from './scoped-client.js';
 const CoveredSchema = z.object({
   season: z.number().int(),
   episode: z.number().int(),
-  /** There was no text for it, so nobody was asked. */
+  /** No source has a text for it, so nobody was asked. */
   noText: z.literal(true).optional(),
 });
 export type Covered = z.infer<typeof CoveredSchema>;
 
 const TargetSchema = ResearchRunSchema.pick({
   titleId: true, episodes: true, left: true, notes: true, inputTokens: true, outputTokens: true, fix: true,
+  withoutText: true, unavailable: true,
 }).extend({
   /** How the title was looked up. Without texts it is worth another try once that changed. */
   lookup: z.string(),
@@ -42,6 +43,10 @@ type NewRun = Pick<ResearchRun, 'titleId' | 'mode' | 'provider' | 'model' | 'epi
 
 const INTERRUPTED = 'The research was interrupted by a restart of the server. What was saved until then stays.';
 
+/** Done with, whether it was read or there is nothing to read. */
+export const countDone = (covered: readonly Covered[], withoutText: readonly ResearchPoint[]) =>
+  covered.filter(({ noText }) => !noText).length + withoutText.length;
+
 function toStored(row: unknown): StoredRun | null {
   // Row-level security lets the user write these rows past the server, so one can hold anything.
   const parsed = RowSchema.safeParse(row);
@@ -55,9 +60,8 @@ function toStored(row: unknown): StoredRun | null {
       id, mode, provider, model, ...target, error,
       status: ended ?? (status === 'queued' ? 'running' : status),
       stopping: false,
-      done: covered.length,
+      done: countDone(covered, target.withoutText),
       reading: [],
-      withoutText: covered.filter(({ noText }) => noText).length,
     },
     covered,
     lookup,
@@ -65,11 +69,13 @@ function toStored(row: unknown): StoredRun | null {
 }
 
 function toRow({ run, covered, lookup }: StoredRun) {
-  const { titleId, episodes, left, notes, inputTokens, outputTokens, fix, status, error } = run;
+  const { titleId, episodes, left, notes, inputTokens, outputTokens, fix, withoutText, unavailable, status, error } = run;
   const ended = status === 'stopped' || status === 'interrupted' ? status : null;
   return {
     status: status === 'stopped' ? 'completed' : status === 'interrupted' ? 'failed' : status,
-    target_progress: { titleId, episodes, left, notes, inputTokens, outputTokens, fix, lookup, ended } satisfies z.infer<typeof TargetSchema>,
+    target_progress: {
+      titleId, episodes, left, notes, inputTokens, outputTokens, fix, withoutText, unavailable, lookup, ended,
+    } satisfies z.infer<typeof TargetSchema>,
     covered_episodes: covered,
     error_message: error,
     ...(status === 'running' ? {} : { finished_at: new Date().toISOString() }),
@@ -92,7 +98,7 @@ export async function listRuns(db: ScopedClient, spaceId: string): Promise<Store
 export async function insertRun(db: ScopedClient, spaceId: string, start: NewRun, lookup: string): Promise<StoredRun> {
   const empty = { status: 'running', notes: 0, inputTokens: 0, outputTokens: 0, error: null, fix: null } as const;
   const { mode, provider, model } = start;
-  const run = { ...start, ...empty, id: '', stopping: false, done: 0, reading: [], withoutText: 0 };
+  const run = { ...start, ...empty, id: '', stopping: false, done: 0, reading: [], withoutText: [], unavailable: [] };
   const [row] = rowsOf(
     await db.insert('research_runs', { space_id: spaceId, mode, provider, model, ...toRow({ run, covered: [], lookup }) }),
   );

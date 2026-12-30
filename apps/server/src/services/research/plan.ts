@@ -36,16 +36,30 @@ function seasonsUpTo(title: SpaceTitle, marker: ProgressCoord | undefined): { se
   return { seasons, uncounted };
 }
 
+/**
+ * What one knows before a sequel can give away how the title before it ends. So that waits until those are watched.
+ * Null: nothing to wait for.
+ */
+export function waitsFor(space: SpaceDetail, title: SpaceTitle): string | null {
+  const earlier = space.titles.slice(0, space.titles.findIndex(({ id }) => id === title.id));
+  const isWatched = (id: string) => space.progress.some(({ titleId, status }) => titleId === id && status === 'watched');
+  return earlier.find(({ id }) => !isWatched(id))?.title ?? null;
+}
+
 /** What the next run of this title reads: the first episodes up to the marker that none has read in this mode. */
 export function planEpisodes(
   space: SpaceDetail,
   title: SpaceTitle,
   runs: readonly StoredRun[],
-): Pick<ResearchPlan, 'episodes' | 'left' | 'read' | 'uncounted'> {
+): Pick<ResearchPlan, 'episodes' | 'left' | 'read' | 'uncounted' | 'waitsFor'> {
   const marker = space.progress.find(({ titleId }) => titleId === title.id);
   const { seasons, uncounted } = seasonsUpTo(title, marker);
   // Before watching there is a premise to prepare with, and nothing to look back at.
   const isBefore = space.mode === 'prepare' && (!marker || marker.status === 'not_started');
+  const waiting = isBefore ? waitsFor(space, title) : null;
+  if (waiting) {
+    return { episodes: [], left: 0, read: 0, uncounted: [], waitsFor: waiting };
+  }
   const isInRange = ({ season, episode }: ResearchPoint) =>
     isBefore ? season === 0 && episode === 0 : seasons.some((other) => other.season === season && episode >= 1 && episode <= other.count);
 
@@ -67,7 +81,7 @@ export function planEpisodes(
   if (open === 0) {
     // Nothing else is left, so those get another try. It costs nothing until there is a text.
     const again = [...withoutText.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
-    return { episodes: again.slice(0, PORTION), left: Math.max(0, again.length - PORTION), read: done.size, uncounted };
+    return { episodes: again.slice(0, PORTION), left: Math.max(0, again.length - PORTION), read: done.size, uncounted, waitsFor: null };
   }
   const episodes: ResearchPoint[] = [];
   const take = (point: ResearchPoint) => {
@@ -77,7 +91,7 @@ export function planEpisodes(
   for (const { season, count } of seasons) {
     for (let episode = 1; episode <= count && episodes.length < PORTION; episode++) take({ season, episode });
   }
-  return { episodes, left: open - episodes.length, read: done.size, uncounted };
+  return { episodes, left: open - episodes.length, read: done.size, uncounted, waitsFor: null };
 }
 
 export const isReached = (space: SpaceDetail, titleId: string, { season, episode }: ResearchPoint) =>

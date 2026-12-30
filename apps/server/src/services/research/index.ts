@@ -3,7 +3,7 @@ import type { AiProviderId, ResearchPlan, ResearchPoint, ResearchRun, SpaceDetai
 import { HTTPException } from 'hono/http-exception';
 import type { ServerConfig } from '../../config.js';
 import { changeSpace, loadSpaceForTools } from '../../db/content.js';
-import { insertRun, listRuns, markInterrupted, saveRun, type Covered, type StoredRun } from '../../db/research.js';
+import { countDone, insertRun, listRuns, markInterrupted, saveRun, type Covered, type StoredRun } from '../../db/research.js';
 import { createScopedServiceClient, type ScopedClient } from '../../db/scoped-client.js';
 import { PROVIDER_NAMES, readAiAccess } from '../../db/secrets.js';
 import { fail } from '../../http.js';
@@ -14,7 +14,7 @@ import { findTitle } from '../episodes.js';
 import { announceChange, announceResearch } from '../events.js';
 import type { createSources, SourceText } from '../sources/index.js';
 import { planNotes, type Planned } from './notes.js';
-import { isReached, lookupOf, markerAt, planEpisodes, seenAt } from './plan.js';
+import { isReached, lookupOf, markerAt, planEpisodes, seenAt, waitsFor } from './plan.js';
 import { toAnswer, toQuestion } from './question.js';
 
 // One run: texts of a few episodes, then question after question to the user's own AI. It is their money, so:
@@ -26,7 +26,8 @@ import { toAnswer, toQuestion } from './question.js';
 const BATCH = 2;
 /** Before another try to save what is paid for. */
 const SAVE_AGAIN_MS = [1_000, 5_000, 20_000];
-/** Wikipedia takes 10 calls a minute from somebody who does not say who they are. What it answered is kept in between. */
+/** Wikipedia takes 10 calls a minute from somebody who does not say who they are. What it answered is kept in between, so
+ *  another try gets further. After that the run goes on with the texts there are. */
 const LOAD_AGAIN_MS = [61_000, 61_000];
 
 interface Running extends StoredRun {
@@ -152,10 +153,9 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
     const last = run.episodes.at(-1)!;
     const isStopped = new Promise<null>((resolve) => stop.signal.addEventListener('abort', () => resolve(null), { once: true }));
 
-    const cover = async (points: readonly ResearchPoint[], noText?: true) => {
-      covered.push(...points.map((point) => ({ ...point, ...(noText && { noText }) })));
-      run.done = covered.length;
-      run.withoutText = covered.filter((point) => point.noText).length;
+    const cover = async (points: readonly Covered[]) => {
+      covered.push(...points);
+      run.done = countDone(covered, run.withoutText);
       if (!(await insist(() => saveRun(db, running)))) fail(404, 'Space not found');
       announceResearch(space.id);
     };
@@ -171,17 +171,19 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
     if (!loaded || stop.signal.aborted) {
       return;
     }
-    if (loaded.unavailable.length > 0) {
-      const names = loaded.unavailable.join(' and ');
-      throw new RunEnd(`${names} ${loaded.unavailable.length > 1 ? 'do' : 'does'} not answer right now, so your AI was not asked. Try again in a few minutes.`);
-    }
+    run.unavailable = loaded.unavailable;
     const textsOf = ({ season, episode }: ResearchPoint) =>
       loaded.texts.filter((text) => text.season === season && text.episode === episode);
     const readable = run.episodes.filter((point) => textsOf(point).length > 0);
-    if (readable.length < run.episodes.length) {
-      await cover(run.episodes.filter((point) => !readable.includes(point)), true);
+    run.withoutText = run.episodes.filter((point) => !readable.includes(point));
+    if (run.withoutText.length > 0) {
+      // While a source is away nobody knows whether there is a text. The next run looks again.
+      await cover(run.unavailable.length > 0 ? [] : run.withoutText.map((point) => ({ ...point, noText: true })));
     }
     if (readable.length === 0) {
+      if (run.unavailable.length > 0) {
+        throw new RunEnd(`${run.unavailable.join(' and ')} ${run.unavailable.length > 1 ? 'do' : 'does'} not answer right now, so your AI was not asked. Try again in a few minutes.`);
+      }
       throw title.mediaType === 'tv' && last.season > 0 && !title.releaseYear && !title.tvmazeId
         ? new RunEnd(`The episodes of ${title.title} cannot be looked up, because this space does not know the year it began. A title added with the TMDB search has one. Your AI was not asked.`)
         : new RunEnd(`No text was found for ${title.title} up to here, so your AI was not asked. The name of its Wikipedia page in Manage titles can help.`, 'titles');
@@ -207,7 +209,7 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
 
     const { space, visible, keys } = await loadSpaceForTools(db, ref, (now) => seenAt(now, titleIn(now), last));
     const title = titleIn(space);
-    if (!points.every((point) => isReached(space, title.id, point))) {
+    if (!points.every((point) => isReached(space, title.id, point)) || (last.season === 0 && waitsFor(space, title))) {
       throw new RunEnd('You went back in your progress, so the research ended there.');
     }
     // The model the user agreed to, and the key as it is now.
