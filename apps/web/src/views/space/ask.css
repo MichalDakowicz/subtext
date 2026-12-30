@@ -1,0 +1,138 @@
+.ask-answer {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  /* Between the rail and the edge, and beside the inspector. */
+  left: 68px;
+  right: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 100% - 84px);
+  max-height: min(340px, 45dvh);
+  margin: 0 auto;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-inspector);
+}
+
+.ask-answer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ask-answer-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.ask-answer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.ask-answer-body p {
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ask-answer-body .ask-answer-note {
+  color: var(--text-secondary);
+}
+
+.ask-answer-body .auth-banner {
+  margin: 0;
+}
+
+.ask-answer-actions,
+.ask-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ask-sources {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-sources li {
+  max-width: 100%;
+}
+
+.ask-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+}
+
+.ask-source span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ask-source .mono {
+  flex-shrink: 0;
+}
+
+button.ask-source {
+  color: var(--text-primary);
+  background-color: var(--surface-2);
+}
+
+button.ask-source:hover {
+  border-color: var(--border-selected);
+}
+
+@media (min-width: 768px) {
+  .sculpted-canvas:has(.canvas-inspector) .ask-answer {
+    right: 352px;
+    width: min(660px, 100% - 420px);
+  }
+}
+
+@media (max-width: 767px) {
+  .ask-answer {
+    position: static;
+    width: auto;
+    max-height: 40dvh;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+
+  /* The sheet of a card needs the room, and the answer is there again after it. */
+  .sculpted-canvas:has(.canvas-scrim) .ask-answer {
+    display: none;
+  }
+
+  .ask-source {
+    min-height: 36px;
+    padding: 0 var(--space-3);
+  }
+}

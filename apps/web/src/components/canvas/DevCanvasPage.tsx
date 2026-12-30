@@ -48,7 +48,7 @@ export default function DevCanvasPage() {
         }
         subHeader={<ViewTabs items={TABS} activeId="graph" onSelect={() => {}} />}
         leftRail={<IconRail items={RAIL} />}
-        bottomDock={<AskDock disabled />}
+        bottomDock={<AskDock value="" onChange={() => {}} onSubmit={() => {}} disabled />}
         scrollBody={false}
       >
         <SpaceCanvas

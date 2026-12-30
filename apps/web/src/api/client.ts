@@ -1,6 +1,8 @@
 import {
   AddTitleResponseSchema,
   ApiErrorSchema,
+  AskResponseSchema,
+  AskStoppedResponseSchema,
   BeatResponseSchema,
   BriefingResponseSchema,
   CastResponseSchema,
@@ -27,6 +29,7 @@ import {
   TmdbSearchResponseSchema,
   TmdbTitleResponseSchema,
   type AiProviderId,
+  type AskRequest,
   type CreateMcpTokenRequest,
   type CreateSpaceRequest,
   type MediaType,
@@ -53,6 +56,8 @@ import { UNREACHABLE } from '../lib/auth-config';
 const TIMEOUT_MS = 20_000;
 // The server asks TMDB for every season first.
 const SYNC_TIMEOUT_MS = 90_000;
+// The server gives up on an answer after 90 seconds, and says why.
+const ASK_TIMEOUT_MS = 110_000;
 const KEYS = '/api/settings/keys';
 
 export class ApiRequestError extends Error {
@@ -61,6 +66,8 @@ export class ApiRequestError extends Error {
     readonly status: number,
     /** The change would also take something hidden: send it again with `confirmHidden`. */
     readonly confirmHidden = false,
+    /** Where the user can put it right. */
+    readonly fix?: 'settings',
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -85,6 +92,7 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
     path: string,
     body?: unknown,
     timeout = TIMEOUT_MS,
+    stop?: AbortSignal,
   ): Promise<T> {
     let response: Response;
     try {
@@ -96,7 +104,7 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(timeout),
+        signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(stop ? [stop] : [])]),
       });
     } catch {
       throw new ApiRequestError(UNREACHABLE, 0);
@@ -112,6 +120,7 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
         error.success ? error.data.error : `The server answered with an error (HTTP ${response.status}).`,
         response.status,
         error.success && error.data.confirmHidden,
+        error.data?.fix,
       );
     }
     const parsed = schema.safeParse(payload);
@@ -162,6 +171,10 @@ export function createApi({ getToken, onUnauthorized, fetchImpl }: ApiOptions) {
     startResearch: (spaceId: string, body: StartResearchRequest) =>
       call(ResearchResponseSchema, 'POST', `${space(spaceId)}/research`, body),
     stopResearch: (spaceId: string) => call(ResearchResponseSchema, 'POST', `${space(spaceId)}/research/stop`),
+    /** `stop` ends the waiting. The question itself ends with `stopAsk`. */
+    ask: (spaceId: string, body: AskRequest, stop: AbortSignal) =>
+      call(AskResponseSchema, 'POST', `${space(spaceId)}/ask`, body, ASK_TIMEOUT_MS, stop),
+    stopAsk: (spaceId: string) => call(AskStoppedResponseSchema, 'POST', `${space(spaceId)}/ask/stop`),
     setProgress: (spaceId: string, titleId: string, body: SetProgressRequest) =>
       call(ProgressResponseSchema, 'PUT', `${title(spaceId, titleId)}/progress`, body),
     savePositions: (spaceId: string, body: SetPositionsRequest) =>

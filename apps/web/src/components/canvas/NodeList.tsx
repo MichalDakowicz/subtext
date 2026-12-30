@@ -11,10 +11,12 @@ export interface NodeListProps {
   onSelect: (id: string) => void;
   /** Which cards are listed. Their lines still name the ones that are not. */
   keep?: (id: string) => boolean;
+  /** The cards of an answer: the others step back. */
+  lit?: ReadonlySet<string> | null;
 }
 
 /** The phone form of the canvas: lane filter pills over one stacked list. */
-export function NodeList({ entities, facts, relations, selectedId, onSelect, keep = () => true }: NodeListProps) {
+export function NodeList({ entities, facts, relations, selectedId, onSelect, keep = () => true, lit = null }: NodeListProps) {
   const [filter, setFilter] = useState<CanvasLane | 'all'>('all');
   const shown = canvasEntities(entities);
   const names = new Map(shown.map((entity) => [entity.id, entity.name]));
@@ -43,7 +45,7 @@ export function NodeList({ entities, facts, relations, selectedId, onSelect, kee
                   key={entity.id}
                   type="button"
                   data-node-id={entity.id}
-                  className={`canvas-card${backing === 'interpretation' ? ' canvas-card--interpretation' : ''}${selectedId === entity.id ? ' canvas-card--selected' : ''}`}
+                  className={`canvas-card${backing === 'interpretation' ? ' canvas-card--interpretation' : ''}${selectedId === entity.id ? ' canvas-card--selected' : ''}${lit && !lit.has(entity.id) ? ' canvas-card--dimmed' : ''}`}
                   aria-pressed={selectedId === entity.id}
                   onClick={() => onSelect(entity.id)}
                 >

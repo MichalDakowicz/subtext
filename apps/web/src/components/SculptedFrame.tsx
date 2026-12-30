@@ -9,6 +9,8 @@ export interface SculptedFrameProps {
   subHeader?: ReactNode;
   leftRail?: ReactNode;
   bottomDock?: ReactNode;
+  /** Lies over the canvas, on top of the dock. On a phone it takes its own room. */
+  aboveDock?: ReactNode;
   scrollBody?: boolean;
   bodyClassName?: string;
   canvasLabel?: string;
@@ -28,6 +30,7 @@ export function SculptedFrame({
   subHeader,
   leftRail,
   bottomDock,
+  aboveDock,
   scrollBody = true,
   bodyClassName,
   canvasLabel = 'Subtext workspace',
@@ -64,6 +67,7 @@ export function SculptedFrame({
 
         {bottomDock ? (
           <div className="sculpted-bottom-dock-wrap">
+            {aboveDock}
             <div className="sculpted-bottom-dock">
               <ConcaveFillet className="sculpted-fillet--dock-left" />
               <ConcaveFillet className="sculpted-fillet--dock-right" />

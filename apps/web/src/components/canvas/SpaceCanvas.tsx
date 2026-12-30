@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Confidence, SpaceMode } from '@subtext/shared';
 import { useEpisodeTag } from '../../lib/episode-tag';
 import { useIsPhone } from '../../lib/useIsPhone';
@@ -28,6 +28,7 @@ export interface SpaceCanvasProps {
   titleOrder?: TitleOrder;
   onMove?: (id: string, position: Point) => void;
   onWhy?: (id: string) => void;
+  canAsk?: boolean;
   /** Prepare dims what is only an interpretation; Debrief, the default, shows it fully. */
   mode?: SpaceMode;
   /** The node to open with: selected and in view. */
@@ -42,10 +43,16 @@ export interface SpaceCanvasProps {
   allLines?: boolean;
   /** Height of what covers the canvas at the top. */
   top?: number;
+  /** The cards the open answer rests on: they are lit. A new list is a new answer. */
+  answer?: readonly string[] | null;
+  /** What lies over the bottom of the canvas. */
+  cover?: RefObject<HTMLElement | null>;
+  /** The card to open. A new object opens it again; the one it starts with does nothing. */
+  pick?: { readonly id: string } | null;
 }
 
 /** S3: the graph (a list on phones) with its inspector. Needs a `ReactFlowProvider` above it. */
-export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, mode, openAt = null, marker, onEdit, confidence = null, allLines, top }: SpaceCanvasProps) {
+export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy, canAsk, mode, openAt = null, marker, onEdit, confidence = null, allLines, top, answer = null, cover, pick = null }: SpaceCanvasProps) {
   const isPhone = useIsPhone();
   const tag = useEpisodeTag();
   const root = useRef<HTMLDivElement>(null);
@@ -63,6 +70,21 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     setSheetOpen(false);
   }
   if (focusId !== null && !entities.some((entity) => entity.id === focusId)) setFocusId(null);
+  const lit = useMemo(() => {
+    const cards = canvasEntities(entities).filter(({ id }) => answer?.includes(id));
+    return cards.length > 0 ? new Set(cards.map(({ id }) => id)) : null;
+  }, [entities, answer]);
+  // An answer is shown on the map.
+  const [lastAnswer, setLastAnswer] = useState(answer);
+  if (lastAnswer !== answer) {
+    setLastAnswer(answer);
+    if (lit) setFocusId(null);
+  }
+  const [lastPick, setLastPick] = useState(pick);
+  if (lastPick !== pick) {
+    setLastPick(pick);
+    if (pick) select(pick.id);
+  }
   const drawerOpen = selected !== null && (!isPhone || sheetOpen);
   // Asking for the interpretations brings them forward.
   const rootClass = `canvas-root${mode === 'prepare' && confidence !== 'interpretation' ? ' canvas-root--prepare' : ''}`;
@@ -92,6 +114,18 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
     // Once, for what the page was opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The same on the phone for an answer and for a source of it.
+  useEffect(() => {
+    const first = lit && [...lit][0];
+    if (isPhone && first) cardOf(first)?.scrollIntoView({ block: 'start' });
+    // Only for a new answer, not for every refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer]);
+  useEffect(() => {
+    if (isPhone && pick) cardOf(pick.id)?.scrollIntoView({ block: 'center' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick]);
 
   function leaveFocus() {
     const id = focusId!;
@@ -139,7 +173,15 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
       onSelect={(id) => select(id, true)}
       onClose={close}
       onFocus={focusOnCanvas}
-      onWhy={onWhy}
+      onWhy={
+        onWhy &&
+        ((id) => {
+          // The answer comes behind the sheet.
+          setSheetOpen(false);
+          onWhy(id);
+        })
+      }
+      canAsk={canAsk}
       onEdit={onEdit}
       takeFocus={takeFocus || isPhone}
     />
@@ -163,6 +205,10 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           confidence={confidence}
           allLines={allLines}
           top={top}
+          lit={lit}
+          answer={answer}
+          cover={cover}
+          pick={pick}
         />
         {drawer}
       </div>
@@ -179,6 +225,7 @@ export function SpaceCanvas({ entities, facts, edges, titleOrder, onMove, onWhy,
           relations={relations}
           selectedId={selected?.id ?? null}
           onSelect={(id) => select(id)}
+          lit={lit}
         />
         {selected ? (
           <div className="canvas-inspect-bar">

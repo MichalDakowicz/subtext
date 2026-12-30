@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GraphResponse, ResearchPlan, ResearchRun, SetProgressRequest, SpaceTitle } from '@subtext/shared';
+import type { AskAnswer, GraphResponse, ResearchPlan, ResearchRun, SetProgressRequest, SpaceTitle } from '@subtext/shared';
 import { createApi } from '../../api/client';
 import { RouterProvider } from '../../lib/router';
 import SpaceView from '../SpaceView';
@@ -172,6 +172,8 @@ describe('the space page', () => {
   /** The research on the server, and what was sent to start or stop it. */
   let research: ResearchRun | null = null;
   let sent: unknown[] = [];
+  /** The question on its way to the user's AI. */
+  let reply!: (response: Response) => void;
 
   const progress = () => [{ titleId: SHOW, status: 'in_progress', season: 1, episode: marker }];
   const graph = (): GraphResponse =>
@@ -210,6 +212,17 @@ describe('the space page', () => {
         ai: { provider: 'anthropic', model: 'claude-sonnet-5-6' }, aiProblem: null,
       };
       return Response.json({ plan });
+    }
+    if (path.endsWith('/ask/stop')) {
+      sent.push('stop');
+      return Response.json({ stopped: true });
+    }
+    if (path.endsWith('/ask')) {
+      sent.push(JSON.parse(String(init.body)));
+      return new Promise((resolve, reject) => {
+        reply = resolve;
+        init.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error));
+      });
     }
     if (path.includes('/research')) {
       if (init.method === 'POST') {
@@ -448,5 +461,70 @@ describe('the space page', () => {
     expect(inspect()).toBeNull();
     await change(() => (names = ['Ines', 'Sable']));
     expect(inspect()).toBeNull();
+  });
+
+  const answer: AskAnswer = {
+    statements: [{ text: 'Sable keeps the ledger.', sources: [{ id: 'n1', kind: 'fact', label: 'Sable', cardIds: ['Sable'], titleId: SHOW, season: 1, episode: 1 }] }],
+    complete: true,
+  };
+  const answerBox = () => container.querySelector('.ask-answer');
+  const question = () => field('Ask the spoiler-safe graph');
+  async function ask(text: string) {
+    await type(question(), text);
+    await click(container.querySelector('[aria-label="Ask the graph"]')!);
+  }
+  const answerWith = async (response: Response) => {
+    await act(async () => reply(response));
+    await settle();
+  };
+
+  it('shows no answer from another point of the story, neither an open one nor one that comes late', async () => {
+    await ask('Who has the ledger?');
+    await answerWith(Response.json({ answer }));
+    expect(answerBox()!.textContent).toContain('Sable keeps the ledger.');
+    await click(forward());
+    expect(answerBox()).toBeNull();
+    await act(async () => puts[0]!.answer());
+    await settle();
+    expect(answerBox()).toBeNull();
+
+    await ask('And now?');
+    await click(forward());
+    expect(sent.at(-1)).toBe('stop');
+    await answerWith(Response.json({ answer }));
+    await act(async () => puts[1]!.answer());
+    await settle();
+    expect(answerBox()).toBeNull();
+  });
+
+  it('ends a question at the server with Stop, gives its text back, and takes the next one', async () => {
+    await ask('Who has the ledger?');
+    const late = reply;
+    await click(button('Stop'));
+    await settle();
+    expect(sent.at(-1)).toBe('stop');
+    expect([answerBox(), question().value]).toEqual([null, 'Who has the ledger?']);
+
+    await ask('Who is Ines?');
+    await act(async () => late(Response.json({ answer })));
+    expect(answerBox()!.textContent).toContain('Reading your notes...');
+  });
+
+  it('lights the cards of an answer and opens the one of a source', async () => {
+    await ask('Who has the ledger?');
+    await answerWith(Response.json({ answer }));
+    const isDimmed = (name: string) => card(name)!.classList.contains('canvas-card--dimmed');
+    expect([isDimmed('Ines'), isDimmed('Sable')]).toEqual([true, false]);
+    await click(answerBox()!.querySelector('.ask-source')!);
+    expect(container.querySelector('.canvas-inspect-bar')!.textContent).toContain('Sable');
+  });
+
+  it('leads to Settings when the key is what is wrong, and keeps the question', async () => {
+    await ask('Who has the ledger?');
+    await answerWith(Response.json({ error: 'The key was refused.', fix: 'settings' }, { status: 409 }));
+    expect(answerBox()!.textContent).toContain('The key was refused.');
+    expect(question().value).toBe('Who has the ledger?');
+    await click(button('Open Settings'));
+    expect(window.location.pathname).toBe('/settings');
   });
 });

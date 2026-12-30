@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import type { Confidence, SetProgressRequest, SpaceTitle } from '@subtext/shared';
+import { MAX_QUESTION, type AskSource, type Confidence, type SetProgressRequest, type SpaceTitle } from '@subtext/shared';
+import { AskDock } from '../components/AskDock';
 import { Banner } from '../components/Banner';
 import type { EditTarget } from '../components/canvas/edit-target';
+import { canvasEntities } from '../components/canvas/graph';
 import { SpaceCanvas } from '../components/canvas/SpaceCanvas';
 import { ZoomControls } from '../components/canvas/ZoomControls';
 import { IconRail } from '../components/IconRail';
@@ -25,6 +27,8 @@ import { FilmTitles } from '../lib/episode-tag';
 import { matchSpaceRoute, useRouter } from '../lib/router-context';
 import { useAction } from '../lib/useAction';
 import { useIsPhone } from '../lib/useIsPhone';
+import { AskAnswer } from './space/AskAnswer';
+import './space/ask.css';
 import { CastSkeleton, CastView } from './space/CastView';
 import { EditDialog } from './space/edit/EditDialog';
 import { LinkTitleModal } from './library/LinkTitleModal';
@@ -40,6 +44,7 @@ import { SubtextView, type SubtextFilter } from './space/SubtextView';
 import type { Order } from './space/timeline';
 import { TimelineView } from './space/TimelineView';
 import './space/space.css';
+import { useAsk } from './space/useAsk';
 import { useSpaceGraph } from './space/useSpaceGraph';
 
 const UNDO_MS = 8_000;
@@ -88,6 +93,16 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   const [linking, setLinking] = useState<SpaceTitle | null>(null);
   const [researching, setResearching] = useState(false);
   const [closedRun, setClosedRun] = useState(() => localStorage.getItem(CLOSED_RUN));
+  // Here, so that the answer stays while another view is open.
+  const marker = data && !stale ? JSON.stringify(data.graph.progress) : null;
+  const ask = useAsk(space.api, spaceId, marker);
+  const answerCards = useMemo(
+    () => ask.asked?.answer?.statements.flatMap(({ sources }) => sources.flatMap(({ cardIds }) => cardIds)) ?? null,
+    [ask.asked?.answer],
+  );
+  const [pick, setPick] = useState<{ id: string } | null>(null);
+  const answerBox = useRef<HTMLElement>(null);
+  const askInput = useRef<HTMLInputElement>(null);
   const addNote = useRef<HTMLButtonElement>(null);
   const deleted = useRef<EditTarget['type']>(undefined);
   // What opened the dialog goes with a deleted record or a linked title: focus goes to what stays. After the dialog is gone.
@@ -108,6 +123,30 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
     const timer = setTimeout(() => setUndo(null), UNDO_MS);
     return () => clearTimeout(timer);
   }, [undo]);
+
+  const closeAnswer = () => {
+    // The button that has the focus goes with it. On a phone the keyboard would come up.
+    if (!isPhone && answerBox.current?.contains(document.activeElement)) askInput.current?.focus();
+    ask.close();
+  };
+  const closeAnswerRef = useRef(closeAnswer);
+  useEffect(() => {
+    closeAnswerRef.current = closeAnswer;
+  });
+  const canCloseAnswer = ask.asked !== null && !ask.isWaiting;
+  useEffect(() => {
+    if (!canCloseAnswer) return;
+    const onKey = (event: KeyboardEvent) => {
+      // One thing at a time: what is open above it, or what one is in, goes first.
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if ((event.target as Element).closest('.canvas-inspector') || document.querySelector('dialog[open], :popover-open')) return;
+      event.preventDefault();
+      closeAnswerRef.current();
+    };
+    // Before the canvas, which listens at the window.
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [canCloseAnswer]);
 
   const titles = useMemo(() => sortByWatchOrder(data?.space.titles ?? []), [data?.space.titles]);
   const titleOrder = useMemo(() => Object.fromEntries(titles.map((title, index) => [title.id, index])), [titles]);
@@ -150,6 +189,15 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
     if (id !== view) navigate(id === 'graph' ? base : `${base}/${id}`);
   };
   const openInGraph = (entityId: string) => navigate(`${base}?node=${encodeURIComponent(entityId)}`);
+  const onCanvas = new Set(canvasEntities(entities).map(({ id }) => id));
+  function openerOf({ kind, cardIds }: AskSource) {
+    const card = cardIds.find((id) => onCanvas.has(id));
+    if (card) return () => (view === 'graph' ? setPick({ id: card }) : openInGraph(card));
+    // The glossary is a part of the briefing before watching.
+    const isTerm = shown?.space.mode === 'prepare' && entities.some(({ id }) => cardIds.includes(id));
+    const place = kind === 'beat' ? 'timeline' : kind === 'briefing' || isTerm ? 'subtext' : null;
+    return place && place !== view ? () => show(place) : undefined;
+  }
   const at = title ? markerLabel(title, markerOf(title.id)) : '';
 
   const run = space.research?.id === closedRun ? null : space.research;
@@ -223,7 +271,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
   }
   const tools =
     view === 'graph' && shown && !missing ? (
-      <div className="space-tools" role="group" aria-label="Canvas tools">
+      <>
         {hasCanvas ? (
           <>
             <div className="view-tabs" role="group" aria-label="Show">
@@ -256,7 +304,7 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
           {/* The phone's dock has room for the sign only. */}
           <span className={isPhone ? 'sr-only' : undefined}>Add note</span>
         </button>
-      </div>
+      </>
     ) : undefined;
 
   return (
@@ -266,7 +314,34 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
       <SculptedFrame
         canvasLabel="Space"
         scrollBody={false}
-        bottomDock={tools}
+        bottomDock={
+          shown ? (
+            <AskDock
+              tools={tools}
+              value={ask.draft}
+              onChange={ask.setDraft}
+              onSubmit={(question) => void ask.ask(question)}
+              disabled={ask.isWaiting || marker === null}
+              input={askInput}
+            />
+          ) : undefined
+        }
+        aboveDock={
+          ask.asked ? (
+            <AskAnswer
+              asked={ask.asked}
+              titles={titles}
+              openerOf={openerOf}
+              box={answerBox}
+              canResearch={!cannotResearch}
+              onStop={ask.stop}
+              onClose={closeAnswer}
+              onSettings={openSettings}
+              onResearch={() => setResearching(true)}
+              onAddNote={newNote}
+            />
+          ) : null
+        }
         leftRail={
           <IconRail
             items={[
@@ -444,6 +519,14 @@ export default function SpaceView({ spaceId }: { spaceId: string }) {
                 allLines={allLines}
                 top={mapTop}
                 marker={JSON.stringify(shown.graph.progress)}
+                onWhy={(id) => {
+                  if (!isPhone) askInput.current?.focus();
+                  void ask.ask(`Why does "${entities.find((entity) => entity.id === id)!.name}" matter?`.slice(0, MAX_QUESTION), id);
+                }}
+                canAsk={!ask.isWaiting}
+                answer={answerCards}
+                cover={answerBox}
+                pick={pick}
               />
             </div>
             {stale && !error ? (

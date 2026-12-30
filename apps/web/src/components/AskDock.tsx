@@ -1,32 +1,34 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { MAX_QUESTION } from '@subtext/shared';
 import { ArrowRightIcon } from './Icons';
 import './ShellChrome.css';
 
 export interface AskDockProps {
   tools?: ReactNode;
   placeholder?: string;
+  value: string;
+  onChange: (question: string) => void;
+  onSubmit: (question: string) => void;
+  /** A question can be typed, but not sent now. */
   disabled?: boolean;
-  onSubmit?: (question: string) => void;
+  input?: RefObject<HTMLInputElement | null>;
 }
 
 export function AskDock({
   tools,
   placeholder = 'Ask the graph about characters, beats, or subtext...',
-  disabled = false,
+  value,
+  onChange,
   onSubmit,
+  disabled = false,
+  input,
 }: AskDockProps) {
   const inputId = useId();
-  const [query, setQuery] = useState('');
-  const isDisabled = disabled || !onSubmit;
+  const question = value.trim();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = query.trim();
-    if (isDisabled || !trimmed || !onSubmit) {
-      return;
-    }
-    onSubmit(trimmed);
-    setQuery('');
+    if (!disabled && question) onSubmit(question);
   }
 
   return (
@@ -46,20 +48,17 @@ export function AskDock({
         </label>
         <input
           id={inputId}
+          ref={input}
           type="text"
           className="ask-dock-input"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          disabled={isDisabled}
+          maxLength={MAX_QUESTION}
           autoComplete="off"
+          enterKeyHint="send"
         />
-        <button
-          type="submit"
-          className="ask-dock-submit"
-          aria-label="Ask the graph"
-          disabled={isDisabled || query.trim().length === 0}
-        >
+        <button type="submit" className="ask-dock-submit" aria-label="Ask the graph" disabled={disabled || !question}>
           <ArrowRightIcon size={14} />
         </button>
       </form>

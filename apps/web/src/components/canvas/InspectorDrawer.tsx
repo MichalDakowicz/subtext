@@ -35,8 +35,10 @@ export interface InspectorDrawerProps {
   onSelect: (id: string) => void;
   onClose: () => void;
   onFocus: (id: string) => void;
-  /** Without it there is no "Why does this matter?": it comes with Ask. */
+  /** Without it there is no "Why does this matter?". */
   onWhy?: (id: string) => void;
+  /** Not while another question is on its way. */
+  canAsk?: boolean;
   /** Without it nothing can be changed. */
   onEdit?: (target: EditTarget) => void;
   /** Move keyboard focus into the drawer when it opens or changes entity. */
@@ -97,6 +99,7 @@ export function InspectorDrawer({
   onClose,
   onFocus,
   onWhy,
+  canAsk = true,
   onEdit,
   takeFocus = false,
 }: InspectorDrawerProps) {
@@ -251,7 +254,7 @@ export function InspectorDrawer({
           Focus on canvas
         </button>
         {onWhy ? (
-          <button type="button" className="canvas-btn canvas-btn--primary" onClick={() => onWhy(entity.id)}>
+          <button type="button" className="canvas-btn canvas-btn--primary" disabled={!canAsk} onClick={() => onWhy(entity.id)}>
             Why does this matter?
           </button>
         ) : null}

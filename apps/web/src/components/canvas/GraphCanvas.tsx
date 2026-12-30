@@ -23,7 +23,7 @@ import { OverviewMap } from './OverviewMap';
 import { mapAtRest } from './ranking';
 import { RegionNames } from './RegionNames';
 import { routeEdges } from './routing';
-import { densestPart, DISTANT_ZOOM, FAR_ZOOM, firstViewport, frame, INSPECTOR_SPACE, isInView, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
+import { densestPart, DISTANT_ZOOM, FAR_ZOOM, firstViewport, frame, INSPECTOR_SPACE, isInView, MIN_NAMES_ZOOM, MIN_ZOOM, motionDuration, openingViewport, type Size } from './viewport';
 import './canvas.css';
 
 const nodeTypes = { card: GraphNodeCard };
@@ -52,6 +52,14 @@ export interface GraphCanvasProps {
   allLines?: boolean;
   /** Height of what covers the canvas at the top. */
   top?: number;
+  /** The cards of the open answer stand out, until one looks at another one. */
+  lit?: ReadonlySet<string> | null;
+  /** Changes with every answer: the canvas goes to its cards. */
+  answer?: unknown;
+  /** What lies over the bottom of the canvas. */
+  cover?: RefObject<HTMLElement | null>;
+  /** Changes when the selected card is asked for again. */
+  pick?: unknown;
 }
 
 /** Tells the styles how far away the map is, without drawing it again. */
@@ -79,6 +87,10 @@ export function GraphCanvas({
   confidence = null,
   allLines = false,
   top = 28,
+  lit: cited = null,
+  answer = null,
+  cover,
+  pick = null,
 }: GraphCanvasProps) {
   const flow = useReactFlow<CardNode, RoutedEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -148,18 +160,25 @@ export function GraphCanvas({
   const { positions } = focus ?? map;
 
   // In focus the card in the middle is the one that is open: that its lines are its own says nothing there.
-  const activeId = hoveredId ?? (focus ? null : selectedId);
+  const isAnswer = cited !== null && !focus && hoveredId === null && (selectedId === null || cited.has(selectedId));
+  const activeId = hoveredId ?? (focus || isAnswer ? null : selectedId);
   const active = activeId !== null && positions.has(activeId) ? activeId : null;
-  const lit = useMemo(
-    () => (active === null ? null : new Set([active, ...relationsOf(relations, active).map(({ edge }) => otherEnd(edge, active))])),
-    [active, relations],
-  );
-  // The lines of the card one looks at that are not drawn at rest.
+  const lit = useMemo(() => {
+    if (isAnswer) return cited;
+    return active === null ? null : new Set([active, ...relationsOf(relations, active).map(({ edge }) => otherEnd(edge, active))]);
+  }, [active, relations, isAnswer, cited]);
+  /** The lines of the card one looks at, or between the cards of the answer. */
+  const litRelations = useMemo(() => {
+    if (isAnswer) return relations.filter(({ edge }) => cited.has(edge.fromEntityId) && cited.has(edge.toEntityId));
+    return active === null ? [] : relationsOf(relations, active);
+  }, [active, relations, isAnswer, cited]);
+  // The ones that are not drawn at rest.
   const extra = useMemo(() => {
-    const own = active === null || focus ? [] : relationsOf(relations, active).filter(({ edge }) => !settledRoutes.has(edge.id));
+    const own = focus ? [] : litRelations.filter(({ edge }) => !settledRoutes.has(edge.id));
     const names = grounds.map((ground) => ground.name);
     return { relations: own, routes: routeEdges(own, positions, { names, between: new Map(), tabs: [] }) };
-  }, [active, focus, relations, settledRoutes, positions, grounds]);
+  }, [focus, litRelations, settledRoutes, positions, grounds]);
+  const litEdges = new Set(litRelations.map(({ edge }) => edge.id));
 
   const byId = useMemo(
     () => new Map(entities.map((entity) => [entity.id, { entity, backing: confidenceOf(facts, entity.id) }])),
@@ -197,7 +216,7 @@ export function GraphCanvas({
     !focus && grounds.some((ground) => x > ground.x && x < ground.x + ground.width && y > ground.y && y < ground.y + ground.height);
   const flowEdges: RoutedEdge[] = (focus?.relations ?? [...drawn, ...extra.relations]).map(({ edge }) => {
     const route = (focus ?? map).routes.get(edge.id) ?? extra.routes.get(edge.id)!;
-    const isLit = edge.fromEntityId === active || edge.toEntityId === active;
+    const isLit = litEdges.has(edge.id);
     return {
       id: edge.id,
       type: 'routed',
@@ -210,7 +229,7 @@ export function GraphCanvas({
         interpretation: edge.confidence === 'interpretation',
         labelled: isLit || focus !== null || route.free,
         lit: isLit,
-        dimmed: active !== null ? !isLit : confidence !== null && edge.confidence !== confidence,
+        dimmed: lit !== null ? !isLit : confidence !== null && edge.confidence !== confidence,
         onGround,
       },
     };
@@ -220,10 +239,12 @@ export function GraphCanvas({
     return relationsOf(relations, id).map(({ edge }) => positions.get(otherEnd(edge, id))!);
   }
 
-  /** The part of the canvas the inspector leaves free. */
+  /** The part of the canvas that the inspector and an answer leave free. */
   function roomBeside(inspector: boolean): Size | null {
     const box = wrapper.current?.getBoundingClientRect();
-    return box ? { width: box.width - (inspector ? INSPECTOR_SPACE : 0), height: box.height } : null;
+    if (!box) return null;
+    const bottom = Math.min(box.bottom, cover?.current?.getBoundingClientRect().top ?? box.bottom);
+    return { width: box.width - (inspector ? INSPECTOR_SPACE : 0), height: bottom - box.top };
   }
 
   function opening(room: Size) {
@@ -263,15 +284,31 @@ export function GraphCanvas({
     }
   }
 
+  /** Where all cards of the answer can be read, or at least the most of them. Null when they can already. */
+  function answerView(room: Size, view: Viewport): Viewport | null {
+    const cards = [...(cited ?? [])].flatMap((id) => positions.get(id) ?? []);
+    if (cards.length === 0 || (view.zoom >= MIN_NAMES_ZOOM && cards.every((card) => isInView(view, room, card)))) return null;
+    const all = frame(room, cards[0]!, cards, MIN_NAMES_ZOOM, 0);
+    if (all.zoom > 0) return all;
+    const part = densestPart(room, cards);
+    return frame(room, part[0]!, part);
+  }
+
+  function showAnswer() {
+    const room = roomBeside(selectedId !== null);
+    const view = room && answerView(room, flow.getViewport());
+    if (view) void flow.setViewport(view, { duration: motionDuration() });
+  }
+
   /** The card in the middle with all that is around it. With very many links the edges stay outside, so that it can be read. */
   function showFocus() {
     const room = roomBeside(selectedId !== null);
     if (room) void flow.setViewport(frame(room, positions.get(focusId!)!, [...positions.values()], FAR_ZOOM));
   }
 
-  const act = useRef({ reveal, follow, showFocus });
+  const act = useRef({ reveal, follow, showFocus, showAnswer });
   useLayoutEffect(() => {
-    act.current = { reveal, follow, showFocus };
+    act.current = { reveal, follow, showFocus, showAnswer };
   });
 
   const ring = focus?.positions;
@@ -290,7 +327,15 @@ export function GraphCanvas({
 
   useEffect(() => {
     if (selectedId !== null) act.current.reveal(selectedId);
-  }, [selectedId]);
+  }, [selectedId, pick]);
+
+  // What the canvas opens with is looked at in `onInit`.
+  const shownAnswer = useRef(answer);
+  useEffect(() => {
+    if (shownAnswer.current === answer) return;
+    shownAnswer.current = answer;
+    act.current.showAnswer();
+  }, [answer]);
 
   const known = useRef({ marker, ids: new Set(positions.keys()) });
   useEffect(() => {
@@ -323,7 +368,9 @@ export function GraphCanvas({
         onInit={(instance) => {
           const point = openAt ? positions.get(openAt) : undefined;
           const room = roomBeside(point !== undefined);
-          if (room) void instance.setViewport(point ? frame(room, point, linkedTo(openAt!)) : (firstViewport(room, [...positions.values()], top) ?? opening(room)));
+          if (!room) return;
+          const first = point ? frame(room, point, linkedTo(openAt!)) : (firstViewport(room, [...positions.values()], top) ?? opening(room));
+          void instance.setViewport((point ? null : answerView(room, first)) ?? first);
         }}
         onPaneClick={() => (focus ? onLeaveFocus?.() : onSelect(null))}
         onNodeMouseEnter={(_, node) => setHoveredId(node.id)}
@@ -338,7 +385,7 @@ export function GraphCanvas({
         <button type="button" className="canvas-btn canvas-back" onClick={onLeaveFocus}>
           Back to the map
         </button>
-      ) : selectedId === null && hoveredId === null ? (
+      ) : selectedId === null && hoveredId === null && !isAnswer ? (
         <CanvasHint cards={positions} />
       ) : null}
     </div>

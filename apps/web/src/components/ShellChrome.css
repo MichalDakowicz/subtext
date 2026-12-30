@@ -168,10 +168,14 @@
   min-width: 0;
 }
 
+.sculpted-bottom-dock:has(.ask-dock-tools) {
+  max-width: 960px;
+}
+
 .ask-dock-tools {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
@@ -203,10 +207,6 @@
 
 .ask-dock-input::placeholder {
   color: var(--text-muted);
-}
-
-.ask-dock-input:focus {
-  outline: none;
 }
 
 .ask-dock-input:disabled {
@@ -270,12 +270,26 @@
     gap: var(--space-1);
   }
 
-  .ask-dock-tools,
+  .ask-dock {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
   .ask-dock-divider {
     display: none;
   }
 
+  .ask-dock-form {
+    flex: none;
+  }
+
   .ask-dock-input {
-    font-size: var(--text-md);
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .ask-dock-submit {
+    width: 44px;
+    height: 44px;
   }
 }

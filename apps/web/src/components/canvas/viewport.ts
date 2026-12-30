@@ -14,7 +14,7 @@ const MIN_FRAME_ZOOM = 0.75;
 const MIN_OPENING_ZOOM = 0.9;
 const MARGIN = 24;
 /** Names of cards are at most 27px on the map, as in the styles, and need 11px on the screen to be read. */
-const MIN_NAMES_ZOOM = 11 / 27;
+export const MIN_NAMES_ZOOM = 11 / 27;
 
 export interface Size {
   width: number;
