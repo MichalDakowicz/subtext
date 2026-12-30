@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSources, type SourceText, type SourceTitle } from './index.js';
-import { plain, sections, templates } from './wikitext.js';
+import { plain, sections, sentences, templates } from './wikitext.js';
 
 interface Episode {
   name: string;
@@ -152,14 +152,20 @@ describe('a series, at every point of it', () => {
     expect(at((await load(CHERNOBYL, 'in_progress', 1, 2)).texts, 'TVmaze')).toEqual(['1x1', '1x2']);
   });
 
-  // Bug: a longer season is another cut (La Casa de Papel: 15 parts, 13 known).
-  it.each([
-    ['shorter', { '1': 7, '2': 4 }],
-    ['longer', { '1': 7, '2': 2 }],
-    ['longer before the marker', { '1': 6, '2': 3 }],
-  ])('gives nothing for a season that TVmaze counts %s than the title', async (_case, episodeCounts) => {
-    const { texts } = await load({ ...BREAKING_BAD, episodeCounts }, 'in_progress', 2, 2);
-    expect(at(texts).filter((point) => point.startsWith('2x'))).toEqual([]);
+  // Bug: a shorter season has two episodes as one, so its number means a later one.
+  it('gives nothing for a marker season that TVmaze counts shorter than the title, and says which', async () => {
+    const { texts, doubtful } = await load({ ...BREAKING_BAD, episodeCounts: { '1': 7, '2': 4 } }, 'in_progress', 2, 2);
+    expect(at(texts)).toEqual(['1x1', '1x2', '1x3', '1x4', '1x5', '1x6', '1x7']);
+    expect(doubtful).toEqual([{ season: 2, episode: 1 }, { season: 2, episode: 2 }]);
+  });
+
+  // Bug: a split double episode (Lost, Friends) either shifts numbers or, if all is dropped, leaves nothing.
+  it('keeps of a season that is longer by one only what Wikipedia calls the same, and judges the next on its own', async () => {
+    const title = { ...BREAKING_BAD, episodeCounts: { '1': 6, '2': 3 } };
+    answers.wikipedia['Breaking Bad season 1'] = answers.wikipedia['Breaking Bad season 1']!.replace("Cat's in the Bag...", 'Another name');
+    const { texts, doubtful } = await load(title, 'in_progress', 2, 2);
+    expect(at(texts, 'TVmaze')).toEqual(['1x1', '1x3', '1x4', '2x1', '2x2']);
+    expect(doubtful).toContainEqual({ season: 1, episode: 5 });
   });
 
   // Bug: "watched" lets in what aired after the title was saved.
@@ -200,6 +206,9 @@ describe('a series, at every point of it', () => {
       'In episode 7 he dies.',
       'The seventh episode tells it.',
       'It comes back in the finale.',
+      'The second series shows why.',
+      'That is S2E1.',
+      'See episodes 1 and 8.',
     ];
     const unseen = '<span style="display:none">Unseen one.</span>{{hidden|Unseen two.}}<!-- Unseen three. -->';
     edit(CHERNOBYL_PAGE, /(ShortSummary\s*=\s*)/, `$1Stays in, in the first season. ${unseen} ${ahead.join(' ')} `);
@@ -225,6 +234,22 @@ describe('a series, at every point of it', () => {
       answers.search.Sherlock!.push(namesake);
     }
     expect((await load({ ...SHERLOCK, releaseYear: year }, 'watched', 9999, 9999)).texts).toEqual([]);
+  });
+});
+
+describe('a table that cannot be read', () => {
+  // Bug: Money Heist is headed "Part 1", so nothing checks the numbers and another cut goes through.
+  it('counts as unchecked, not as no table', async () => {
+    edit(CHERNOBYL_PAGE, /\|\s*EpisodeNumber2?\s*=[^\n]*/g, '');
+    const { texts, doubtful } = await load(CHERNOBYL, 'in_progress', 1, 2);
+    expect(texts).toEqual([]);
+    expect(doubtful).toHaveLength(2);
+  });
+
+  it('matches the second name of an episode, as of a translated series', async () => {
+    answers.episodes['30770']![0]!.name = 'Geheimnisse';
+    edit(CHERNOBYL_PAGE, /\|\s*Title\s*=.*1:23:45.*/, "| Title = Secrets\n| AltTitle = {{lang|de|Geheimnisse}}");
+    expect(at((await load(CHERNOBYL, 'in_progress', 1, 1)).texts)).toEqual(['1x1']);
   });
 });
 
@@ -293,17 +318,49 @@ describe('outside services', () => {
     ['sends too much', () => new Response('x'.repeat(4_000_001))],
   ])('gives no episode that could not be checked when Wikipedia %s', async (_case, answer) => {
     failing('en.wikipedia.org', answer);
-    expect(await load(CHERNOBYL, 'watched', 9999, 9999)).toEqual({ texts: [], unavailable: ['Wikipedia'] });
+    expect(await load(CHERNOBYL, 'watched', 9999, 9999)).toMatchObject({ texts: [], unavailable: ['Wikipedia'] });
     // Answered, and there is no page: TVmaze counts alone.
     answers.wikipedia = {};
     vi.stubGlobal('fetch', vi.fn(async (url: URL) => serve(url)));
     expect(at((await load(CHERNOBYL, 'watched', 9999, 9999)).texts)).toHaveLength(5);
   });
 
+  // Bug: the show page came, the season pages did not, and TVmaze goes on unchecked.
+  it('drops TVmaze when the call for the season tables fails', async () => {
+    let calls = 0;
+    failing('en.wikipedia.org', (url) => (++calls > 1 ? new Response(null, { status: 500 }) : serve(url)));
+    const { texts, doubtful } = await load(BREAKING_BAD, 'in_progress', 1, 4);
+    expect(texts).toEqual([]);
+    expect(doubtful).toHaveLength(4);
+  });
+
+  // Bug: a slow series keeps a load, and everyone behind it in the queue, without end.
+  it('asks nothing more after three minutes', async () => {
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    failing('en.wikipedia.org', (url) => {
+      now += 100_000;
+      return serve(url);
+    });
+    const { unavailable } = await load(BREAKING_BAD, 'in_progress', 1, 4);
+    expect(unavailable).toEqual(['Wikipedia']);
+    expect(asked.filter((url) => url.host === 'en.wikipedia.org')).toHaveLength(2);
+  });
+
+  // Bug: a redirect leads the server to another address.
+  it('follows no redirect', async () => {
+    await load(CHERNOBYL, 'in_progress', 1, 1);
+    for (const [, init] of vi.mocked(fetch).mock.calls) {
+      expect(init).toMatchObject({ redirect: 'manual' });
+    }
+    failing('en.wikipedia.org', () => new Response(null, { status: 302, headers: { location: 'https://evil.example/' } }));
+    expect((await load(DUNE, 'not_started')).unavailable).toEqual(['Wikipedia']);
+  });
+
   // Bug: without the episode list, rows are matched by number alone.
   it('gives no episodes at all when TVmaze is down', async () => {
     failing('api.tvmaze.com', slow);
-    expect(await load(CHERNOBYL, 'watched', 9999, 9999)).toEqual({ texts: [], unavailable: ['TVmaze'] });
+    expect(await load(CHERNOBYL, 'watched', 9999, 9999)).toEqual({ texts: [], unavailable: ['TVmaze'], doubtful: [] });
   });
 
   it('waits and asks again when told to slow down', async () => {
@@ -350,15 +407,55 @@ describe('outside services', () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
-  it('stays quick on markup that never closes', () => {
-    const started = performance.now();
-    for (const part of ['<ref ', '<a ', '<i style="display:none">', '[//x ', '[[a', '{| ', '( ', '= ', '== =', '{{a| ']) {
-      const text = part.repeat(160_000 / part.length);
-      plain(text);
-      sections(text);
-      templates(text);
+  // Bug: a pattern that backtracks, or a loop inside a loop, and the server stands still for every user.
+  it('stays quick on long runs and repeated pieces, wherever a text is read', async () => {
+    const pieces = [
+      ...'[]{}()<>|=\'"!-/\\*#:;.,&_ \t\nas1',
+      '[//', '[[', ']]', '{{', '}}', '{{a|', '{|', '|}', '<ref ', '<ref>', '<a ', '<!--', '<i style="display:none">', '</ref ',
+      '== ', '== =', '= ', '__A', '&#', '( ', '" ', '. A', 'part ', '(1', 'season ', 'episodes 1, ', 'one and ', 'S1E',
+      '{{Episode list}}', '== Season 1 ==\n', '{{a|b=', '[[a|', '2000 ', "''", '“',
+    ];
+    const openers = ['', '[//', '<', '== ', '{{', '[[', '{| ', '&', '"', 'episode ', '('];
+    const slow: string[] = [];
+    for (const piece of pieces) {
+      for (const opener of openers) {
+        const text = opener + piece.repeat(Math.ceil(300_000 / piece.length));
+        const started = performance.now();
+        plain(text);
+        sections(text);
+        templates(text);
+        sentences(text);
+        const took = performance.now() - started;
+        if (took > 1500) {
+          slow.push(`${JSON.stringify(opener)} ${JSON.stringify(piece)} ${Math.round(took)} ms`);
+        }
+      }
     }
-    expect(performance.now() - started).toBeLessThan(4000);
+    expect(slow).toEqual([]);
+  }, 120_000);
+
+  // The same through the module: its own patterns for premises, films, rows and summaries.
+  it('stays quick on a whole load of such pages', async () => {
+    const long = ['a', ' ', 'part ', '(1', 'season ', 'episodes 1, ', 'one and ', '2000 ', '" ', '. A', 'the following '].map(
+      (piece) => piece.repeat(Math.ceil(50_000 / piece.length)),
+    );
+    const blob = long.join('\n');
+    answers.wikipedia['Dune (2021 film)'] =
+      `{{Infobox film\n| released = 2021\n}}\n${blob}\n== Production ==\n${blob}`.slice(0, 600_000);
+    answers.wikipedia['Chernobyl (miniseries)'] =
+      `{{Infobox television\n| first_aired = 2019\n}}\n${'== Season 1 ==\n{{Episode list|EpisodeNumber2=9|Title=a}}\n'.repeat(9000)}` +
+      `{{Episode list|EpisodeNumber2=1|Title=1:23:45|ShortSummary=${blob.replaceAll('|', '')}}}`.slice(0, 60_000);
+    answers.episodes['30770']![0]!.summary = blob;
+    const started = performance.now();
+    await load(DUNE, 'not_started');
+    await load(DUNE, 'watched', 1, 1);
+    await load(CHERNOBYL, 'watched', 9999, 9999);
+    expect(performance.now() - started).toBeLessThan(6000);
+  }, 60_000);
+
+  it('reads no page longer than any real one', async () => {
+    answers.wikipedia['Dune (2021 film)'] += ' '.repeat(600_000);
+    expect(await load(DUNE, 'not_started')).toMatchObject({ texts: [], unavailable: ['Wikipedia'] });
   });
 
   // Bug: a page name from the user asks for further pages, or goes to another address.
