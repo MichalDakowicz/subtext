@@ -291,9 +291,20 @@ describe('when something is missing', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('works with the texts of one source while the other is away, and keeps the rest for the next run', async () => {
+  it('works with the texts there are while a source is away, and keeps the rest for the next run', async () => {
     summaries[1] = null;
-    wikipedia = () => new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+    // It has the list of episodes, and gives up before the page of the second one.
+    const pages: Record<string, string> = {
+      'Harbour (2020 TV series)': '{{Infobox television | first_aired = 2020 }}',
+      'List of Harbour episodes':
+        '==Episodes==\n{{Episode list | EpisodeNumber = 1 | Title = Part 1 }}\n{{Episode list | EpisodeNumber = 2 | Title = [[Second (Harbour)|Part 2]] }}',
+    };
+    wikipedia = (titles) =>
+      titles.includes('Second (Harbour)')
+        ? new Response(null, { status: 503 })
+        : Response.json({
+            query: { pages: titles.map((title) => (pages[title] ? { title, revisions: [{ slots: { main: { content: pages[title] } } }] } : { title, missing: true })) },
+          });
     const space = await createSpace('prepare', 2);
     serveAi([says([fact('one', 'S1E1', 1)], { entities: [ada('S1E1')] })]);
     await space.start();

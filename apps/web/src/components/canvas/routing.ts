@@ -1,23 +1,47 @@
-import { along, cardCentre, insideCard, linesCross, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { along, cardBox, cardCentre, insideBox, insideCard, linesCross, NODE_HEIGHT, NODE_WIDTH, type Box, type Point } from './geometry';
 import type { Relation } from './graph';
 
 export interface Route {
   /** From the card that acts to the one it is done to, with the corners it goes around. */
   points: Point[];
   path: string;
-  label: Point & { width: number };
+  label: LabelBox;
+  /** Its place far out, where it is written bigger. Only for the lines between regions, when there is room. */
+  farLabel: LabelBox | null;
+  /** It ties two regions. */
+  between: boolean;
   /** Nothing else is under the label. One that is not free shows only while its card is looked at. */
   free: boolean;
 }
 
-export const LABEL_HEIGHT = 20;
-export const LABEL_MAX = 190;
-/** Average width of a letter of the label, and its padding. */
-const LETTER = 6.3;
-const LABEL_PADDING = 20;
+export interface LabelBox extends Box {
+  /** The text as it is broken into lines. */
+  text: string;
+}
+
+/** What a label takes. `letter` is the average width of one. */
+const LABEL = { letter: 6.1, line: 14, padding: 14, spare: 4 };
+const FAR_LABEL = { letter: 12.6, line: 28, padding: 16, spare: 4 };
+/** In letters: about as wide as the room between two columns, so that a label fits between two rows of cards. */
+const LABEL_WIDTH = 20;
+const FAR_WIDTHS = [18, 15, 12];
+
+/** The text in as few lines as `width` letters allow, all about as long. */
+function labelSize(text: string, width: number, { letter, line, padding, spare }: typeof LABEL): Omit<LabelBox, 'x' | 'y'> {
+  const breakAt = (most: number) =>
+    text.split(' ').reduce<string[]>((lines, word) => {
+      const last = lines.at(-1);
+      return last !== undefined && last.length + 1 + word.length <= most ? [...lines.slice(0, -1), `${last} ${word}`] : [...lines, word];
+    }, []);
+  const { length } = breakAt(width);
+  let least = Math.ceil(text.length / length);
+  while (breakAt(least).length > length) least++;
+  const lines = breakAt(least);
+  return { text: lines.join('\n'), width: Math.max(...lines.map((item) => item.length)) * letter + padding, height: length * line + spare };
+}
 
 /** A line keeps this far from cards that are not its own. */
-const CLEARANCE = 8;
+export const CLEARANCE = 8;
 /** How far from the corner of a card a line turns, and how much further out the next one that turns there. */
 const CORNER = 13;
 const CORNER_STEP = 5;
@@ -28,24 +52,24 @@ const RADIUS = 24;
 const PORT_GAP = 14;
 
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
-const lengthOf = (points: readonly Point[]) => points.slice(1).reduce((sum, point, i) => sum + distance(points[i]!, point), 0);
+export const lengthOf = (points: readonly Point[]) => points.slice(1).reduce((sum, point, i) => sum + distance(points[i]!, point), 0);
 
 interface Turn {
   x: number;
   y: number;
-  card: Point;
   /** Away from the card, on each axis. */
   out: Point;
 }
 
-/** The shortest way from `start` to `end` around these cards. `null` when they close every way. */
-function shortestWay(start: Point, end: Point, around: readonly Point[]): Turn[] | null {
+const passes = (a: Point, b: Point, { x, y, width, height }: Box, gap: number) => insideBox(a, b, x - gap, y - gap, x + width + gap, y + height + gap) !== null;
+
+/** The shortest way from `start` to `end` around these boxes. `null` when they close every way. */
+function shortestWay(start: Point, end: Point, around: readonly Box[]): Turn[] | null {
   const turns: Turn[] = around.flatMap((card) =>
     [-1, 1].flatMap((x) =>
       [-1, 1].map((y) => ({
-        x: x < 0 ? card.x - CORNER : card.x + NODE_WIDTH + CORNER,
-        y: y < 0 ? card.y - CORNER : card.y + NODE_HEIGHT + CORNER,
-        card,
+        x: x < 0 ? card.x - CORNER : card.x + card.width + CORNER,
+        y: y < 0 ? card.y - CORNER : card.y + card.height + CORNER,
         out: { x, y },
       })),
     ),
@@ -65,7 +89,7 @@ function shortestWay(start: Point, end: Point, around: readonly Point[]): Turn[]
     for (const point of [...turns, end]) {
       const cost = known.get(next)!.cost + distance(next, point) + BEND;
       if (done.has(point) || cost >= (known.get(point)?.cost ?? Infinity)) continue;
-      if (!around.some((card) => insideCard(next, point, card, CLEARANCE))) known.set(point, { cost, from: next });
+      if (!around.some((card) => passes(next, point, card, CLEARANCE))) known.set(point, { cost, from: next });
     }
   }
   const way: Turn[] = [];
@@ -73,24 +97,23 @@ function shortestWay(start: Point, end: Point, around: readonly Point[]): Turn[]
   return way;
 }
 
-/** Where the line between two cards turns to go around the others; nowhere when it is free. */
-function wayAround(a: string, b: string, cards: ReadonlyMap<string, Point>): Turn[] {
+/** Where the line between two cards turns to go around the others and around `closed`; nowhere when it is free, `null` when there is no way. */
+export function wayAround(a: string, b: string, cards: ReadonlyMap<string, Point>, closed: readonly Box[] = []): Turn[] | null {
   const start = cardCentre(cards.get(a)!);
   const end = cardCentre(cards.get(b)!);
-  const others = [...cards].filter(([id]) => id !== a && id !== b).map(([, card]) => card);
-  const around = new Set<Point>();
+  const others = [...[...cards].filter(([id]) => id !== a && id !== b).map(([, card]) => cardBox(card)), ...closed];
+  const around = new Set<Box>();
   let way: Turn[] | null = [];
-  // Only cards that turn out to be in the way are looked at: few, also on a big map.
+  // Only what turns out to be in the way is looked at: little, also on a big map.
   for (;;) {
     const points: Point[] = [start, ...way, end];
     const before = around.size;
-    for (const card of others) {
-      if (!around.has(card) && points.some((point, i) => i > 0 && insideCard(points[i - 1]!, point, card, CLEARANCE))) around.add(card);
+    for (const box of others) {
+      if (!around.has(box) && points.some((point, i) => i > 0 && passes(points[i - 1]!, point, box, CLEARANCE))) around.add(box);
     }
     if (around.size === before) return way;
     way = shortestWay(start, end, [...around]);
-    // Cards the user put on top of each other can close every way.
-    if (!way) return [];
+    if (!way) return null;
   }
 }
 
@@ -153,11 +176,11 @@ function pointAt(points: readonly Point[], t: number): Point {
 }
 
 /** Whether a line runs through the box of a label. */
-function crossesLabel(a: Point, b: Point, label: Route['label']): boolean {
+function crossesLabel(a: Point, b: Point, label: LabelBox): boolean {
   const left = label.x - label.width / 2;
   const right = label.x + label.width / 2;
-  const top = label.y - LABEL_HEIGHT / 2;
-  const bottom = label.y + LABEL_HEIGHT / 2;
+  const top = label.y - label.height / 2;
+  const bottom = label.y + label.height / 2;
   if ((a.x < left && b.x < left) || (a.x > right && b.x > right) || (a.y < top && b.y < top) || (a.y > bottom && b.y > bottom)) return false;
   return (
     linesCross(a, b, { x: left, y: top }, { x: right, y: bottom }) || linesCross(a, b, { x: left, y: bottom }, { x: right, y: top })
@@ -165,16 +188,27 @@ function crossesLabel(a: Point, b: Point, label: Route['label']): boolean {
 }
 
 /** From the middle outwards. */
-const LABEL_PLACES = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((step) => (step ? [0.5 - step * 0.05, 0.5 + step * 0.05] : [0.5]));
+const LABEL_PLACES = Array.from({ length: 15 }, (_, step) => (step ? [0.5 - step * 0.03, 0.5 + step * 0.03] : [0.5])).flat();
+
+/** What a line stays clear of besides the cards. */
+export interface Ground {
+  /** The names of the regions, as they are written. */
+  names: readonly Box[];
+  /** A line between two regions goes around the others, and its label is read from far away too. The most important first. */
+  between: ReadonlyMap<string, readonly Box[]>;
+  /** What hangs on the cards far out. */
+  tabs: readonly Box[];
+}
 
 /** One line per relation, with its label at a free place on it. */
-export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<string, Point>): Map<string, Route> {
+export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<string, Point>, { names, between, tabs }: Ground = { names: [], between: new Map(), tabs: [] }): Map<string, Route> {
   const ends: End[] = [];
   const turnsAt = new Map<string, number>();
   const lines = relations.map(({ edge }) => {
     const from = cards.get(edge.fromEntityId)!;
     const to = cards.get(edge.toEntityId)!;
-    const turns = wayAround(edge.fromEntityId, edge.toEntityId, cards);
+    // Cards the user put on top of each other can close every way.
+    const turns = wayAround(edge.fromEntityId, edge.toEntityId, cards, [...names, ...(between.get(edge.id) ?? [])]) ?? wayAround(edge.fromEntityId, edge.toEntityId, cards) ?? [];
     const way = turns.map(({ x, y, out }): Point => {
       const key = `${x} ${y}`;
       const used = turnsAt.get(key) ?? 0;
@@ -192,31 +226,24 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
   for (const line of lines) {
     // Keeping a distance from the next line must not push this one behind a card.
     const { fromEntityId, toEntityId } = line.edge;
-    const behind = [...cards].some(
-      ([id, card]) => id !== fromEntityId && id !== toEntityId && line.points.some((point, i) => i > 0 && insideCard(line.points[i - 1]!, point, card, 1)),
-    );
+    const others = [...[...cards].filter(([id]) => id !== fromEntityId && id !== toEntityId).map(([, card]) => cardBox(card)), ...names];
+    const behind = others.some((box) => line.points.some((point, i) => i > 0 && passes(line.points[i - 1]!, point, box, 1)));
     if (behind) line.points = line.clear;
   }
 
   const routes = new Map<string, Route>();
-  const taken: Route['label'][] = [];
   // The shortest first: they have the fewest places to choose from.
   const shortestFirst = lines
     .map((line) => ({ ...line, length: lengthOf(line.points) }))
     .sort((p, q) => p.length - q.length || p.edge.id.localeCompare(q.edge.id));
-  for (const { edge, points } of shortestFirst) {
-    const width = Math.min(LABEL_MAX, Math.ceil(edge.label.length * LETTER) + LABEL_PADDING);
-    let best: { label: Route['label']; hits: number; score: number } | null = null;
-    for (const t of LABEL_PLACES) {
-      const label = { ...pointAt(points, t), width };
-      let hits = 0;
-      for (const card of cards.values()) {
-        const centre = cardCentre(card);
-        if (Math.abs(centre.x - label.x) < (NODE_WIDTH + width) / 2 + 4 && Math.abs(centre.y - label.y) < (NODE_HEIGHT + LABEL_HEIGHT) / 2 + 4) hits += 1;
-      }
-      for (const other of taken) {
-        if (Math.abs(other.x - label.x) < (other.width + width) / 2 + 4 && Math.abs(other.y - label.y) < LABEL_HEIGHT + 2) hits += 1;
-      }
+  const meet = (a: Box, b: Box, gap: number) => Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap && Math.abs(a.y - b.y) < (a.height + b.height) / 2 + gap;
+  const centred = (box: Box) => ({ ...box, x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  const boxes = [...[...cards.values()].map(cardBox), ...names].map(centred);
+  const placeLabel = ({ edge, points }: (typeof lines)[number], sizes: readonly Omit<LabelBox, 'x' | 'y'>[], around: readonly Box[], taken: Box[], gap: number, apart: number) => {
+    let best: { label: LabelBox; hits: number; score: number } | null = null;
+    for (const [size, t] of sizes.flatMap((size) => LABEL_PLACES.map((t) => [size, t] as const))) {
+      const label = { ...pointAt(points, t), ...size };
+      const hits = around.filter((box) => meet(box, label, gap)).length + taken.filter((box) => meet(box, label, apart)).length;
       let score = hits * 1000 + Math.abs(t - 0.5);
       if (best && score >= best.score) continue;
       for (const line of lines) {
@@ -225,8 +252,22 @@ export function routeEdges(relations: readonly Relation[], cards: ReadonlyMap<st
       if (!best || score < best.score) best = { label, hits, score };
       if (best.score < 0.01) break;
     }
-    taken.push(best!.label);
-    routes.set(edge.id, { points, path: draw(points), label: best!.label, free: best!.hits === 0 });
+    if (best!.hits === 0) taken.push(best!.label);
+    return best!;
+  };
+  const [near, far]: [Box[], Box[]] = [[], []];
+  const farBoxes = [...boxes, ...tabs.map(centred)];
+  // Far out there is little room: the most important ones choose first.
+  const farLabels = new Map<string, LabelBox>();
+  for (const id of between.keys()) {
+    const line = lines.find(({ edge }) => edge.id === id);
+    const placed = line && placeLabel(line, FAR_WIDTHS.map((width) => labelSize(line.edge.label, width, FAR_LABEL)), farBoxes, far, 0, FAR_LABEL.line);
+    if (placed?.hits === 0) farLabels.set(id, placed.label);
+  }
+  for (const line of shortestFirst) {
+    const { edge, points } = line;
+    const { label, hits } = placeLabel(line, [labelSize(edge.label, LABEL_WIDTH, LABEL)], boxes, near, 3, 3);
+    routes.set(edge.id, { points, path: draw(points), label, farLabel: farLabels.get(edge.id) ?? null, between: between.has(edge.id), free: hits === 0 });
   }
   return routes;
 }

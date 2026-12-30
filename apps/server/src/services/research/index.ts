@@ -26,9 +26,9 @@ import { toAnswer, toQuestion } from './question.js';
 const BATCH = 2;
 /** Before another try to save what is paid for. */
 const SAVE_AGAIN_MS = [1_000, 5_000, 20_000];
-/** Wikipedia takes 10 calls a minute from somebody who does not say who they are. What it answered is kept in between, so
- *  another try gets further. After that the run goes on with the texts there are. */
-const LOAD_AGAIN_MS = [61_000, 61_000];
+/** A source that did not answer is left alone for a minute. What it did answer is kept, so another try gets further. After
+ *  that the run goes on with the texts there are. */
+const LOAD_AGAIN_MS = 61_000;
 
 interface Running extends StoredRun {
   readonly run: ResearchRun;
@@ -163,9 +163,8 @@ export function createResearch(config: ServerConfig, sources: ReturnType<typeof 
     // Up to the last episode of this run, also when the user is further: nothing later is even fetched.
     const load = () => Promise.race([sources.loadSources(title, markerAt(title, last)), isStopped]);
     let loaded = await load();
-    for (const wait of LOAD_AGAIN_MS) {
-      if (!loaded || loaded.unavailable.length === 0) break;
-      await Promise.race([sleep(wait), isStopped]);
+    if (loaded && loaded.unavailable.length > 0) {
+      await Promise.race([sleep(LOAD_AGAIN_MS), isStopped]);
       loaded = stop.signal.aborted ? null : await load();
     }
     if (!loaded || stop.signal.aborted) {

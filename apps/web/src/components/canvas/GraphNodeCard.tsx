@@ -9,6 +9,8 @@ export type CardNode = Node<
     backing: Confidence | null;
     selected: boolean;
     dimmed: boolean;
+    /** Lines of this card that are not drawn. */
+    more: number;
     onSelect: (id: string, fromKeyboard: boolean) => void;
     onFocusChange: (id: string | null) => void;
   },
@@ -16,7 +18,7 @@ export type CardNode = Node<
 >;
 
 export function GraphNodeCard({ data }: NodeProps<CardNode>) {
-  const { entity, backing, selected, dimmed } = data;
+  const { entity, backing, selected, dimmed, more } = data;
   const className = [
     'canvas-card',
     `canvas-card--${entity.lane}`,
@@ -43,7 +45,13 @@ export function GraphNodeCard({ data }: NodeProps<CardNode>) {
         onBlur={() => data.onFocusChange(null)}
       >
         <NodeSummary entity={entity} backing={backing} />
+        {more > 0 ? <span className="sr-only">{more === 1 ? '1 more link' : `${more} more links`}</span> : null}
       </button>
+      {more > 0 ? (
+        <span className="canvas-more" aria-hidden="true">
+          +{more}
+        </span>
+      ) : null}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </>
   );

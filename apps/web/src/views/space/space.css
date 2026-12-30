@@ -2,6 +2,22 @@
   height: 100%;
 }
 
+/* The map goes on under the line of status, which is empty most of the time. */
+@media (min-width: 768px) {
+  .space-graph {
+    height: calc(100% + 44px);
+    margin-top: -44px;
+  }
+
+  .sculpted-canvas:has(.space-graph) .sculpted-sub-header {
+    pointer-events: none;
+  }
+
+  .sculpted-canvas:has(.space-graph) :is(.view-switch, .space-status) > * {
+    pointer-events: auto;
+  }
+}
+
 /* Opacity, not visibility: React Flow sets its own nodes visible. */
 .space-graph--stale {
   opacity: 0;
@@ -29,9 +45,12 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  padding: 0 var(--space-2);
   min-width: 0;
   font-size: var(--text-sm);
   color: var(--text-secondary);
+  background-color: var(--bg-canvas);
+  border-radius: var(--radius-sm);
 }
 
 .space-status .auth-banner {
@@ -242,8 +261,8 @@
   width: 100%;
 }
 
-.space-labels--on,
-.space-labels--on:hover:not(:disabled) {
+.space-lines--on,
+.space-lines--on:hover:not(:disabled) {
   background-color: var(--surface-3);
   border-color: var(--border-selected);
 }

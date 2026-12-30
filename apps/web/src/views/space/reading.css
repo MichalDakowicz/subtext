@@ -15,6 +15,14 @@
   max-width: 1120px;
 }
 
+.sculpted-canvas:has(.read-column) {
+  --plain-column: 884px;
+}
+
+.sculpted-canvas:has(.read-column--wide) {
+  --plain-column: 1184px;
+}
+
 .read-header {
   display: flex;
   flex-wrap: wrap;

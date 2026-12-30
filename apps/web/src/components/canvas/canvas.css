@@ -47,6 +47,7 @@
 }
 
 .canvas-graph .canvas-card {
+  position: relative;
   height: 100%;
   overflow: hidden;
   cursor: pointer;
@@ -150,8 +151,12 @@
 
 .canvas-graph--far .canvas-name {
   -webkit-line-clamp: 3;
-  font-size: var(--text-xl);
-  line-height: 28px;
+  font-size: clamp(20px, calc(12px / var(--zoom)), 27px);
+  line-height: 1.12;
+}
+
+.canvas-graph--far .canvas-portrait {
+  display: none;
 }
 
 .canvas-graph--far .canvas-sub,
@@ -268,17 +273,17 @@
 /* Sits in a gap of its own line: the canvas shows behind it. */
 .canvas-edge-label {
   position: absolute;
-  padding: 0 var(--space-2);
+  padding: 1px var(--space-2);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--text-xs);
   font-weight: var(--font-medium);
-  line-height: 18px;
+  line-height: 14px;
+  text-align: center;
+  white-space: pre;
   color: var(--text-secondary);
   background-color: var(--bg-canvas);
   border: 1px solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
 }
 
 .canvas-edge-label.is-lit {
@@ -293,8 +298,111 @@
   color: var(--text-muted);
 }
 
-.canvas-graph--far .canvas-edge-label {
+.canvas-graph--far .canvas-edge-label:not(.canvas-edge-label--far),
+.canvas-graph--near .canvas-edge-label--far {
   display: none;
+}
+
+.canvas-edge-label--far {
+  font-size: 24px;
+  line-height: 28px;
+}
+
+.canvas-dots {
+  position: absolute;
+  /* Under the bars too: one field of dots over the whole canvas, which the frame cuts off. */
+  inset: -160px -40px -100px -80px;
+  isolation: isolate;
+}
+
+.sculpted-canvas:has(.canvas-dots) {
+  background-image: none;
+}
+
+.sculpted-body--fixed:has(.canvas-dots) {
+  overflow: visible;
+}
+
+.canvas-region {
+  position: absolute;
+  z-index: -1;
+  /* The dots shine through a little. */
+  background-color: color-mix(in srgb, var(--canvas-ground) 60%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 28px;
+  pointer-events: none;
+}
+
+.canvas-edge-label.is-on-ground {
+  background-color: var(--canvas-ground);
+}
+
+/* As large on the screen from far away as close by. */
+.canvas-region-name {
+  position: absolute;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(24px, calc(21px / var(--zoom)), 58px);
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-secondary);
+}
+
+.canvas-more {
+  position: absolute;
+  right: 12px;
+  bottom: 14px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 14px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* Far out the name needs the whole card: a tab hangs on its edge. */
+.canvas-graph--far .canvas-more {
+  top: 100%;
+  right: 36px;
+  bottom: auto;
+  padding: 0 8px;
+  font-size: 24px;
+  line-height: 27px;
+  background-color: var(--surface-1);
+  border: 2px solid var(--border-default);
+  border-top: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.canvas-graph--distant .canvas-more,
+.canvas-graph--distant .canvas-edge-label--far {
+  display: none;
+}
+
+.canvas-graph--distant .canvas-name {
+  opacity: 0;
+}
+
+.canvas-graph--focus :is(.react-flow__nodes, .react-flow__edges, .react-flow__edgelabel-renderer) {
+  animation: canvas-appear 180ms var(--ease-fast);
+}
+
+.canvas-back {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-6);
+  z-index: 5;
+}
+
+@keyframes canvas-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.canvas-graph .canvas-edge--between {
+  stroke: var(--text-secondary);
 }
 
 /* Drawn bigger far out, so that they stay visible there. */

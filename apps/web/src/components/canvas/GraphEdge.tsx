@@ -1,9 +1,9 @@
 import { BaseEdge, EdgeLabelRenderer, type Edge as FlowEdge, type EdgeProps } from '@xyflow/react';
 import type { Point } from './geometry';
-import { LABEL_HEIGHT, LABEL_MAX, type Route } from './routing';
+import type { Route } from './routing';
 
 export type RoutedEdge = FlowEdge<
-  { route: Route; label: string; interpretation: boolean; labelled: boolean; lit: boolean; dimmed: boolean },
+  { route: Route; label: string; interpretation: boolean; onGround: (label: Point) => boolean; labelled: boolean; lit: boolean; dimmed: boolean },
   'routed'
 >;
 
@@ -19,7 +19,8 @@ function arrowHead(from: Point, tip: Point): string {
 
 export function GraphEdge({ id, data }: EdgeProps<RoutedEdge>) {
   if (!data) return null;
-  const { route, label, lit, dimmed } = data;
+  const { route, lit, dimmed } = data;
+  const boxes = [data.labelled ? { box: route.label, far: '' } : null, route.farLabel ? { box: route.farLabel, far: ' canvas-edge-label--far' } : null].flatMap((item) => item ?? []);
   const state = `${lit ? ' is-lit' : ''}${dimmed ? ' is-dimmed' : ''}`;
   return (
     <>
@@ -27,24 +28,20 @@ export function GraphEdge({ id, data }: EdgeProps<RoutedEdge>) {
         id={id}
         path={route.path}
         interactionWidth={0}
-        className={`canvas-edge${data.interpretation ? ' canvas-edge--interpretation' : ''}${state}`}
+        className={`canvas-edge${data.interpretation ? ' canvas-edge--interpretation' : ''}${route.between ? ' canvas-edge--between' : ''}${state}`}
       />
       <path className={`canvas-arrow${state}`} d={arrowHead(route.points.at(-2)!, route.points.at(-1)!)} />
-      {data.labelled ? (
-        <EdgeLabelRenderer>
+      <EdgeLabelRenderer>
+        {boxes.map(({ box, far }) => (
           <span
-            className={`canvas-edge-label${state}`}
-            title={label}
-            style={{
-              maxWidth: LABEL_MAX,
-              height: LABEL_HEIGHT,
-              transform: `translate(-50%, -50%) translate(${route.label.x}px, ${route.label.y}px)`,
-            }}
+            key={far}
+            className={`canvas-edge-label${far}${data.onGround(box) ? ' is-on-ground' : ''}${state}`}
+            style={{ transform: `translate(-50%, -50%) translate(${box.x}px, ${box.y}px)` }}
           >
-            {label}
+            {box.text}
           </span>
-        </EdgeLabelRenderer>
-      ) : null}
+        ))}
+      </EdgeLabelRenderer>
     </>
   );
 }

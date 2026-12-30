@@ -1,15 +1,20 @@
-import type { Viewport } from '@xyflow/react';
-import { cardCentre, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { getViewportForBounds, type Viewport } from '@xyflow/react';
+import { boxOf, cardCentre, NODE_HEIGHT, NODE_WIDTH, type Point } from './geometry';
+import { TITLE_HEIGHT } from './layout';
 
 /** Width the docked inspector takes from the right side of the canvas. */
 export const INSPECTOR_SPACE = 352;
 export const MIN_ZOOM = 0.15;
 /** Below this the small text cannot be read: labels go, and cards show their name only, bigger. */
 export const FAR_ZOOM = 0.7;
+/** Below this not even the bigger names can be read: only the names of the regions stay. */
+export const DISTANT_ZOOM = 0.32;
 /** The canvas goes no further out by itself, so that everything it brings into view can be read. */
 const MIN_FRAME_ZOOM = 0.75;
 const MIN_OPENING_ZOOM = 0.9;
 const MARGIN = 24;
+/** Names of cards are at most 27px on the map, as in the styles, and need 11px on the screen to be read. */
+const MIN_NAMES_ZOOM = 11 / 27;
 
 export interface Size {
   width: number;
@@ -18,14 +23,6 @@ export interface Size {
 
 export function motionDuration(): number {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
-}
-
-function boxOf(cards: readonly Point[]) {
-  const left = Math.min(...cards.map((card) => card.x));
-  const top = Math.min(...cards.map((card) => card.y));
-  const width = Math.max(...cards.map((card) => card.x)) + NODE_WIDTH - left;
-  const height = Math.max(...cards.map((card) => card.y)) + NODE_HEIGHT - top;
-  return { left, top, width, height };
 }
 
 /** All of `cards` in the middle of the room, as large as they fit. When they would get too small: `main`, with what is around it. */
@@ -42,6 +39,21 @@ export function frame(room: Size, main: Point, cards: readonly Point[], minZoom 
 export function openingViewport(room: Size, main: Point, linked: readonly Point[], all: readonly Point[]): Viewport {
   const whole = frame(room, main, all, MIN_OPENING_ZOOM, 0);
   return whole.zoom > 0 ? whole : frame(room, main, linked, MIN_OPENING_ZOOM, 1);
+}
+
+/** Every card with the names of the regions above them. */
+export function mapBounds(cards: readonly Point[]) {
+  const { left, top, width, height } = boxOf(cards);
+  return { x: left, y: top - TITLE_HEIGHT, width, height: height + TITLE_HEIGHT };
+}
+
+/** `top`: what covers the canvas there. */
+export const mapPadding = (top: number) => ({ top: `${top}px`, x: '32px', bottom: '24px' }) as const;
+
+/** What a space opens on: the whole map, as long as the names of its cards can be read there. */
+export function firstViewport(room: Size, cards: readonly Point[], top: number): Viewport | null {
+  const whole = getViewportForBounds(mapBounds(cards), room.width, room.height, MIN_ZOOM, 1, mapPadding(top));
+  return whole.zoom >= MIN_NAMES_ZOOM ? whole : null;
 }
 
 export function isInView({ x, y, zoom }: Viewport, room: Size, card: Point): boolean {
