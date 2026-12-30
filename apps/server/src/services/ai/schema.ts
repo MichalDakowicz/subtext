@@ -113,6 +113,10 @@ function fits(value: unknown, node: Node): boolean {
   );
 }
 
+/** Without our own source marks: a model sometimes leaves them in a text. A mark that a page had in it stays. */
+const withoutMarks = (text: string, codes: readonly number[]) =>
+  codes.reduce((rest, code) => rest.replace(new RegExp(`\\s*[[(][^[\\]()]*\\b${code}\\b[^[\\]()]*[\\])]`, 'g'), ''), text);
+
 /** Takes out what only the strict form put in: null for a field that was left out. And turns codes of sources into their numbers. */
 function restore(value: unknown, node: Node, codes: readonly number[]): unknown {
   const branches = node.anyOf ?? node.oneOf;
@@ -135,7 +139,7 @@ function restore(value: unknown, node: Node, codes: readonly number[]): unknown 
       }),
     );
   }
-  return value;
+  return typeof value === 'string' ? withoutMarks(value, codes) : value;
 }
 
 /** Throws for a schema that a provider would refuse. That is a mistake in our code, so a test of the caller finds it. */

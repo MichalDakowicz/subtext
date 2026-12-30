@@ -13,6 +13,8 @@ import {
   GraphResponseSchema,
   ListSpacesResponseSchema,
   ProgressResponseSchema,
+  ResearchPlanResponseSchema,
+  ResearchResponseSchema,
   SavedResponseSchema,
   SpaceEventSchema,
   SpaceResponseSchema,
@@ -47,6 +49,10 @@ const ANSWERS: Record<string, z.ZodType> = {
   [`GET ${SPACE}/briefing`]: BriefingResponseSchema,
   [`GET ${SPACE}/cast`]: CastResponseSchema,
   [`POST ${SPACE}/cast/sync`]: CastSyncResponseSchema,
+  [`GET ${SPACE}/research`]: ResearchResponseSchema,
+  [`GET ${SPACE}/research/plan`]: ResearchPlanResponseSchema,
+  [`POST ${SPACE}/research`]: ResearchResponseSchema,
+  [`POST ${SPACE}/research/stop`]: ResearchResponseSchema,
   [`GET ${SPACE}/version`]: SpaceVersionResponseSchema,
   [`GET ${SPACE}/events`]: SpaceEventSchema,
   [`PUT ${SPACE}/positions`]: SavedResponseSchema,
@@ -263,8 +269,8 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
     let said: { route: string; text: string }[] = [];
     /** `[METHOD, path below the space, id in the path, body]`. Each answer has the fields of the contract and no other. */
     const ask = async (method: string, path: string, id = '', body?: unknown) => {
-      const route = `${method} ${SPACE}${path}`;
-      const answer = await send(userId, method, route.slice(method.length + 1).replace(':id', space.id).replace(/:\w+/, id), body);
+      const route = `${method} ${SPACE}${path.split('?')[0]}`;
+      const answer = await send(userId, method, `${SPACE}${path}`.replace(':id', space.id).replace(/:\w+/, id), body);
       const json = path === '/events' ? JSON.parse(answer.text.replace(/^data: /, '')) : answer.json();
       const contract = answer.status < 300 ? ANSWERS[route]! : ApiErrorSchema;
       expect(contract.parse(json), `${route}: ${answer.text}`).toEqual(json);
@@ -507,6 +513,15 @@ it('lets nothing hidden out of any answer, shows all the rest, and is the same a
     const without = await read();
     expect(open(without), where).toEqual(withHidden);
     expect(without.graph!.json().locked.every(({ count }: { count: number }) => count === 0), where).toBe(true);
+
+    // No text is found for these titles, so nobody is asked.
+    for (const title of titles) {
+      const { plan } = (await ask('GET', `/research/plan?titleId=${title.id}`)).json();
+      const { mode, episodes, ai } = plan;
+      if (episodes.length > 0) await ask('POST', '/research', '', { titleId: title.id, mode, episodes, ...ai });
+      await ask('POST', '/research/stop');
+    }
+    await ask('GET', '/research');
 
     await ask('POST', '/titles', '', { title: 'Another', mediaType: 'movie', tmdbId: 7 });
     await ask('POST', '/cast/sync');

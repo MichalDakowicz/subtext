@@ -56,9 +56,9 @@ async function queryTable(
 /**
  * Puts the real database of `createTestDb` behind the Supabase client, with row-level security as the user of the token,
  * or without it for the service role. Knows only what the routes ask for: the functions of the migrations, `spaces`,
- * `space_titles`, `mcp_tokens` and `user_secrets`.
+ * `space_titles`, `research_runs`, `mcp_tokens` and `user_secrets`.
  * `beforeCall` runs before each function call, to do what another request could do in that moment.
- * `tmdb` is what TMDB answers by path, a number for a status. With it everybody has a key for TMDB.
+ * `tmdb` is what TMDB answers by path, a number for a status. With it everybody has a key for TMDB and one for Claude.
  */
 export function serveSupabase(
   db: PGlite,
@@ -72,8 +72,14 @@ export function serveSupabase(
       return typeof answer === 'number' ? Response.json({}, { status: answer }) : Response.json(answer);
     }
     if (tmdb && url.pathname === '/rest/v1/user_secrets') {
-      const owner = { userId: url.searchParams.get('user_id')!.replace('eq.', ''), provider: 'tmdb' } as const;
-      return Response.json([{ ...owner, ...sealSecret(testConfig().vaultMasterKey, owner, 'c'.repeat(32)) }]);
+      const userId = url.searchParams.get('user_id')!.replace('eq.', '');
+      const asked = url.searchParams.get('provider')?.replace('eq.', '');
+      const owners = (['tmdb', 'anthropic'] as const).map((provider) => ({ userId, provider }));
+      return Response.json(
+        owners
+          .filter(({ provider }) => !asked || provider === asked)
+          .map((owner) => ({ ...owner, ...sealSecret(testConfig().vaultMasterKey, owner, 'c'.repeat(32)) })),
+      );
     }
     const headers = new Headers(init.headers);
     const isService = headers.get('Authorization') === 'Bearer service-key';
@@ -123,7 +129,7 @@ export function serveSupabase(
         });
         return Response.json(rows.map((row) => row.value));
       }
-      const table = /^\/rest\/v1\/(mcp_tokens|user_secrets|space_titles)$/.exec(url.pathname)?.[1];
+      const table = /^\/rest\/v1\/(mcp_tokens|user_secrets|space_titles|research_runs)$/.exec(url.pathname)?.[1];
       if (table) {
         return Response.json(await inRole((tx) => queryTable(tx, table, init, url.searchParams)));
       }

@@ -212,7 +212,11 @@ export const SpaceVersionResponseSchema = z.object({ updatedAt: z.string() });
 export type SpaceVersionResponse = z.infer<typeof SpaceVersionResponseSchema>;
 
 // GET /api/spaces/:id/events (text/event-stream). The first event comes at once and has the current version.
-export const SpaceEventSchema = z.object({ type: z.literal('space_updated'), updatedAt: z.string() });
+// `research_progress`: ask for the run again.
+export const SpaceEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('space_updated'), updatedAt: z.string() }),
+  z.object({ type: z.literal('research_progress') }),
+]);
 export type SpaceEvent = z.infer<typeof SpaceEventSchema>;
 
 // PUT /api/spaces/:id/titles/:titleId/progress

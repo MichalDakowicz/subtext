@@ -112,7 +112,11 @@ function lostToUser({ content, visible }: Before, changes: readonly Change[]): s
 
 /** Everything that is wrong with a call. Nothing of it was saved. */
 export class NotesRefused extends Error {
-  constructor(problems: readonly string[]) {
+  constructor(
+    problems: readonly string[],
+    /** The notes with a mistake, each as `facts "its-key"`. */
+    readonly items: ReadonlySet<string>,
+  ) {
     const more = problems.length > 20 ? `\n- and ${problems.length - 20} more` : '';
     super(`Nothing was saved. Correct this and send the whole call again:\n- ${problems.slice(0, 20).join('\n- ')}${more}`);
   }
@@ -120,6 +124,7 @@ export class NotesRefused extends Error {
 
 function collectProblems() {
   const problems: string[] = [];
+  const items = new Set<string>();
   return {
     /** Undefined when something was wrong with the item. */
     attempt<T>(item: string, work: () => T): T | undefined {
@@ -128,6 +133,7 @@ function collectProblems() {
       } catch (error) {
         if (error instanceof ItemProblem || (error instanceof HTTPException && error.status < 500)) {
           problems.push(`${item}: ${error.message}`);
+          items.add(item);
           return undefined;
         }
         throw error;
@@ -135,7 +141,7 @@ function collectProblems() {
     },
     throwIfAny(): void {
       if (problems.length > 0) {
-        throw new NotesRefused(problems);
+        throw new NotesRefused(problems, items);
       }
     },
   };

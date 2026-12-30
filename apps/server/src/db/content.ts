@@ -208,14 +208,18 @@ export async function loadShown(db: FunctionCaller, { userId, spaceId }: SpaceRe
   return row && gateSpace(toContent(row)).shown;
 }
 
-/** For /mcp, where a record is addressed by its key. `keys` has only those of visible records. */
+/**
+ * For /mcp and the research, where a record is addressed by its key. `keys` has only those of visible records.
+ * `seenAs`: what is visible to somebody whose markers are otherwise. `space` still has the real ones.
+ */
 export async function loadSpaceForTools(
   db: FunctionCaller,
   ref: SpaceRef,
+  seenAs: (space: SpaceDetail) => SpaceDetail = (space) => space,
 ): Promise<{ space: SpaceDetail; visible: VisibleSpace; keys: ReadonlyMap<string, string> }> {
   const row = await loadRow(db, ref);
   const content = toContent(row);
-  const visible = gateSpace(content);
+  const visible = gateSpace({ ...content, space: seenAs(content.space) });
   const keys = keysOf(row);
   const shown = [visible.entities, visible.facts, visible.edges, visible.beats].flat();
   return { space: content.space, visible, keys: new Map(shown.map(({ id }) => [id, keys.get(id)!])) };

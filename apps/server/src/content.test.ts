@@ -101,6 +101,13 @@ const REQUESTS: Record<string, (story: Story) => [path: string, body?: unknown]>
   'GET /api/spaces/:id/briefing': () => ['/briefing'],
   'GET /api/spaces/:id/cast': () => ['/cast'],
   'POST /api/spaces/:id/cast/sync': () => ['/cast/sync'],
+  'GET /api/spaces/:id/research': () => ['/research'],
+  'GET /api/spaces/:id/research/plan': (s) => [`/research/plan?titleId=${s.series}`],
+  'POST /api/spaces/:id/research': (s) => [
+    '/research',
+    { titleId: s.series, mode: 'prepare', episodes: [{ season: 1, episode: 1 }, { season: 1, episode: 2 }], provider: 'anthropic', model: 'claude-sonnet-5-6' },
+  ],
+  'POST /api/spaces/:id/research/stop': () => ['/research/stop'],
   'GET /api/spaces/:id/version': () => ['/version'],
   'GET /api/spaces/:id/events': () => ['/events'],
   'PUT /api/spaces/:id/titles/:titleId/progress': (s) => [`/titles/${s.film}/progress`, { status: 'watched' }],
@@ -489,7 +496,7 @@ describe('live updates', () => {
     const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
     const next = async () => {
       const [, data] = /^data: (.*)\n\n$/.exec((await reader.read()).value ?? '')!;
-      return SpaceEventSchema.strict().parse(JSON.parse(data!)).updatedAt;
+      return SpaceEventSchema.options[0].strict().parse(JSON.parse(data!)).updatedAt;
     };
     const version = async () => (await call('GET', `${base}/version`)).json().updatedAt;
 
