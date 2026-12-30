@@ -443,10 +443,15 @@ export function nameBox(ground: Box, title: string, size: number): Box {
 /** How far the ground of a region reaches around its cards. */
 const GROUND = 28;
 
-/** The ground of the named regions, with the room for the name at the top. A card the user took elsewhere does not stretch it. */
+/** The ground of the named regions, with the room for the name at the top. It stretches a little for a card the user moved, but not to one they took elsewhere. */
 export function regionBoxes({ regions, cards }: Picture, at: ReadonlyMap<string, Point>): RegionBox[] {
   return regions.flatMap(({ id, name, members }) => {
-    const own = members.filter((member) => at.get(member)!.x === cards.get(member)!.x && at.get(member)!.y === cards.get(member)!.y);
+    const home = boxOf(members.map((member) => cards.get(member)!));
+    const own = members.filter((member) => {
+      const { x, y } = at.get(member)!;
+      const isNear = (value: number, start: number, end: number, reach: number) => value >= start - reach && value <= end + reach;
+      return isNear(x, home.left, home.left + home.width - NODE_WIDTH, STEP.x / 2) && isNear(y, home.top, home.top + home.height - NODE_HEIGHT, STEP.y / 2);
+    });
     if (name === null || own.length === 0) return [];
     const { left, top, width, height } = boxOf(own.map((member) => at.get(member)!));
     return [{ id, name, x: left - GROUND, y: top - TITLE_HEIGHT, width: width + 2 * GROUND, height: height + TITLE_HEIGHT + GROUND }];

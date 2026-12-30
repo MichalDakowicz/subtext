@@ -28,6 +28,7 @@ import './canvas.css';
 
 const nodeTypes = { card: GraphNodeCard };
 const edgeTypes = { routed: GraphEdge };
+const MOVED_BY_DRAG = ['positionX', 'positionY', 'updatedAt'];
 
 export interface GraphCanvasProps {
   entities: readonly CanvasEntity[];
@@ -81,12 +82,20 @@ export function GraphCanvas({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const relations = useMemo(() => pairRelations(entities, edges, titleOrder), [entities, edges, titleOrder]);
+  // After a drag the same notes come back with another position: a new layout would only take time.
+  const content = useMemo(
+    () => JSON.stringify([entities, relations, titleOrder], (key, value: unknown) => (MOVED_BY_DRAG.includes(key) ? undefined : value)),
+    [entities, relations, titleOrder],
+  );
   // The picture on screen is the start of the next one: what is there stays where it is.
-  const [last, setLast] = useState(() => ({ entities, relations, picture: arrange(entities, relations, titleOrder) }));
+  const [last, setLast] = useState(() => ({ content, marker, picture: arrange(entities, relations, titleOrder) }));
   let { picture } = last;
-  if (last.entities !== entities || last.relations !== relations) {
-    picture = arrange(entities, relations, titleOrder, last.picture);
-    setLast({ entities, relations, picture });
+  if (last.content !== content) {
+    // But the gaps of cards that a changed progress hides would show that there is something.
+    const isThere = new Set(entities.map(({ id }) => id));
+    const hides = last.marker !== marker && [...picture.cards.keys()].some((id) => !isThere.has(id));
+    picture = arrange(entities, relations, titleOrder, hides ? undefined : picture);
+    setLast({ content, marker, picture });
   }
   const placed = picture.cards;
 

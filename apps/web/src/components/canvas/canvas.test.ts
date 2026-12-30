@@ -256,6 +256,18 @@ describe('withMoved', () => {
     expect(stayed.length).toBeGreaterThan(placed.size - 8);
   });
 
+  it('keeps a card moved a little on the ground of its region, and does not stretch that to one taken far away', () => {
+    const picture = pictureOf(DENSE);
+    const { id, members } = picture.regions[0]!;
+    const groundWith = (shift: number) => {
+      const { x, y } = picture.cards.get(members[0]!)!;
+      return regionBoxes(picture, new Map<string, Point>(picture.cards).set(members[0]!, { x: x + shift, y })).find((ground) => ground.id === id)!;
+    };
+    const covers = (shift: number) => liesOn({ ...cardBox({ x: picture.cards.get(members[0]!)!.x + shift + 112, y: picture.cards.get(members[0]!)!.y + 50 }), width: 1, height: 1 }, groundWith(shift));
+    expect(covers(100)).toBe(true);
+    expect(groundWith(6000).width).toBeLessThanOrEqual(groundWith(0).width);
+  });
+
   it('takes along what hangs on the moved card alone, so that the next episode finds it there', () => {
     const { entities, relations } = upTo(SMALL_SAMPLE, 99);
     const own = arrange(entities, relations).cards;
