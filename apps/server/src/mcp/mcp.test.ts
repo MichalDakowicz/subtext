@@ -473,6 +473,18 @@ describe('tools', () => {
     expect(await rowOf('entities', 'selvig')).toMatchObject({ name: 'The neighbour' });
   });
 
+  it('does not let a card show texts before anything about it is known', async () => {
+    const { space_id } = await createSpace();
+    const bo = { key: 'bo', kind: 'character', name: 'Bo', subtitle: 'Brother of Ada', ...at('S1E1') };
+    const fact = { key: 'bo-brother-s1e2', about: 'bo', layer: 'on_screen', content: 'He is her brother', ...at('S1E2'), ...sure };
+    const refused = await tool('add_notes', { space_id, entities: [bo], facts: [fact] });
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('entities "bo": its subtitle and department would show before')]);
+    // Both ways out that it names.
+    expect((await tool('add_notes', { space_id, entities: [{ ...bo, ...at('S1E2') }], facts: [fact] })).isError).toBe(false);
+    const seen = { ...fact, key: 'bo-door-s1e1', content: 'At the door', ...at('S1E1') };
+    expect((await tool('add_notes', { space_id, entities: [{ ...bo, key: 'bo-2', subtitle: 'At the door' }], facts: [{ ...fact, about: 'bo-2', key: 'bo-2-s1e2' }, { ...seen, about: 'bo-2' }] })).isError).toBe(false);
+  });
+
   it('does not lose a hidden note to another chat', async () => {
     const { space_id } = (await tool('create_space', { name: 'Two', titles: [{ title: 'One', type: 'film' }, { title: 'Two', type: 'film' }] })).json();
     const hero = { key: 'hero', kind: 'character', name: 'Hero', ...at('before', 'One') };
