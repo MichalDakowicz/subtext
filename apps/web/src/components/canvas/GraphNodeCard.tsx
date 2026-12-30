@@ -45,13 +45,13 @@ export function GraphNodeCard({ data }: NodeProps<CardNode>) {
         onBlur={() => data.onFocusChange(null)}
       >
         <NodeSummary entity={entity} backing={backing} />
-        {more > 0 ? (
-          <span className="canvas-more">
-            +{more}
-            <span className="sr-only"> more {more === 1 ? 'link' : 'links'}</span>
-          </span>
-        ) : null}
+        {more > 0 ? <span className="sr-only">{more === 1 ? '1 more link' : `${more} more links`}</span> : null}
       </button>
+      {more > 0 ? (
+        <span className="canvas-more" aria-hidden="true">
+          +{more}
+        </span>
+      ) : null}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </>
   );

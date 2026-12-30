@@ -51,7 +51,7 @@ export function rankLines(relations: readonly Relation[], regions: readonly Regi
   const strongest = [...pairs.values()]
     .map((all) => ({ count: all.length, line: all.sort((p, q) => q.weight - p.weight || byId(p, q))[0]! }))
     .sort((p, q) => q.count - p.count || q.line.weight - p.line.weight || byId(p.line, q.line));
-  let extra = Math.ceil(regions.length / 3);
+  let extra = Math.floor(regions.length / 3);
   for (const { line } of strongest) {
     const isNeeded = unite(`region ${regionOf.get(line.from)!.id}`, `region ${regionOf.get(line.to)!.id}`);
     if (!isNeeded && extra-- <= 0) continue;

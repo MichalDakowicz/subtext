@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { ViewportPortal } from '@xyflow/react';
 import type { RegionBox } from './layout';
 
@@ -6,9 +7,12 @@ export function RegionNames({ regions, area }: { regions: readonly (RegionBox & 
   return (
     <ViewportPortal>
       {regions.map(({ id, title, x, y, width, height }) => (
-        <div key={id} className={`canvas-region${area ? ' canvas-region--area' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, width, height }}>
-          <span className="canvas-region-name">{title}</span>
-        </div>
+        <Fragment key={id}>
+          {area ? <div className="canvas-region-area" style={{ transform: `translate(${x}px, ${y}px)`, width, height }} /> : null}
+          <div className="canvas-region" style={{ transform: `translate(${x}px, ${y}px)`, width }}>
+            <span className="canvas-region-name">{title}</span>
+          </div>
+        </Fragment>
       ))}
     </ViewportPortal>
   );

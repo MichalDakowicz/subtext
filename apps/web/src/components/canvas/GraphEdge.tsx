@@ -19,7 +19,7 @@ function arrowHead(from: Point, tip: Point): string {
 
 export function GraphEdge({ id, data }: EdgeProps<RoutedEdge>) {
   if (!data) return null;
-  const { route, label, lit, dimmed } = data;
+  const { route, lit, dimmed } = data;
   const boxes = [data.labelled ? { box: route.label, far: '' } : null, route.farLabel ? { box: route.farLabel, far: ' canvas-edge-label--far' } : null].flatMap((item) => item ?? []);
   const state = `${lit ? ' is-lit' : ''}${dimmed ? ' is-dimmed' : ''}`;
   return (
@@ -36,9 +36,9 @@ export function GraphEdge({ id, data }: EdgeProps<RoutedEdge>) {
           <span
             key={far}
             className={`canvas-edge-label${far}${state}`}
-            style={{ maxWidth: box.width, transform: `translate(-50%, -50%) translate(${box.x}px, ${box.y}px)` }}
+            style={{ transform: `translate(-50%, -50%) translate(${box.x}px, ${box.y}px)` }}
           >
-            {label}
+            {box.text}
           </span>
         ))}
       </EdgeLabelRenderer>

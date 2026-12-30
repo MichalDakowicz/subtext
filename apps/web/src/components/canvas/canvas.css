@@ -279,7 +279,7 @@
   font-weight: var(--font-medium);
   line-height: 14px;
   text-align: center;
-  text-wrap: balance;
+  white-space: pre;
   color: var(--text-secondary);
   background-color: var(--bg-canvas);
   border: 1px solid transparent;
@@ -312,6 +312,7 @@
   position: absolute;
   /* Under the bars too: one field of dots over the whole canvas, which the frame cuts off. */
   inset: -160px -40px -100px -80px;
+  isolation: isolate;
 }
 
 .sculpted-canvas:has(.canvas-dots) {
@@ -322,17 +323,21 @@
   overflow: visible;
 }
 
-.canvas-region {
+.canvas-region,
+.canvas-region-area {
   position: absolute;
-  z-index: -1;
   pointer-events: none;
 }
 
-.canvas-region--area::before {
+.canvas-region-area {
+  z-index: -1;
+}
+
+.canvas-region-area::before {
   content: '';
   position: absolute;
   inset: -4px -28px -28px;
-  background-color: rgb(20 20 22 / 0.6);
+  background-color: rgb(24 24 27 / 0.55);
   border: 1px solid var(--border-subtle);
   border-radius: 28px;
 }
@@ -341,8 +346,10 @@
 .canvas-region-name {
   position: absolute;
   left: 0;
-  bottom: calc(100% - 64px);
+  bottom: -58px;
   max-width: 100%;
+  padding-right: 12px;
+  background-color: var(--bg-canvas);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -353,19 +360,29 @@
   color: var(--text-secondary);
 }
 
+/* Far out it sits in a gap of the outline: the name needs the whole card. */
 .canvas-more {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: 12px;
+  bottom: 14px;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  line-height: 16px;
+  line-height: 14px;
   color: var(--text-secondary);
+  pointer-events: none;
 }
 
 .canvas-graph--far .canvas-more {
-  bottom: 6px;
-  font-size: 18px;
+  right: 18px;
+  bottom: -11px;
+  padding: 0 5px;
+  font-size: 21px;
+  line-height: 22px;
+  background-color: var(--bg-canvas);
+}
+
+.canvas-graph .canvas-edge--between {
+  stroke: var(--text-secondary);
 }
 
 /* Drawn bigger far out, so that they stay visible there. */

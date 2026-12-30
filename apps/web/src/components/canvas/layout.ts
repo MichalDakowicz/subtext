@@ -4,11 +4,11 @@ import { joinRegions, LOOSE, type Region, type Tie } from './regions';
 
 /** Cards of a region stand in rows and columns. The room between two rows takes a label of two lines. */
 const STEP = { x: NODE_WIDTH + 40, y: NODE_HEIGHT + 52 };
-const REGION_GAP = 130;
+const REGION_GAP = 200;
 /** Above a region, for its name. */
-export const TITLE_HEIGHT = 76;
+export const TITLE_HEIGHT = 68;
 /** Between the two rows of regions, without the names of the lower one. */
-const STREET = 150;
+const STREET = 140;
 /** What a map is seen in: a screen is wide. */
 const SCREEN = { width: 1316, height: 676 };
 /** New regions make the map wider than a screen: what comes later makes it higher. */

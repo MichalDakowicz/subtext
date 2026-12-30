@@ -12,19 +12,35 @@ export interface Route {
   free: boolean;
 }
 
-export interface LabelBox extends Point {
+interface Box extends Point {
   width: number;
   height: number;
 }
 
-/** A label is broken into lines, so that it fits between two rows of cards. `letter` is the average width of one. */
-const LABEL = { letter: 6.3, padding: 16, max: 136, line: 14, spare: 4 };
-export const FAR_LABEL = { letter: 13, padding: 16, max: 240, line: 29, spare: 4 };
+export interface LabelBox extends Box {
+  /** The text as it is broken into lines. */
+  text: string;
+}
 
-function labelSize(text: string, { letter, padding, max, line, spare }: typeof LABEL) {
-  // Breaking at words wastes some of each line.
-  const lines = Math.ceil((text.length * letter) / (max - padding - (text.length * letter > max - padding ? 2 * letter : 0)));
-  return { width: lines > 1 ? max : Math.ceil(text.length * letter) + padding, height: lines * line + spare };
+/** What a label takes. `letter` is the average width of one. */
+const LABEL = { letter: 6.1, line: 14, padding: 14, spare: 4 };
+const FAR_LABEL = { letter: 12.6, line: 28, padding: 16, spare: 4 };
+/** In letters: about as wide as the room between two columns, so that a label fits between two rows of cards. */
+const LABEL_WIDTH = 20;
+const FAR_WIDTHS = [18, 14, 11];
+
+/** The text in as few lines as `width` letters allow, all about as long. */
+function labelSize(text: string, width: number, { letter, line, padding, spare }: typeof LABEL): Omit<LabelBox, 'x' | 'y'> {
+  const breakAt = (most: number) =>
+    text.split(' ').reduce<string[]>((lines, word) => {
+      const last = lines.at(-1);
+      return last !== undefined && last.length + 1 + word.length <= most ? [...lines.slice(0, -1), `${last} ${word}`] : [...lines, word];
+    }, []);
+  const { length } = breakAt(width);
+  let least = Math.ceil(text.length / length);
+  while (breakAt(least).length > length) least++;
+  const lines = breakAt(least);
+  return { text: lines.join('\n'), width: Math.max(...lines.map((item) => item.length)) * letter + padding, height: length * line + spare };
 }
 
 /** A line keeps this far from cards that are not its own. */
@@ -176,14 +192,14 @@ function crossesLabel(a: Point, b: Point, label: LabelBox): boolean {
 }
 
 /** From the middle outwards. */
-const LABEL_PLACES = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((step) => (step ? [0.5 - step * 0.05, 0.5 + step * 0.05] : [0.5]));
+const LABEL_PLACES = Array.from({ length: 15 }, (_, step) => (step ? [0.5 - step * 0.03, 0.5 + step * 0.03] : [0.5])).flat();
 
 /** One line per relation, with its label at a free place on it. `between`: the lines whose label is read from far away too; `names`: what else is written on the map. */
 export function routeEdges(
   relations: readonly Relation[],
   cards: ReadonlyMap<string, Point>,
   between: ReadonlySet<string> = new Set(),
-  names: readonly LabelBox[] = [],
+  names: readonly Box[] = [],
 ): Map<string, Route> {
   const ends: End[] = [];
   const turnsAt = new Map<string, number>();
@@ -219,11 +235,11 @@ export function routeEdges(
   const shortestFirst = lines
     .map((line) => ({ ...line, length: lengthOf(line.points) }))
     .sort((p, q) => p.length - q.length || p.edge.id.localeCompare(q.edge.id));
-  const meet = (a: LabelBox, b: LabelBox, gap: number) => Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap && Math.abs(a.y - b.y) < (a.height + b.height) / 2 + gap;
+  const meet = (a: Box, b: Box, gap: number) => Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap && Math.abs(a.y - b.y) < (a.height + b.height) / 2 + gap;
   const boxes = [...[...cards.values()].map((card) => ({ ...cardCentre(card), width: NODE_WIDTH, height: NODE_HEIGHT })), ...names];
-  const placeLabel = ({ edge, points }: (typeof lines)[number], size: { width: number; height: number }, taken: LabelBox[], gap: number) => {
+  const placeLabel = ({ edge, points }: (typeof lines)[number], sizes: readonly Omit<LabelBox, 'x' | 'y'>[], taken: LabelBox[], gap: number) => {
     let best: { label: LabelBox; hits: number; score: number } | null = null;
-    for (const t of LABEL_PLACES) {
+    for (const [size, t] of sizes.flatMap((size) => LABEL_PLACES.map((t) => [size, t] as const))) {
       const label = { ...pointAt(points, t), ...size };
       const hits = [...boxes, ...taken].filter((box) => meet(box, label, gap)).length;
       let score = hits * 1000 + Math.abs(t - 0.5);
@@ -240,8 +256,8 @@ export function routeEdges(
   const [near, far]: [LabelBox[], LabelBox[]] = [[], []];
   for (const line of shortestFirst) {
     const { edge, points } = line;
-    const { label, hits } = placeLabel(line, labelSize(edge.label, LABEL), near, 3);
-    const farLabel = between.has(edge.id) ? placeLabel(line, labelSize(edge.label, FAR_LABEL), far, 0).label : null;
+    const { label, hits } = placeLabel(line, [labelSize(edge.label, LABEL_WIDTH, LABEL)], near, 3);
+    const farLabel = between.has(edge.id) ? placeLabel(line, FAR_WIDTHS.map((width) => labelSize(edge.label, width, FAR_LABEL)), far, 0).label : null;
     routes.set(edge.id, { points, path: draw(points), label, farLabel, free: hits === 0 });
   }
   return routes;
